@@ -7,9 +7,6 @@
   "engines": {
     "node": ">=24"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
-  },
   "scripts": {
     "preinstall": "rm -f package-lock.json yarn.lock",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
