@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <!-- Branded launch surface shown while the TWA/WebView initializes; no logo or second native splash. -->
-    <gradient
-        android:type="linear"
-        android:angle="270"
-        android:startColor="#0d2137"
-        android:centerColor="#1c4a5a"
-        android:endColor="#1a7a6a" />
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="800dp"
+    android:viewportWidth="360"
+    android:viewportHeight="800">
+    <path android:fillColor="#0D2137" android:pathData="M0,0h360v800h-360z" />
+    <path android:fillColor="#101F38" android:pathData="M360,0C250,20 180,120 220,230C260,340 360,330 360,330z" />
+    <path android:fillColor="#142F4A" android:pathData="M0,570C100,530 190,600 160,710C140,770 60,800 0,800z" />
+    <path android:fillColor="#163E51" android:pathData="M0,520C110,560 210,570 360,520v280H0z" />
+    <path android:fillColor="#1A665F" android:pathData="M0,690C110,650 230,700 360,650v150H0z" />
+    <path android:fillColor="#00000000" android:strokeColor="#64C8C8" android:strokeAlpha="0.78" android:strokeWidth="3" android:pathData="M180,285L228,313L228,369L180,397L132,369L132,313Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#50B4B4" android:strokeAlpha="0.65" android:strokeWidth="2" android:pathData="M180,298L216,319L216,363L180,384L144,363L144,319Z" />
+    <path android:fillColor="#EAF3F7" android:pathData="M164,326h10v14h8l10,-14h12l-13,18c8,3 11,9 11,17v13h-10v-12c0,-7 -3,-10 -10,-10h-8v22h-10z M174,336v17h9c7,0 10,-3 10,-9s-3,-8 -10,-8z" />
+    <!-- RIDE wordmark -->
+    <path android:fillColor="#FFFFFF" android:pathData="M61,455h7v16h9c9,0 14,5 14,14v14h-7v-13c0,-6 -2,-9 -8,-9h-8v22h-7z M68,461v10h9c5,0 7,-2 7,-5s-2,-5 -7,-5z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M112,455h7v44h-7z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M143,455h16c15,0 24,9 24,22s-9,22 -24,22h-16z M150,462v30h9c11,0 17,-6 17,-15s-6,-15 -17,-15z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M207,455h31v7h-24v11h21v7h-21v12h25v7h-32z" />
+    <!-- Small loading indicators -->
+    <path android:fillColor="#D9E7EC" android:pathData="M145,738h28a4,4 0,0 1,0 8h-28a4,4 0,0 1,0 -8z" />
+    <path android:fillColor="#00000000" android:strokeColor="#B8D0D8" android:strokeWidth="1.5" android:pathData="M190,742a4,4 0,1 0,8 0a4,4 0,1 0,-8 0" />
+    <path android:fillColor="#00000000" android:strokeColor="#B8D0D8" android:strokeWidth="1.5" android:pathData="M218,742a4,4 0,1 0,8 0a4,4 0,1 0,-8 0" />
+</vector>
