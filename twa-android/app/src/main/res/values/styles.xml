@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.RideSuperApp" parent="android:Theme.NoTitleBar.Fullscreen">
-        <item name="android:windowBackground">@color/colorPrimary</item>
+        <!-- Keep the native launch surface branded while Chrome/TWA starts. -->
+        <item name="android:windowBackground">@drawable/splash</item>
         <item name="android:statusBarColor">@color/colorPrimary</item>
         <item name="android:navigationBarColor">@color/colorPrimary</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>
