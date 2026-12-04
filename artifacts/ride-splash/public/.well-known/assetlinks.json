@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "id.ride.superapp",
+      "sha256_cert_fingerprints": [
+        "EB:0A:23:68:94:E7:B5:79:FE:C2:0F:FA:3A:AC:B4:AB:B8:FC:A5:A9:87:37:E9:C8:09:79:D8:12:F9:7D:D7:3D"
+      ]
+    }
+  }
+]
