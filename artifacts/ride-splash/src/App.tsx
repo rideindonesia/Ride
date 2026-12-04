@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SplashScreen from "@/pages/SplashScreen";
@@ -40,7 +39,7 @@ function RegisterFormRouter() {
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={SplashScreen} />
+      <Route path="/" component={() => <RoleSelect mode="login" />} />
       <Route path="/login">
         <RoleSelect mode="login" />
       </Route>
@@ -78,19 +77,9 @@ function Router() {
 }
 
 function App() {
-  useEffect(() => {
-    const bootSplash = document.getElementById("boot-splash");
-    if (!bootSplash) return;
-    const frame = window.requestAnimationFrame(() => {
-      bootSplash.classList.add("boot-splash-hidden");
-      window.setTimeout(() => bootSplash.remove(), 180);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
-      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\\/$/, "")}>
         <Router />
       </WouterRouter>
     </QueryClientProvider>
