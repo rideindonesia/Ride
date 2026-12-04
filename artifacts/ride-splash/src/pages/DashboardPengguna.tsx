@@ -706,24 +706,33 @@ export default function DashboardPengguna() {
       setGpsError("GPS tidak tersedia di browser ini");
       return;
     }
+    const onPosition = (pos: GeolocationPosition) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      setUserLat(lat);
+      setUserLng(lng);
+      try {
+        localStorage.setItem("ride-user-lat", String(lat));
+        localStorage.setItem("ride-user-lng", String(lng));
+      } catch { /* penyimpanan lokasi bersifat opsional */ }
+      setGpsError(null);
+    };
+
+    // Ambil posisi perkiraan lebih dahulu agar pengguna tidak menunggu GPS presisi tinggi.
+    navigator.geolocation.getCurrentPosition(
+      onPosition,
+      () => { /* watcher di bawah tetap mencoba mendapatkan posisi */ },
+      { enableHighAccuracy: false, maximumAge: 120000, timeout: 5000 }
+    );
+
+    // Lanjutkan dengan GPS presisi tinggi untuk memperbaiki titik lokasi.
     const id = navigator.geolocation.watchPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setUserLat(lat);
-        setUserLng(lng);
-        try {
-          localStorage.setItem("ride-user-lat", String(lat));
-          localStorage.setItem("ride-user-lng", String(lng));
-        } catch { /* penyimpanan lokasi bersifat opsional */ }
-        setGpsError(null);
-      },
+      onPosition,
       (err) => {
         if (err.code === 1) setGpsError("Izin GPS ditolak");
-        else setGpsError("GPS tidak dapat diakses");
+        else if (userLat === null) setGpsError("GPS tidak dapat diakses");
       },
-      // Prioritaskan respons cepat; GPS presisi tinggi sering memperlambat fix awal di dalam ruangan.
-      { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
     );
     watchIdRef.current = id;
     return () => { if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current); };
