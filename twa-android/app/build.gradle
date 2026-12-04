@@ -2,6 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
+// Trigger a matching APK build for the RIDE startup-screen fix.
 // Versi otomatis dari GitHub Actions run number
 def buildNumber = System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 1
 def buildVersion = System.getenv("BUILD_VERSION") ?: "1.0.0"
