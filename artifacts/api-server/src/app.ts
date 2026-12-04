@@ -56,7 +56,7 @@ app.get("/.well-known/assetlinks.json", (_req, res) => {
         namespace: "android_app",
         package_name: "id.ride.superapp",
         sha256_cert_fingerprints: [
-          "93:E5:A0:A1:30:17:17:78:F5:0A:BD:F5:F5:15:77:DF:37:B2:38:DC:4D:F9:6B:C5:DD:0C:1C:39:E3:1E:14:A1",
+          "EB:0A:23:68:94:E7:B5:79:FE:C2:0F:FA:3A:AC:B4:AB:B8:FC:A5:A9:87:37:E9:C8:09:79:D8:12:F9:7D:D7:3D",
         ],
       },
     },
