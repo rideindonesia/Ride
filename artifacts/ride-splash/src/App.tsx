@@ -1,6 +1,7 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { useEffect } from "react";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import SplashScreen from "@/pages/SplashScreen";
+import { useGetMe } from "@workspace/api-client-react";
 import RoleSelect from "@/pages/RoleSelect";
 import AuthForm from "@/pages/AuthForm";
 import RegisterPengguna from "@/pages/RegisterPengguna";
@@ -27,6 +28,37 @@ import KebijakanKomisi from "@/pages/KebijakanKomisi";
 
 const queryClient = new QueryClient();
 
+function InitialRoute() {
+  const [, navigate] = useLocation();
+  const { data, isError, isSuccess } = useGetMe({
+    query: { retry: false, refetchOnWindowFocus: false },
+  });
+
+  useEffect(() => {
+    if (!isSuccess && !isError) return;
+
+    let destination = "/login";
+    if (isSuccess && data) {
+      let role = (data as { role?: string })?.role;
+      try {
+        const lastRole = localStorage.getItem("ride-last-role");
+        if (lastRole === "pengguna" || lastRole === "mitra") role = lastRole;
+      } catch {
+        // Ignore unavailable local storage.
+      }
+      if (role === "pengguna") destination = "/dashboard/pengguna";
+      else if (role === "mitra") destination = "/dashboard/mitra";
+    }
+
+    navigate(destination);
+    // The static HTML boot splash is the only launch splash. Keep it visible
+    // while the session is checked, then reveal the destination underneath.
+    document.getElementById("boot-splash")?.classList.add("boot-splash-hidden");
+  }, [isSuccess, isError, data, navigate]);
+
+  return null;
+}
+
 function RegisterFormRouter() {
   const search = typeof window !== "undefined" ? window.location.search : "";
   const role = new URLSearchParams(search).get("role");
@@ -39,7 +71,7 @@ function RegisterFormRouter() {
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={() => <RoleSelect mode="login" />} />
+      <Route path="/" component={InitialRoute} />
       <Route path="/login">
         <RoleSelect mode="login" />
       </Route>
