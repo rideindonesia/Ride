@@ -46,7 +46,8 @@ app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
 app.use("/api/uploads", express.static(path.resolve(process.cwd(), "uploads")));
 app.use("/api", router);
 
-// Digital Asset Links — wajib untuk TWA Android
+// Digital Asset Links — harus memuat fingerprint sertifikat APK aktif agar TWA
+// dapat membuka domain tanpa address bar. Pertahankan fingerprint lama untuk kompatibilitas.
 app.get("/.well-known/assetlinks.json", (_req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.json([
@@ -57,6 +58,7 @@ app.get("/.well-known/assetlinks.json", (_req, res) => {
         package_name: "id.ride.superapp",
         sha256_cert_fingerprints: [
           "EB:0A:23:68:94:E7:B5:79:FE:C2:0F:FA:3A:AC:B4:AB:B8:FC:A5:A9:87:37:E9:C8:09:79:D8:12:F9:7D:D7:3D",
+          "1B:16:63:19:F8:3F:FE:F6:69:15:1D:5A:FE:F7:CC:31:BC:79:D5:A6:29:7A:01:49:D6:A4:C9:83:C4:5C:41:0D"
         ],
       },
     },
