@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.RideSuperApp" parent="android:Theme.NoTitleBar.Fullscreen">
-        <!-- Android 12+: suppress system splash icon; retain the branded web splash. -->
+        <!-- Android 12+: show the RIDE mark immediately instead of a transparent icon. -->
         <item name="android:windowSplashScreenBackground">@color/colorPrimary</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ride_splash_icon</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/colorPrimary</item>
         <item name="android:windowBackground">@drawable/splash</item>
         <item name="android:statusBarColor">@color/colorPrimary</item>
         <item name="android:navigationBarColor">@color/colorPrimary</item>
