@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Plain brand-color handoff; the single branded RIDE splash is rendered by the app. -->
+    <!-- Native launch background stays neutral; the web app now skips its duplicate splash screen. -->
     <item android:drawable="@color/colorPrimary" />
 </layer-list>
