@@ -130,9 +130,16 @@ export default function DashboardPengguna() {
   const { toasts, showToast, removeToast } = useRideToast();
   const [, navigate] = useLocation();
   const [user, setUser] = useState<{ name: string; id: number } | null>(null);
-  const [userLat, setUserLat] = useState<number | null>(null);
-  const [userLng, setUserLng] = useState<number | null>(null);
-  const [address, setAddress] = useState<string>("Mendeteksi lokasi...");
+  // Gunakan lokasi terakhir agar peta dan alamat langsung tampil saat halaman dibuka.
+  const [userLat, setUserLat] = useState<number | null>(() => {
+    try { const value = localStorage.getItem("ride-user-lat"); return value ? Number(value) : null; } catch { return null; }
+  });
+  const [userLng, setUserLng] = useState<number | null>(() => {
+    try { const value = localStorage.getItem("ride-user-lng"); return value ? Number(value) : null; } catch { return null; }
+  });
+  const [address, setAddress] = useState<string>(() => {
+    try { return localStorage.getItem("ride-user-address") || "Mendeteksi lokasi..."; } catch { return "Mendeteksi lokasi..."; }
+  });
   const [onlineMitra, setOnlineMitra] = useState<OnlineMitra[]>([]);
   const [mitraFilter, setMitraFilter] = useState<"all" | "repair" | "towing" | "care">("all");
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -701,24 +708,37 @@ export default function DashboardPengguna() {
     }
     const id = navigator.geolocation.watchPosition(
       (pos) => {
-        setUserLat(pos.coords.latitude);
-        setUserLng(pos.coords.longitude);
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setUserLat(lat);
+        setUserLng(lng);
+        try {
+          localStorage.setItem("ride-user-lat", String(lat));
+          localStorage.setItem("ride-user-lng", String(lng));
+        } catch { /* penyimpanan lokasi bersifat opsional */ }
         setGpsError(null);
       },
       (err) => {
         if (err.code === 1) setGpsError("Izin GPS ditolak");
         else setGpsError("GPS tidak dapat diakses");
       },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      // Prioritaskan respons cepat; GPS presisi tinggi sering memperlambat fix awal di dalam ruangan.
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
     );
     watchIdRef.current = id;
     return () => { if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current); };
   }, []);
 
-  // Reverse geocode when location changes
+  // Reverse geocode secara tertunda agar perubahan GPS beruntun tidak membanjiri layanan alamat.
   useEffect(() => {
     if (userLat === null || userLng === null) return;
-    reverseGeocode(userLat, userLng).then(setAddress);
+    const timer = window.setTimeout(() => {
+      reverseGeocode(userLat, userLng).then((nextAddress) => {
+        setAddress(nextAddress);
+        try { localStorage.setItem("ride-user-address", nextAddress); } catch { /* opsional */ }
+      });
+    }, 500);
+    return () => window.clearTimeout(timer);
   }, [userLat, userLng]);
 
   // Poll online mitra
@@ -753,6 +773,8 @@ export default function DashboardPengguna() {
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      updateWhenIdle: false,
+      keepBuffer: 2,
     }).addTo(map);
 
     leafletMapRef.current = map;
