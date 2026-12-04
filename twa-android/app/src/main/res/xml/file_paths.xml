@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Required by Android Browser Helper to transfer the TWA splash image to Chrome. -->
+    <files-path name="twa_splash" path="twa_splash/" />
     <external-path name="external_files" path="." />
     <cache-path name="cache" path="." />
 </paths>
