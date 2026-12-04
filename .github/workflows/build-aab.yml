@@ -80,7 +80,18 @@ jobs:
         env:
           BUILD_NUMBER: ${{ env.BUILD_NUMBER }}
           BUILD_VERSION: ${{ env.BUILD_VERSION }}
-        run: gradle bundleRelease
+        run: |
+          # Retry transient repository throttling (for example HTTP 429).
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
+            if gradle bundleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
