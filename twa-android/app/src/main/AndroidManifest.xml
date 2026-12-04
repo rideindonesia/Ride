@@ -79,7 +79,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="workspaceapi-server-production-7ba1.up.railway.app" />
+                    android:host="workspaceapi-server-production-641f.up.railway.app" />
             </intent-filter>
 
         </activity>
