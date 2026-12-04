@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Native launch background stays neutral; the web app now skips its duplicate splash screen. -->
-    <item android:drawable="@color/colorPrimary" />
-</layer-list>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <!-- Branded launch surface shown while the TWA/WebView initializes; no logo or second native splash. -->
+    <gradient
+        android:type="linear"
+        android:angle="270"
+        android:startColor="#0d2137"
+        android:centerColor="#1c4a5a"
+        android:endColor="#1a7a6a" />
+</shape>
