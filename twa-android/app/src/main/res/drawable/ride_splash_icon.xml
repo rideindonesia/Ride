@@ -4,12 +4,5 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#64C8C8"
-        android:strokeWidth="3"
-        android:pathData="M54,9L91,30L91,78L54,99L17,78L17,30Z" />
-    <path
-        android:fillColor="#EAF3F7"
-        android:pathData="M35,31h12v17h10l12,-17h15L68,51c9,4 13,11 13,22v5H68v-5c0,-8 -4,-12 -13,-12H47v17H35z" />
+    <!-- Transparent on purpose: show no second native logo before the web splash. -->
 </vector>
