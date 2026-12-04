@@ -12,12 +12,33 @@
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d2137; }
+      #boot-splash { position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; color: #fff; background: linear-gradient(180deg,#0d2137 0%,#1a3a5c 30%,#1c4a5a 60%,#1a6060 80%,#1a7a6a 100%); font-family: Arial,sans-serif; transition: opacity 160ms ease; }
+      #boot-splash.boot-splash-hidden { opacity: 0; pointer-events: none; }
+      #boot-splash .boot-logo { width: 120px; height: 134px; }
+      #boot-splash .boot-word { margin-top: 40px; font-size: 52px; line-height: 1.1; font-weight: 800; letter-spacing: .18em; }
+      #boot-splash .boot-subtitle { margin-top: 14px; color: rgba(255,255,255,.65); font-size: 15px; }
+      #boot-splash .boot-dots { position: absolute; bottom: 48px; display: flex; align-items: center; gap: 10px; }
+      #boot-splash .boot-dots span:first-child { width: 28px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.85); }
+      #boot-splash .boot-dots span:not(:first-child) { width: 8px; height: 8px; border: 1.5px solid rgba(255,255,255,.5); border-radius: 50%; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot-splash" aria-label="RIDE sedang dibuka">
+      <svg class="boot-logo" viewBox="0 0 120 134" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <polygon points="60,4 112,33 112,101 60,130 8,101 8,33" stroke="rgba(100,200,200,0.7)" stroke-width="3" />
+        <polygon points="60,18 98,40 98,94 60,116 22,94 22,40" stroke="rgba(80,180,180,0.5)" stroke-width="2" />
+        <text x="60" y="78" text-anchor="middle" fill="rgba(255,255,255,0.9)" font-size="38" font-weight="700" font-family="Arial,sans-serif">R</text>
+      </svg>
+      <div class="boot-word">RIDE</div>
+      <div class="boot-subtitle">Super App Jasa Panggilan</div>
+      <div class="boot-dots"><span></span><span></span><span></span></div>
+    </div>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ('serviceWorker' in navigator) {
