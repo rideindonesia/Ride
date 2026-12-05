@@ -67,7 +67,9 @@ export default function Mitra() {
 
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
   const missingTravelStnk = selected?.serviceType === "travel" && !detail?.certPath;
-  const canApprove = !!detail && !detailLoading && !detailError && !missingTravelStnk;
+  const vehiclePhotoPath = typeof detail?.details?.vehiclePhotoPath === "string" ? detail.details.vehiclePhotoPath : null;
+  const missingVehiclePhoto = ["travel", "rental"].includes(selected?.serviceType ?? "") && !vehiclePhotoPath;
+  const canApprove = !!detail && !detailLoading && !detailError && !missingTravelStnk && !missingVehiclePhoto;
 
   return (
     <div className="space-y-5">
@@ -243,6 +245,20 @@ export default function Mitra() {
                 </span>
                 {detail?.isSuspended && <span className="px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Disuspend</span>}
               </div>
+
+              {["travel", "rental"].includes(selected.serviceType) && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-gray-800">Foto Kendaraan untuk Verifikasi</h3>
+                  {vehiclePhotoPath ? (
+                    <a href={vehiclePhotoPath} target="_blank" rel="noopener noreferrer" className="block">
+                      <img src={vehiclePhotoPath} alt="Foto kendaraan mitra" className="w-full max-h-72 object-contain rounded-lg bg-white" />
+                      <span className="block mt-2 text-center text-xs font-medium text-blue-700">Lihat / Unduh Foto Kendaraan</span>
+                    </a>
+                  ) : (
+                    <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Foto kendaraan belum tersedia. Persetujuan mitra dinonaktifkan.</p>
+                  )}
+                </div>
+              )}
 
               {/* Dokumen verifikasi */}
               <div>
