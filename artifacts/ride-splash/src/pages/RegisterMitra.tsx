@@ -17,6 +17,7 @@ interface FormData {
   selfieKtpFile: File | null;
   simFile: File | null;
   certFile: File | null;
+  vehiclePhotoFile: File | null;
   operatingCity: string;
   vehicleType: string;
   vehicleBrand: string;
@@ -46,7 +47,7 @@ const SERVICES = [
 const INITIAL_FORM: FormData = {
   name: "", phone: "", email: "", password: "", confirmPassword: "",
   agreeTerms: false, serviceType: "", ktpFile: null, selfieKtpFile: null,
-  simFile: null, certFile: null, operatingCity: "", vehicleType: "", vehicleBrand: "", vehicleModel: "", plateNumber: "", serviceMode: "", routes: "",
+  simFile: null, vehiclePhotoFile: null, certFile: null, operatingCity: "", vehicleType: "", vehicleBrand: "", vehicleModel: "", plateNumber: "", serviceMode: "", routes: "",
 };
 
 export default function RegisterMitra() {
@@ -80,6 +81,7 @@ export default function RegisterMitra() {
       if (form.selfieKtpFile) fd.append("selfieKtp", form.selfieKtpFile);
       if (form.simFile) fd.append("sim", form.simFile);
       if (form.certFile) fd.append("cert", form.certFile);
+      if (form.vehiclePhotoFile) fd.append("vehiclePhoto", form.vehiclePhotoFile);
 
       const res = await fetch("/api/mitra/apply", { method: "POST", body: fd });
       if (!res.ok) {
@@ -273,6 +275,7 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
   const selfieRef = useRef<HTMLInputElement>(null);
   const simRef = useRef<HTMLInputElement>(null);
   const certRef = useRef<HTMLInputElement>(null);
+  const vehiclePhotoRef = useRef<HTMLInputElement>(null);
 
   const handleNext = () => {
     if (!form.ktpFile) { setError("Foto KTP wajib diunggah"); return; }
@@ -282,6 +285,7 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
       if (!form.vehicleBrand.trim()) { setError("Merek kendaraan wajib diisi"); return; }
       if (!form.vehicleModel.trim()) { setError("Model kendaraan wajib diisi"); return; }
       if (!form.plateNumber.trim()) { setError("Nomor polisi wajib diisi"); return; }
+      if (!form.vehiclePhotoFile) { setError("Foto kendaraan wajib diunggah"); return; }
       if (form.serviceType === "travel" && !form.routes.trim()) { setError("Rute / wilayah layanan wajib diisi"); return; }
       if (form.serviceType === "rental" && !form.serviceMode.trim()) { setError("Jenis rental wajib diisi"); return; }
     }
@@ -316,6 +320,17 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
           {form.serviceType === "travel"
             ? <Field label="Rute / Wilayah Layanan *"><Input value={form.routes} onChange={v => setField("routes", v)} placeholder="Contoh: Samarinda–Balikpapan" /></Field>
             : <Field label="Jenis Rental *"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}
+        </Card>
+      )}
+      {["travel", "rental"].includes(form.serviceType) && (
+        <Card>
+          <div style={{ padding: "14px 0" }}>
+            <div style={{ fontWeight: 700, fontSize: 14, color: "#1a2a3a", fontFamily: "'Inter', sans-serif" }}>Foto Kendaraan <span style={{ color: "#e74c3c", fontSize: 12 }}>*wajib</span></div>
+            <div style={{ fontSize: 12, color: "#7a8a9a", margin: "4px 0 10px", fontFamily: "'Inter', sans-serif" }}>Unggah foto kendaraan yang jelas dari bagian depan atau sudut 3/4. Foto ini diperiksa admin dan ditampilkan kepada pengguna.</div>
+            {form.vehiclePhotoFile && <div style={{ fontSize: 11, color: "#1a7a6a", marginBottom: 8 }}>✓ {form.vehiclePhotoFile.name}</div>}
+            <input ref={vehiclePhotoRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={e => { const file = e.target.files?.[0]; if (file) setField("vehiclePhotoFile", file); }} />
+            <button type="button" onClick={() => vehiclePhotoRef.current?.click()} style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: "#1a3a5c", color: "#fff", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Upload Foto Kendaraan</button>
+          </div>
         </Card>
       )}
       <Card>
