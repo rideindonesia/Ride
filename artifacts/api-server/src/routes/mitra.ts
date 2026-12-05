@@ -242,6 +242,7 @@ router.post("/apply", uploadFields, async (req, res) => {
     simPath: simUrl,
     certPath: certUrl,
     operatingCity,
+    details: applicationDetails,
     status: "pending",
   }).returning({
     id: mitraApplicationsTable.id,
