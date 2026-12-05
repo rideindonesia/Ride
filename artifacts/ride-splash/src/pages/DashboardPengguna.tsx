@@ -47,6 +47,8 @@ const COMING_SOON_SERVICES = [
   { id: "ride_laundry", label: "Ride Laundry", emoji: "👕", color: "#8a9aaa" },
   { id: "ride_cleaning", label: "Ride Cleaning", emoji: "🧹", color: "#8a9aaa" },
   { id: "ride_repair", label: "Ride Repair & Build", emoji: "🏗️", color: "#8a9aaa" },
+  { id: "ride_travel", label: "Ride Travel", emoji: "🚌", color: "#8a9aaa" },
+  { id: "ride_rental", label: "Ride Rental", emoji: "🚙", color: "#8a9aaa" },
 ];
 
 // Pengelompokan layanan aktif ala Gojek (judul + daftar id layanan)
