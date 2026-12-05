@@ -197,6 +197,10 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_listings_category_idx ON travel_listings(category,is_active,created_at)`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_bookings_customer_idx ON travel_bookings(customer_id,created_at)`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_bookings_provider_idx ON travel_bookings(provider_id,status,created_at)`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS booking_code varchar(32)`);
+  await db.execute(sql`UPDATE travel_bookings SET booking_code = 'RVT' || id::text WHERE booking_code IS NULL`);
+  await db.execute(sql`ALTER TABLE travel_bookings ALTER COLUMN booking_code SET NOT NULL`);
+  await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS travel_bookings_code_idx ON travel_bookings(booking_code)`);
 
 }
 
