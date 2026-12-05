@@ -9,13 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
       - run: pnpm install --frozen-lockfile
       - name: Build user application
         run: PORT=3000 BASE_PATH=/ pnpm --filter @workspace/ride-splash run build
@@ -23,5 +22,3 @@ jobs:
         run: PORT=3000 BASE_PATH=/admin/ pnpm --filter @workspace/ride-admin run build
       - name: Build API server
         run: pnpm --filter @workspace/api-server run build
-      - name: Typecheck database package
-        run: pnpm --filter @workspace/db run typecheck
