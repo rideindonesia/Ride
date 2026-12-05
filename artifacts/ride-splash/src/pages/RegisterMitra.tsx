@@ -253,16 +253,6 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
           </button>
         ))}
       </div>
-      {["travel", "rental"].includes(form.serviceType) && (
-        <Card>
-          <SectionTitle>{form.serviceType === "travel" ? "Data Armada Travel" : "Data Kendaraan Rental"}</SectionTitle>
-          <Field label="Jenis Kendaraan"><Input value={form.vehicleType} onChange={v => setField("vehicleType", v)} placeholder="Mobil / Motor" /></Field>
-          <Field label="Merek Kendaraan"><Input value={form.vehicleBrand} onChange={v => setField("vehicleBrand", v)} placeholder="Toyota, Honda, dll." /></Field>
-          <Field label="Model Kendaraan"><Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder="Avanza, Innova, Vario, dll." /></Field>
-          <Field label="Nomor Polisi"><Input value={form.plateNumber} onChange={v => setField("plateNumber", v)} placeholder="KT 1234 XX" /></Field>
-          {form.serviceType === "travel" ? <Field label="Rute / Wilayah Layanan"><Input value={form.routes} onChange={v => setField("routes", v)} placeholder="Contoh: Samarinda–Balikpapan" /></Field> : <Field label="Jenis Rental"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}
-        </Card>
-      )}
       {form.serviceType === "warung" && (
         <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: 12, background: "rgba(26,122,106,0.08)", border: "1px solid rgba(26,122,106,0.2)", fontSize: 13, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", lineHeight: 1.5 }}>
           Data akun Anda sudah tersimpan. Klik <b>Lanjut</b> untuk melengkapi data toko &amp; foto warung — tanpa perlu mengisi ulang data akun.
@@ -287,6 +277,14 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
   const handleNext = () => {
     if (!form.ktpFile) { setError("Foto KTP wajib diunggah"); return; }
     if (!form.selfieKtpFile) { setError("Foto diri wajib diunggah"); return; }
+    if (["travel", "rental"].includes(form.serviceType)) {
+      if (!form.vehicleType.trim()) { setError("Jenis kendaraan wajib diisi"); return; }
+      if (!form.vehicleBrand.trim()) { setError("Merek kendaraan wajib diisi"); return; }
+      if (!form.vehicleModel.trim()) { setError("Model kendaraan wajib diisi"); return; }
+      if (!form.plateNumber.trim()) { setError("Nomor polisi wajib diisi"); return; }
+      if (form.serviceType === "travel" && !form.routes.trim()) { setError("Rute / wilayah layanan wajib diisi"); return; }
+      if (form.serviceType === "rental" && !form.serviceMode.trim()) { setError("Jenis rental wajib diisi"); return; }
+    }
     setError(null);
     onNext();
   };
@@ -302,6 +300,19 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
     <div style={{ padding: "24px 20px 100px" }}>
       <SectionTitle>Upload Dokumen</SectionTitle>
       <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 16 }}>Dokumen untuk proses verifikasi</div>
+      {["travel", "rental"].includes(form.serviceType) && (
+        <Card>
+          <SectionTitle>{form.serviceType === "travel" ? "Data Armada Travel" : "Data Kendaraan Rental"}</SectionTitle>
+          <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 12 }}>Seluruh data kendaraan wajib diisi</div>
+          <Field label="Jenis Kendaraan *"><Input value={form.vehicleType} onChange={v => setField("vehicleType", v)} placeholder="Mobil / Motor" /></Field>
+          <Field label="Merek Kendaraan *"><Input value={form.vehicleBrand} onChange={v => setField("vehicleBrand", v)} placeholder="Toyota, Honda, dll." /></Field>
+          <Field label="Model Kendaraan *"><Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder="Avanza, Innova, Vario, dll." /></Field>
+          <Field label="Nomor Polisi *"><Input value={form.plateNumber} onChange={v => setField("plateNumber", v)} placeholder="KT 1234 XX" /></Field>
+          {form.serviceType === "travel"
+            ? <Field label="Rute / Wilayah Layanan *"><Input value={form.routes} onChange={v => setField("routes", v)} placeholder="Contoh: Samarinda–Balikpapan" /></Field>
+            : <Field label="Jenis Rental *"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}
+        </Card>
+      )}
       <Card>
         {docs.map((doc, idx) => (
           <div key={doc.key} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 0", borderBottom: idx < docs.length - 1 ? "1px solid #e8f0f8" : "none" }}>
