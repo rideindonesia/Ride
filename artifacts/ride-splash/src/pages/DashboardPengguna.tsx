@@ -19,6 +19,8 @@ const SERVICE_ROUTES: Record<string, string> = {
   ride_gosend: "/order/gosend",
   ride_goshop: "/order/goshop",
   ride_gofood: "/order/gofood",
+  ride_travel: "/travel",
+  ride_rental: "/travel",
 };
 
 // Fix leaflet default icon paths
@@ -41,14 +43,14 @@ const ACTIVE_SERVICES = [
   { id: "ride_barber", label: "Ride Barber", emoji: "✂️", color: "#7c2a2a" },
   { id: "ride_wash", label: "Ride Wash", emoji: "🚿", color: "#1a5c7c" },
   { id: "ride_inspection", label: "Ride Inspection", emoji: "🔍", color: "#2a5c2a" },
+  { id: "ride_travel", label: "Ride Travel", emoji: "🚌", color: "#1a7a6a" },
+  { id: "ride_rental", label: "Ride Rental", emoji: "🚙", color: "#1a5c7c" },
 ];
 
 const COMING_SOON_SERVICES = [
   { id: "ride_laundry", label: "Ride Laundry", emoji: "👕", color: "#8a9aaa" },
   { id: "ride_cleaning", label: "Ride Cleaning", emoji: "🧹", color: "#8a9aaa" },
   { id: "ride_repair", label: "Ride Repair & Build", emoji: "🏗️", color: "#8a9aaa" },
-  { id: "ride_travel", label: "Ride Travel", emoji: "🚌", color: "#8a9aaa" },
-  { id: "ride_rental", label: "Ride Rental", emoji: "🚙", color: "#8a9aaa" },
 ];
 
 // Pengelompokan layanan aktif ala Gojek (judul + daftar id layanan)
@@ -57,6 +59,7 @@ const SERVICE_GROUPS: { title: string; ids: string[] }[] = [
   { title: "Bepergian & Pengiriman", ids: ["ride_goride", "ride_gocar", "ride_gosend"] },
   { title: "Pesan Makan & Belanja", ids: ["ride_gofood", "ride_goshop"] },
   { title: "Jasa Service Panggilan", ids: ["ride_auto", "ride_towing", "ride_service", "ride_barber", "ride_wash", "ride_inspection"] },
+  { title: "Perjalanan & Kendaraan", ids: ["ride_travel", "ride_rental"] },
 ];
 
 const SERVICES = [...ACTIVE_SERVICES, ...COMING_SOON_SERVICES];
@@ -1071,8 +1074,8 @@ export default function DashboardPengguna() {
               return (
                 <div
                   key={s.id}
-                  onClick={() => !isComingSoon && route && navigate(route)}
-                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flexShrink: 0, width: 72, cursor: isComingSoon ? "default" : route ? "pointer" : "default", opacity: isComingSoon ? 0.5 : 1, position: "relative" }}
+                  onClick={() => route && navigate(route)}
+                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flexShrink: 0, width: 72, cursor: route ? "pointer" : "default", opacity: isComingSoon ? 0.5 : 1, position: "relative" }}
                 >
                   <div style={{ width: 56, height: 56, borderRadius: 16, background: s.color, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>
                     {s.emoji}
