@@ -1230,6 +1230,8 @@ export default function DashboardMitra() {
             <div style={{ color: "#fff", fontSize: 17, fontWeight: 800, lineHeight: 1.2 }}>{data?.name ?? ""}</div>
             <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType ?? "bengkel")}</div>
           </div>
+          <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
+           <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
           {/* Bell */}
           <div style={{ position: "relative" }}>
             <button

@@ -14,6 +14,7 @@ import Warung from "@/pages/Warung";
 import Laporan from "@/pages/Laporan";
 import Tiket from "@/pages/Tiket";
 import Settings from "@/pages/Settings";
+import Travel from "@/pages/Travel";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/laporan" component={() => <AuthGuard><Laporan /></AuthGuard>} />
         <Route path="/tiket" component={() => <AuthGuard><Tiket /></AuthGuard>} />
         <Route path="/settings" component={() => <AuthGuard><Settings /></AuthGuard>} />
+        <Route path="/travel" component={() => <AuthGuard><Travel /></AuthGuard>} />
       </Switch>
     </AdminContext.Provider>
   );

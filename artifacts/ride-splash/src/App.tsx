@@ -25,6 +25,7 @@ import SyaratKetentuanPengguna from "@/pages/SyaratKetentuanPengguna";
 import SyaratKetentuanMitra from "@/pages/SyaratKetentuanMitra";
 import TentangRide from "@/pages/TentangRide";
 import KebijakanKomisi from "@/pages/KebijakanKomisi";
+import TravelHub from "@/pages/TravelHub";
 
 const queryClient = new QueryClient();
 
@@ -103,6 +104,10 @@ function Router() {
       <Route path="/syarat-ketentuan" component={SyaratKetentuanPengguna} />
       <Route path="/syarat-ketentuan-mitra" component={SyaratKetentuanMitra} />
       <Route path="/tentang-ride" component={TentangRide} />
+      <Route path="/travel">{() => <TravelHub />}</Route>
+      <Route path="/rental">{() => <TravelHub />}</Route>
+      <Route path="/mitra/travel">{() => <TravelHub />}</Route>
+      <Route path="/mitra/rental">{() => <TravelHub />}</Route>
       <Route path="/kebijakan-komisi" component={KebijakanKomisi} />
     </Switch>
   );

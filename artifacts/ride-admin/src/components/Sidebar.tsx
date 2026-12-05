@@ -2,7 +2,7 @@ import { Link, useRoute, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "@/hooks/useAdmin";
 import {
-  LayoutDashboard, Users, Wrench, ShoppingBag, Wallet,
+  LayoutDashboard, Users, Wrench, ShoppingBag, Wallet, Bus,
   Tag, BarChart3, Settings, LogOut, ChevronRight, Menu, X, TicketCheck, Store, UtensilsCrossed
 } from "lucide-react";
 import { useState } from "react";
@@ -18,6 +18,7 @@ const navItems = [
   { icon: UtensilsCrossed, label: "Warung", path: "/warung" },
   { icon: BarChart3, label: "Laporan", path: "/laporan" },
   { icon: TicketCheck, label: "Tiket", path: "/tiket" },
+  { icon: Bus, label: "Travel & Rental", path: "/travel" },
   { icon: Settings, label: "Pengaturan", path: "/settings" },
 ];
 

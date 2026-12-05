@@ -8,6 +8,7 @@ import chatRouter from "./chat";
 import adminRouter from "./admin";
 import pushRouter from "./push";
 import merchantRouter from "./merchant";
+import travelRouter from "./travel";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use("/chat", chatRouter);
 router.use("/admin", adminRouter);
 router.use("/push", pushRouter);
 router.use("/merchant", merchantRouter);
+router.use("/travel", travelRouter);
 
 export default router;

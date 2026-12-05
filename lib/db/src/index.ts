@@ -174,6 +174,68 @@ export async function ensureSchema(): Promise<void> {
       created_at timestamp NOT NULL DEFAULT now()
     )
   `);
+  // Native RIDE Travel and Rental tables. Additive only; existing RIDE tables remain untouched.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_listings (
+      id serial PRIMARY KEY, provider_id integer NOT NULL REFERENCES users(id),
+      category varchar(20) NOT NULL CHECK (category IN ('schedule','charter','rental')),
+      vehicle_type varchar(20), rental_mode varchar(20), title varchar(160) NOT NULL,
+      description text, origin text, destination text, departure_at timestamp,
+      seats integer NOT NULL DEFAULT 1, price integer NOT NULL CHECK (price > 0),
+      city varchar(100), is_active boolean NOT NULL DEFAULT true, created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_bookings (
+      id serial PRIMARY KEY, booking_code varchar(32) NOT NULL UNIQUE, listing_id integer NOT NULL REFERENCES travel_listings(id),
+      customer_id integer NOT NULL REFERENCES users(id), provider_id integer NOT NULL REFERENCES users(id),
+      quantity integer NOT NULL DEFAULT 1, start_date timestamp, end_date timestamp,
+      total_amount integer NOT NULL, payment_method varchar(20) NOT NULL DEFAULT 'transfer', payment_status varchar(24) NOT NULL DEFAULT 'unpaid', payment_proof_url text, status varchar(24) NOT NULL DEFAULT 'pending',
+      notes text, created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_listings_category_idx ON travel_listings(category,is_active,created_at)`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_bookings_customer_idx ON travel_bookings(customer_id,created_at)`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_bookings_provider_idx ON travel_bookings(provider_id,status,created_at)`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS booking_code varchar(32)`);
+  await db.execute(sql`UPDATE travel_bookings SET booking_code = 'RVT' || id::text WHERE booking_code IS NULL`);
+  await db.execute(sql`ALTER TABLE travel_bookings ALTER COLUMN booking_code SET NOT NULL`);
+  await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS travel_bookings_code_idx ON travel_bookings(booking_code)`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_method varchar(20) NOT NULL DEFAULT 'transfer'`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_status varchar(24) NOT NULL DEFAULT 'unpaid'`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_proof_url text`);
+
+  // Driver and vehicle profiles for RIDE Travel/Rental. Additive migration only.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_drivers (
+      id serial PRIMARY KEY,
+      provider_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name varchar(160) NOT NULL,
+      photo_url text,
+      vehicle_type varchar(20) NOT NULL,
+      vehicle_brand varchar(100) NOT NULL,
+      vehicle_model varchar(100) NOT NULL,
+      vehicle_color varchar(60),
+      plate_number varchar(20) NOT NULL,
+      is_active boolean NOT NULL DEFAULT true,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_drivers_provider_idx ON travel_drivers(provider_id,is_active)`);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_listing_drivers (
+      listing_id integer NOT NULL REFERENCES travel_listings(id) ON DELETE CASCADE,
+      driver_id integer NOT NULL REFERENCES travel_drivers(id) ON DELETE CASCADE,
+      PRIMARY KEY(listing_id,driver_id)
+    )
+  `);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS driver_id integer REFERENCES travel_drivers(id)`);
+  await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS vehicle_photo_url text`);
+  await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS sim_document_url text`);
+  await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS stnk_document_url text`);
+  await db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS offline_seats integer NOT NULL DEFAULT 0`);
+
+
 }
 
 export * from "./schema";
