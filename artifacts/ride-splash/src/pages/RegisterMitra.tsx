@@ -38,7 +38,7 @@ const SERVICES = [
 const INITIAL_FORM: FormData = {
   name: "", phone: "", email: "", password: "", confirmPassword: "",
   agreeTerms: false, serviceType: "", ktpFile: null, selfieKtpFile: null,
-  simFile: null, certFile: null, operatingCity: "",
+  simFile: null, certFile: null, operatingCity: "", vehicleType: "", vehicleBrand: "", vehicleModel: "", plateNumber: "", serviceMode: "", routes: "",
 };
 
 export default function RegisterMitra() {
@@ -66,7 +66,7 @@ export default function RegisterMitra() {
       fd.append("email", form.email);
       fd.append("password", form.password);
       fd.append("serviceType", form.serviceType);
-      fd.append("operatingCity", form.operatingCity);
+      fd.append("operatingCity", form.operatingCity);\n      if (["travel", "rental"].includes(form.serviceType)) fd.append("details", JSON.stringify({ vehicleType: form.vehicleType, vehicleBrand: form.vehicleBrand, vehicleModel: form.vehicleModel, plateNumber: form.plateNumber, serviceMode: form.serviceMode, routes: form.routes }));
       if (form.ktpFile) fd.append("ktp", form.ktpFile);
       if (form.selfieKtpFile) fd.append("selfieKtp", form.selfieKtpFile);
       if (form.simFile) fd.append("sim", form.simFile);
@@ -244,7 +244,7 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
           </button>
         ))}
       </div>
-      {form.serviceType === "warung" && (
+      {["travel", "rental"].includes(form.serviceType) && (\n        <Card>\n          <SectionTitle>{form.serviceType === "travel" ? "Data Armada Travel" : "Data Kendaraan Rental"}</SectionTitle>\n          <Field label="Jenis Kendaraan"><Input value={form.vehicleType} onChange={v => setField("vehicleType", v)} placeholder="Mobil / Motor" /></Field>\n          <Field label="Merek Kendaraan"><Input value={form.vehicleBrand} onChange={v => setField("vehicleBrand", v)} placeholder="Toyota, Honda, dll." /></Field>\n          <Field label="Model Kendaraan"><Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder="Avanza, Innova, Vario, dll." /></Field>\n          <Field label="Nomor Polisi"><Input value={form.plateNumber} onChange={v => setField("plateNumber", v)} placeholder="KT 1234 XX" /></Field>\n          {form.serviceType === "travel" ? <Field label="Rute / Wilayah Layanan"><Input value={form.routes} onChange={v => setField("routes", v)} placeholder="Contoh: Samarinda–Balikpapan" /></Field> : <Field label="Jenis Rental"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}\n        </Card>\n      )}\n      {form.serviceType === "warung" && (
         <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: 12, background: "rgba(26,122,106,0.08)", border: "1px solid rgba(26,122,106,0.2)", fontSize: 13, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", lineHeight: 1.5 }}>
           Data akun Anda sudah tersimpan. Klik <b>Lanjut</b> untuk melengkapi data toko &amp; foto warung — tanpa perlu mengisi ulang data akun.
         </div>
