@@ -190,7 +190,7 @@ export async function ensureSchema(): Promise<void> {
       id serial PRIMARY KEY, booking_code varchar(32) NOT NULL UNIQUE, listing_id integer NOT NULL REFERENCES travel_listings(id),
       customer_id integer NOT NULL REFERENCES users(id), provider_id integer NOT NULL REFERENCES users(id),
       quantity integer NOT NULL DEFAULT 1, start_date timestamp, end_date timestamp,
-      total_amount integer NOT NULL, status varchar(24) NOT NULL DEFAULT 'pending',
+      total_amount integer NOT NULL, payment_method varchar(20) NOT NULL DEFAULT 'transfer', payment_status varchar(24) NOT NULL DEFAULT 'unpaid', payment_proof_url text, status varchar(24) NOT NULL DEFAULT 'pending',
       notes text, created_at timestamp NOT NULL DEFAULT now()
     )
   `);
@@ -201,6 +201,9 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(sql`UPDATE travel_bookings SET booking_code = 'RVT' || id::text WHERE booking_code IS NULL`);
   await db.execute(sql`ALTER TABLE travel_bookings ALTER COLUMN booking_code SET NOT NULL`);
   await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS travel_bookings_code_idx ON travel_bookings(booking_code)`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_method varchar(20) NOT NULL DEFAULT 'transfer'`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_status varchar(24) NOT NULL DEFAULT 'unpaid'`);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_proof_url text`);
 
 }
 
