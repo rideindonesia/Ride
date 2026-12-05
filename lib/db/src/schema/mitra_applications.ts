@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
 
 export const mitraStatusEnum = pgEnum("mitra_status", ["pending", "approved", "rejected"]);
 
@@ -13,7 +13,7 @@ export const mitraApplicationsTable = pgTable("mitra_applications", {
   selfieKtpPath: text("selfie_ktp_path"),
   simPath: text("sim_path"),
   certPath: text("cert_path"),
-  operatingCity: text("operating_city").notNull(),
+  operatingCity: text("operating_city").notNull(),\n  details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
   status: mitraStatusEnum("status").default("pending").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
