@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;price:number;provider_name:string};
+const KOTA_RUTE=["Balikpapan","Bengalon","Berau","Biduk Biduk","Bontang","Kaliorang","Karangan","Kembang Janggut","Kota Bangun","Kutai Lama","Melak","Muara Badak","Muara Kaman","Penajam","Rantau Pulung","Samarinda","Sanga Sanga","Sangatta","Sangkulirang","Sebulu","Sendawar","Separi","Tali Sayan","Tanah Kuning","Tanjung Batu","Tanjung Redeb","Tanjung Selor","Tarakan","Tenggarong","Wahau"];
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);
 const card:React.CSSProperties={background:"linear-gradient(180deg,#ffffff 0%,#fbfdff 100%)",border:"1px solid #e4edf2",borderRadius:22,padding:20,boxShadow:"0 12px 30px #102b460d",marginBottom:16};
 const btn:React.CSSProperties={background:"linear-gradient(135deg,#168b78,#116b62)",color:"#fff",border:0,borderRadius:14,padding:"12px 18px",fontWeight:800,cursor:"pointer",boxShadow:"0 7px 16px #14796c2b",letterSpacing:".1px"};
@@ -19,9 +20,9 @@ export default function TravelHub(){
  {(rentalOnly?tab==="rental":["schedule","charter"].includes(tab))&&<>{!rentalOnly&&<section style={{...card,padding:18,marginBottom:18}}>
 <div style={{fontSize:12,fontWeight:900,color:"#168b78",letterSpacing:".7px",marginBottom:5}}>TEMUKAN PERJALANAN</div>
 <h2 style={{fontSize:21,fontWeight:900,color:"#14334a",margin:"0 0 15px"}}>Mau pergi ke mana?</h2>
-<label style={{display:"block",fontSize:12,fontWeight:800,color:"#415466"}}>Kota asal<input list="ride-travel-cities" placeholder="Pilih kota keberangkatan" value={searchOrigin} onChange={e=>setSearchOrigin(e.target.value)} style={input}/></label>
-<label style={{display:"block",fontSize:12,fontWeight:800,color:"#415466"}}>Kota tujuan<input list="ride-travel-cities" placeholder="Pilih kota tujuan" value={searchDestination} onChange={e=>setSearchDestination(e.target.value)} style={input}/></label>
-<datalist id="ride-travel-cities">{Array.from(new Set(items.flatMap(x=>[x.origin,x.destination]).filter(Boolean))).sort().map(city=><option key={city} value={city}/>)}</datalist>
+<label style={{display:"block",fontSize:12,fontWeight:800,color:"#415466"}}>Kota asal<select value={searchOrigin} onChange={e=>setSearchOrigin(e.target.value)} style={input}><option value="">Pilih kota asal</option>{KOTA_RUTE.map(city=><option key={city} value={city}>{city}</option>)}</select></label>
+<label style={{display:"block",fontSize:12,fontWeight:800,color:"#415466"}}>Kota tujuan<select value={searchDestination} onChange={e=>setSearchDestination(e.target.value)} style={input}><option value="">Pilih kota tujuan</option>{KOTA_RUTE.filter(city=>city!==searchOrigin).map(city=><option key={city} value={city}>{city}</option>)}</select></label>
+
 <label style={{display:"block",fontSize:12,fontWeight:800,color:"#415466"}}>Tanggal<input type="date" min={today} value={travelDate} onChange={e=>setTravelDate(e.target.value)} style={{...input,marginBottom:7}}/></label>
 <div style={{display:"flex",gap:8,marginBottom:16}}>{[{label:"Hari Ini",value:today},{label:"Besok",value:tomorrow}].map(x=><button key={x.label} onClick={()=>setTravelDate(x.value)} style={{...btn,background:travelDate===x.value?"#168b78":"#e8f1f3",color:travelDate===x.value?"#fff":"#315366",boxShadow:"none",padding:"8px 15px",fontSize:12}}>{x.label}</button>)}</div>
 <button disabled={loading} onClick={()=>{if(!searchOrigin.trim()||!searchDestination.trim()){setNotice("Silakan pilih kota asal dan kota tujuan terlebih dahulu.");return;}setFilteredItems(items.filter(x=>(x.origin||"").toLowerCase()===searchOrigin.trim().toLowerCase()&&(x.destination||"").toLowerCase()===searchDestination.trim().toLowerCase()&&(!x.departure_at||x.departure_at.slice(0,10)===travelDate)));setSearched(true);setNotice("");}} style={{...btn,width:"100%",padding:15,fontSize:15}}>⌕ Cari Travel</button>
