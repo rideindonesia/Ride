@@ -13,7 +13,8 @@ export const mitraApplicationsTable = pgTable("mitra_applications", {
   selfieKtpPath: text("selfie_ktp_path"),
   simPath: text("sim_path"),
   certPath: text("cert_path"),
-  operatingCity: text("operating_city").notNull(),\n  details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+  operatingCity: text("operating_city").notNull(),
+  details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
   status: mitraStatusEnum("status").default("pending").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
