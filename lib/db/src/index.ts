@@ -43,6 +43,8 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(
     sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_prefs jsonb NOT NULL DEFAULT '{}'::jsonb`,
   );
+  // Dedicated Travel/Rental mitra application metadata; additive and backward-compatible.
+  await db.execute(sql`ALTER TABLE mitra_applications ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}'::jsonb`);
   // Track when a user last used the app (updated, throttled, on authenticated
   // requests) so admins can see a mitra's last activity.
   await db.execute(

@@ -259,7 +259,8 @@ router.get("/mitra/:email", requireAdmin, async (req, res) => {
     platformFeeTotal = Number(feeRow.total ?? 0);
     totalOrders = Number(feeRow.cnt ?? 0);
   }
-  res.json({ ...app, userId: user?.id, isSuspended: user?.isSuspended ?? false, lastActiveAt: user?.lastActiveAt ?? null, orders, platformFeeTotal, totalOrders });
+  const { passwordHash: _passwordHash, ...safeApplication } = app;
+  res.json({ ...safeApplication, userId: user?.id, isSuspended: user?.isSuspended ?? false, lastActiveAt: user?.lastActiveAt ?? null, orders, platformFeeTotal, totalOrders });
 });
 
 // PATCH /api/admin/mitra/:email/status
@@ -273,6 +274,14 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
   if (!application) { res.status(404).json({ error: "Lamaran mitra tidak ditemukan" }); return; }
 
   if (status === "approved") {
+    if (application.serviceType === "travel" && !application.certPath) {
+      res.status(400).json({ error: "STNK kendaraan wajib tersedia sebelum mitra Travel disetujui." });
+      return;
+    }
+    if (["travel", "rental"].includes(application.serviceType) && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto kendaraan wajib tersedia sebelum mitra Travel atau Rental disetujui." });
+      return;
+    }
     // Email unik di tabel users — pastikan tidak bentrok dengan akun non-mitra
     const [existingUser] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
       .where(eq(usersTable.email, application.email)).limit(1);

@@ -17,7 +17,14 @@ interface FormData {
   selfieKtpFile: File | null;
   simFile: File | null;
   certFile: File | null;
+  vehiclePhotoFile: File | null;
   operatingCity: string;
+  vehicleType: string;
+  vehicleBrand: string;
+  vehicleModel: string;
+  plateNumber: string;
+  serviceMode: string;
+  routes: string;
 }
 
 const SERVICES = [
@@ -32,13 +39,15 @@ const SERVICES = [
   { id: "inspeksi", label: "Inspeksi Kendaraan", emoji: "🔍" },
   { id: "ojol", label: "Ride Ojol (Antar Penumpang, Kirim, Belanja & Makan)", emoji: "🏍️" },
   { id: "gocar", label: "Ride Mobil (Antar Penumpang)", emoji: "🚗" },
+  { id: "travel", label: "RIDE Travel", emoji: "🚌" },
+  { id: "rental", label: "RIDE Rental", emoji: "🚘" },
   { id: "warung", label: "Warung / Makanan", emoji: "🍽️" },
 ];
 
 const INITIAL_FORM: FormData = {
   name: "", phone: "", email: "", password: "", confirmPassword: "",
   agreeTerms: false, serviceType: "", ktpFile: null, selfieKtpFile: null,
-  simFile: null, certFile: null, operatingCity: "",
+  simFile: null, vehiclePhotoFile: null, certFile: null, operatingCity: "", vehicleType: "", vehicleBrand: "", vehicleModel: "", plateNumber: "", serviceMode: "", routes: "",
 };
 
 export default function RegisterMitra() {
@@ -67,10 +76,12 @@ export default function RegisterMitra() {
       fd.append("password", form.password);
       fd.append("serviceType", form.serviceType);
       fd.append("operatingCity", form.operatingCity);
+      if (["travel", "rental"].includes(form.serviceType)) fd.append("details", JSON.stringify({ vehicleType: form.vehicleType, vehicleBrand: form.vehicleBrand, vehicleModel: form.vehicleModel, plateNumber: form.plateNumber, serviceMode: form.serviceMode, routes: form.routes }));
       if (form.ktpFile) fd.append("ktp", form.ktpFile);
       if (form.selfieKtpFile) fd.append("selfieKtp", form.selfieKtpFile);
       if (form.simFile) fd.append("sim", form.simFile);
       if (form.certFile) fd.append("cert", form.certFile);
+      if (form.vehiclePhotoFile) fd.append("vehiclePhoto", form.vehiclePhotoFile);
 
       const res = await fetch("/api/mitra/apply", { method: "POST", body: fd });
       if (!res.ok) {
@@ -264,10 +275,21 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
   const selfieRef = useRef<HTMLInputElement>(null);
   const simRef = useRef<HTMLInputElement>(null);
   const certRef = useRef<HTMLInputElement>(null);
+  const vehiclePhotoRef = useRef<HTMLInputElement>(null);
 
   const handleNext = () => {
     if (!form.ktpFile) { setError("Foto KTP wajib diunggah"); return; }
     if (!form.selfieKtpFile) { setError("Foto diri wajib diunggah"); return; }
+    if (["travel", "rental"].includes(form.serviceType)) {
+      if (!form.vehicleType.trim()) { setError("Jenis kendaraan wajib diisi"); return; }
+      if (!form.vehicleBrand.trim()) { setError("Merek kendaraan wajib diisi"); return; }
+      if (!form.vehicleModel.trim()) { setError("Model kendaraan wajib diisi"); return; }
+      if (!form.plateNumber.trim()) { setError("Nomor polisi wajib diisi"); return; }
+      if (!form.vehiclePhotoFile) { setError("Foto kendaraan wajib diunggah"); return; }
+      if (form.serviceType === "travel" && !form.routes.trim()) { setError("Rute / wilayah layanan wajib diisi"); return; }
+      if (form.serviceType === "rental" && !form.serviceMode.trim()) { setError("Jenis rental wajib diisi"); return; }
+    }
+    if (form.serviceType === "travel" && !form.certFile) { setError("STNK kendaraan wajib diunggah"); return; }
     setError(null);
     onNext();
   };
@@ -276,13 +298,41 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
     { key: "ktpFile" as const, label: "KTP", tag: "ID", desc: "Foto KTP yang jelas", required: true, ref: ktpRef, file: form.ktpFile },
     { key: "selfieKtpFile" as const, label: "Foto Diri", tag: "Selfie", desc: "Foto diri yang jelas", required: true, ref: selfieRef, file: form.selfieKtpFile },
     { key: "simFile" as const, label: "SIM C / SIM A", tag: "SIM", desc: "Jika mendaftar layanan towing", required: false, ref: simRef, file: form.simFile },
-    { key: "certFile" as const, label: "Sertifikat Keahlian", tag: "Cert", desc: "Sertifikat pendukung (opsional)", required: false, ref: certRef, file: form.certFile },
+    ...(form.serviceType === "travel"
+      ? [{ key: "certFile" as const, label: "STNK Kendaraan", tag: "STNK", desc: "STNK kendaraan yang didaftarkan (wajib)", required: true, ref: certRef, file: form.certFile }]
+      : form.serviceType === "rental"
+        ? [{ key: "certFile" as const, label: "Legalitas Badan Usaha", tag: "LEGAL", desc: "NIB atau dokumen legalitas usaha (opsional)", required: false, ref: certRef, file: form.certFile }]
+        : [{ key: "certFile" as const, label: "Sertifikat Keahlian", tag: "Cert", desc: "Sertifikat pendukung (opsional)", required: false, ref: certRef, file: form.certFile }]),
   ];
 
   return (
     <div style={{ padding: "24px 20px 100px" }}>
       <SectionTitle>Upload Dokumen</SectionTitle>
       <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 16 }}>Dokumen untuk proses verifikasi</div>
+      {["travel", "rental"].includes(form.serviceType) && (
+        <Card>
+          <SectionTitle>{form.serviceType === "travel" ? "Data Armada Travel" : "Data Kendaraan Rental"}</SectionTitle>
+          <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 12 }}>Seluruh data kendaraan wajib diisi</div>
+          <Field label="Jenis Kendaraan *"><Input value={form.vehicleType} onChange={v => setField("vehicleType", v)} placeholder="Mobil / Motor" /></Field>
+          <Field label="Merek Kendaraan *"><Input value={form.vehicleBrand} onChange={v => setField("vehicleBrand", v)} placeholder="Toyota, Honda, dll." /></Field>
+          <Field label="Model Kendaraan *"><Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder="Avanza, Innova, Vario, dll." /></Field>
+          <Field label="Nomor Polisi *"><Input value={form.plateNumber} onChange={v => setField("plateNumber", v)} placeholder="KT 1234 XX" /></Field>
+          {form.serviceType === "travel"
+            ? <Field label="Rute / Wilayah Layanan *"><Input value={form.routes} onChange={v => setField("routes", v)} placeholder="Contoh: Samarinda–Balikpapan" /></Field>
+            : <Field label="Jenis Rental *"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}
+        </Card>
+      )}
+      {["travel", "rental"].includes(form.serviceType) && (
+        <Card>
+          <div style={{ padding: "14px 0" }}>
+            <div style={{ fontWeight: 700, fontSize: 14, color: "#1a2a3a", fontFamily: "'Inter', sans-serif" }}>Foto Kendaraan <span style={{ color: "#e74c3c", fontSize: 12 }}>*wajib</span></div>
+            <div style={{ fontSize: 12, color: "#7a8a9a", margin: "4px 0 10px", fontFamily: "'Inter', sans-serif" }}>Unggah foto kendaraan yang jelas dari bagian depan atau sudut 3/4. Foto ini diperiksa admin dan ditampilkan kepada pengguna.</div>
+            {form.vehiclePhotoFile && <div style={{ fontSize: 11, color: "#1a7a6a", marginBottom: 8 }}>✓ {form.vehiclePhotoFile.name}</div>}
+            <input ref={vehiclePhotoRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={e => { const file = e.target.files?.[0]; if (file) setField("vehiclePhotoFile", file); }} />
+            <button type="button" onClick={() => vehiclePhotoRef.current?.click()} style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: "#1a3a5c", color: "#fff", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Upload Foto Kendaraan</button>
+          </div>
+        </Card>
+      )}
       <Card>
         {docs.map((doc, idx) => (
           <div key={doc.key} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 0", borderBottom: idx < docs.length - 1 ? "1px solid #e8f0f8" : "none" }}>
