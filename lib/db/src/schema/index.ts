@@ -16,3 +16,5 @@ export * from "./user_addresses";
 export * from "./voucher_usage";
 export * from "./merchants";
 export * from "./menu_items";
+
+export * from "./travel";
