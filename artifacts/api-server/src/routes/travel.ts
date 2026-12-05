@@ -1,8 +1,29 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import crypto from "crypto";
 const router = Router();
 const getId = (req: any, key: "penggunaId" | "mitraId" | "adminId"): number | null => req.session?.[key] ? Number(req.session[key]) : null;
+
+function getAdminId(req: any): number | null {
+ const sessionId = req.session?.adminId;
+ if (sessionId) return Number(sessionId);
+ const token = req.headers["x-admin-token"];
+ const secret = process.env.SESSION_SECRET;
+ if (typeof token !== "string" || !secret) return null;
+ try {
+  const decoded = Buffer.from(token, "base64url").toString("utf8");
+  const split = decoded.lastIndexOf(":");
+  if (split < 0) return null;
+  const payload = decoded.slice(0, split), signature = decoded.slice(split + 1);
+  const parts = payload.split(":");
+  if (parts.length < 3 || parts[2] !== `v${process.env.ADMIN_TOKEN_VERSION || "1"}`) return null;
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  if (Date.now() - Number(parts[1]) > 7 * 24 * 60 * 60 * 1000) return null;
+  return Number(parts[0]) || null;
+ } catch { return null; }
+}
 const categories = new Set(["schedule", "charter", "rental"]);
 const statuses = new Set(["accepted", "rejected", "completed", "cancelled"]);
 router.get("/catalog", async (req, res) => {
@@ -33,7 +54,7 @@ router.post("/bookings",async(req,res)=>{
 router.get("/bookings/mine",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.vehicle_type,l.rental_mode,u.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id WHERE b.customer_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
 router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,u.name AS customer_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
 router.patch("/provider/bookings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status='pending' RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});res.json({booking:r.rows[0]});});
-router.get("/admin/overview",async(req,res)=>{if(!getId(req,"adminId"))return res.status(401).json({error:"Akses admin diperlukan."});const [l,b]=await Promise.all([db.execute(sql`SELECT COUNT(*)::int AS total FROM travel_listings`),db.execute(sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='pending')::int AS pending FROM travel_bookings`)]);const recent=await db.execute(sql`SELECT b.*,l.title,l.category,c.name AS customer_name,p.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users c ON c.id=b.customer_id JOIN users p ON p.id=b.provider_id ORDER BY b.created_at DESC LIMIT 100`);res.json({totalListings:l.rows[0]?.total??0,totalBookings:b.rows[0]?.total??0,pendingBookings:b.rows[0]?.pending??0,bookings:recent.rows});});
+router.get("/admin/overview",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const [l,b]=await Promise.all([db.execute(sql`SELECT COUNT(*)::int AS total FROM travel_listings`),db.execute(sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='pending')::int AS pending FROM travel_bookings`)]);const recent=await db.execute(sql`SELECT b.*,l.title,l.category,c.name AS customer_name,p.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users c ON c.id=b.customer_id JOIN users p ON p.id=b.provider_id ORDER BY b.created_at DESC LIMIT 100`);res.json({totalListings:l.rows[0]?.total??0,totalBookings:b.rows[0]?.total??0,pendingBookings:b.rows[0]?.pending??0,bookings:recent.rows});});
 
 router.patch("/provider/listings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const active=Boolean(req.body?.isActive);const r=await db.execute(sql`UPDATE travel_listings SET is_active=${active} WHERE id=${Number(req.params.id)} AND provider_id=${id} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Layanan tidak ditemukan."});res.json({listing:r.rows[0]});});
 router.patch("/admin/listings/:id",async(req,res)=>{if(!getId(req,"adminId"))return res.status(401).json({error:"Akses admin diperlukan."});const active=Boolean(req.body?.isActive);const r=await db.execute(sql`UPDATE travel_listings SET is_active=${active} WHERE id=${Number(req.params.id)} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Layanan tidak ditemukan."});res.json({listing:r.rows[0]});});
