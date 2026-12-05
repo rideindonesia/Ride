@@ -248,7 +248,7 @@ export default function Mitra() {
                     ["Foto KTP", detail?.ktpPath],
                     ["Foto Diri", detail?.selfieKtpPath],
                     ...(detail?.simPath ? [["SIM", detail.simPath]] as const : []),
-                    ...(detail?.certPath ? [["Sertifikat", detail.certPath]] as const : []),
+                    ...(detail?.certPath ? [[selected.serviceType === "travel" ? "STNK Kendaraan" : selected.serviceType === "rental" ? "Legalitas Badan Usaha" : "Sertifikat", detail.certPath]] as const : []),
                   ] as [string, string | null | undefined][]).map(([label, url]) => (
                     <div key={label} className="border border-gray-100 rounded-lg overflow-hidden">
                       <div className="px-2.5 py-1.5 bg-gray-50 text-xs font-medium text-gray-600 border-b border-gray-100">{label}</div>
