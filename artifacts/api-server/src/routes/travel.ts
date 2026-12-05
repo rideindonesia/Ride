@@ -28,7 +28,7 @@ const categories = new Set(["schedule", "charter", "rental"]);
 const statuses = new Set(["accepted", "rejected", "completed", "cancelled"]);
 router.get("/catalog", async (req, res) => {
  const category = String(req.query.category ?? "");
- const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name FROM travel_listings l JOIN users u ON u.id=l.provider_id WHERE l.is_active=true AND (${category}='' OR l.category=${category}) ORDER BY l.created_at DESC LIMIT 100`);
+ const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name FROM travel_listings l JOIN users u ON u.id=l.provider_id WHERE l.is_active=true AND (${category}='' OR l.category=${category}) AND (l.category <> 'schedule' OR l.departure_at > now()) ORDER BY l.created_at DESC LIMIT 100`);
  res.json({listings:rows.rows});
 });
 router.post("/listings", async (req,res) => {
@@ -61,4 +61,5 @@ router.patch("/admin/listings/:id",async(req,res)=>{if(!getId(req,"adminId"))ret
 router.patch("/admin/bookings/:id",async(req,res)=>{if(!getId(req,"adminId"))return res.status(401).json({error:"Akses admin diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan."});res.json({booking:r.rows[0]});});
 
 router.get("/bookings/:id/ticket",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const r=await db.execute(sql`SELECT b.booking_code,b.status,b.total_amount,b.quantity,b.start_date,b.end_date,l.title,l.category,l.origin,l.destination,l.vehicle_type,l.rental_mode,u.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id WHERE b.id=${Number(req.params.id)} AND b.customer_id=${id}`);if(!r.rows.length)return res.status(404).json({error:"Tiket tidak ditemukan."});if(!["accepted","completed"].includes(String(r.rows[0].status)))return res.status(409).json({error:"Tiket tersedia setelah mitra mengonfirmasi pesanan."});res.json({ticket:r.rows[0]});});
+router.patch("/bookings/:id/cancel",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const r=await db.execute(sql`UPDATE travel_bookings SET status=${"cancelled"} WHERE id=${Number(req.params.id)} AND customer_id=${id} AND status=${"pending"} RETURNING *`);if(!r.rows.length)return res.status(409).json({error:"Pesanan tidak dapat dibatalkan dari status saat ini."});res.json({booking:r.rows[0]});});
 export default router;
