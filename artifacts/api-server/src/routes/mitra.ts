@@ -173,6 +173,16 @@ const uploadFields = upload.fields([
 
 router.post("/apply", uploadFields, async (req, res) => {
   const { name, email, password, serviceType, operatingCity } = req.body;
+  let applicationDetails: Record<string, unknown> = {};
+  if (req.body.details) {
+    try { applicationDetails = typeof req.body.details === "string" ? JSON.parse(req.body.details) : req.body.details; }
+    catch { res.status(400).json({ error: "Detail pendaftaran tidak valid" }); return; }
+  }
+  if (["travel", "rental"].includes(String(serviceType).toLowerCase())) {
+    const required = serviceType === "travel" ? ["vehicleType", "vehicleBrand", "vehicleModel", "plateNumber", "routes"] : ["vehicleType", "vehicleBrand", "vehicleModel", "plateNumber", "serviceMode"];
+    const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
+    if (missing.length) { res.status(400).json({ error: "Lengkapi data kendaraan dan layanan: " + missing.join(", ") }); return; }
+  }
   const phone = normalizePhone(req.body.phone ?? "");
 
   if (!name || !req.body.phone || !email || !password || !serviceType || !operatingCity) {
