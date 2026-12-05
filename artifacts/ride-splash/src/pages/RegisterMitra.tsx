@@ -31,7 +31,7 @@ const SERVICES = [
   { id: "cuci_kendaraan", label: "Cuci Kendaraan", emoji: "🚿" },
   { id: "inspeksi", label: "Inspeksi Kendaraan", emoji: "🔍" },
   { id: "ojol", label: "Ride Ojol (Antar Penumpang, Kirim, Belanja & Makan)", emoji: "🏍️" },
-  { id: "gocar", label: "Ride Mobil (Antar Penumpang)", emoji: "🚗" },
+  { id: "gocar", label: "Ride Mobil (Antar Penumpang)", emoji: "🚗" },\n  { id: "travel", label: "RIDE Travel", emoji: "🚌" },\n  { id: "rental", label: "RIDE Rental", emoji: "🚘" },
   { id: "warung", label: "Warung / Makanan", emoji: "🍽️" },
 ];
 
