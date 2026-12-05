@@ -13,8 +13,6 @@ jobs:
         with:
           node-version: 24
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.26.1
       - run: pnpm install --frozen-lockfile
       - name: Build user application
         run: PORT=3000 BASE_PATH=/ pnpm --filter @workspace/ride-splash run build
