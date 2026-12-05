@@ -11,6 +11,6 @@ export const travelBookingsTable = pgTable("travel_bookings", {
  id: serial("id").primaryKey(), bookingCode: varchar("booking_code",{length:32}).notNull().unique(), listingId: integer("listing_id").notNull().references(() => travelListingsTable.id),
  customerId: integer("customer_id").notNull().references(() => usersTable.id), providerId: integer("provider_id").notNull().references(() => usersTable.id),
  quantity: integer("quantity").notNull().default(1), startDate: timestamp("start_date"), endDate: timestamp("end_date"),
- totalAmount: integer("total_amount").notNull(), status: varchar("status",{length:24}).notNull().default("pending"),
+ totalAmount: integer("total_amount").notNull(), paymentMethod: varchar("payment_method",{length:20}).notNull().default("transfer"), paymentStatus: varchar("payment_status",{length:24}).notNull().default("unpaid"), paymentProofUrl: text("payment_proof_url"), status: varchar("status",{length:24}).notNull().default("pending"),
  notes: text("notes"), createdAt: timestamp("created_at").notNull().defaultNow(),
 });
