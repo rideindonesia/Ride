@@ -278,6 +278,10 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
       res.status(400).json({ error: "STNK kendaraan wajib tersedia sebelum mitra Travel disetujui." });
       return;
     }
+    if (["travel", "rental"].includes(application.serviceType) && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto kendaraan wajib tersedia sebelum mitra Travel atau Rental disetujui." });
+      return;
+    }
     // Email unik di tabel users — pastikan tidak bentrok dengan akun non-mitra
     const [existingUser] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
       .where(eq(usersTable.email, application.email)).limit(1);
