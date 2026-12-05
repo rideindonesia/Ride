@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'twa-android/**'
+      - 'artifacts/ride-splash/src/pages/DashboardPengguna.tsx'
       - '.github/workflows/build-aab.yml'
   workflow_dispatch:
 
