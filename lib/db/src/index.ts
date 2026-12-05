@@ -230,6 +230,11 @@ export async function ensureSchema(): Promise<void> {
     )
   `);
   await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS driver_id integer REFERENCES travel_drivers(id)`);
+  await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS vehicle_photo_url text`);
+  await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS sim_document_url text`);
+  await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS stnk_document_url text`);
+  await db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS offline_seats integer NOT NULL DEFAULT 0`);
+
 
 }
 
