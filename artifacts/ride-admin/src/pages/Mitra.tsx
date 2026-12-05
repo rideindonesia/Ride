@@ -251,18 +251,21 @@ export default function Mitra() {
                   {([
                     ["Foto KTP", detail?.ktpPath],
                     ["Foto Diri", detail?.selfieKtpPath],
-                    ...(detail?.simPath ? [["SIM", detail.simPath]] as const : []),
-                    ...(detail?.certPath ? [[selected.serviceType === "travel" ? "STNK Kendaraan" : selected.serviceType === "rental" ? "Legalitas Badan Usaha" : "Sertifikat", detail.certPath]] as const : []),
+                    ["SIM", detail?.simPath],
+                    [selected.serviceType === "travel" ? "STNK Kendaraan" : selected.serviceType === "rental" ? "Legalitas Badan Usaha" : "Sertifikat", detail?.certPath],
                   ] as [string, string | null | undefined][]).map(([label, url]) => (
                     <div key={label} className="border border-gray-100 rounded-lg overflow-hidden">
                       <div className="px-2.5 py-1.5 bg-gray-50 text-xs font-medium text-gray-600 border-b border-gray-100">{label}</div>
                       {url ? (
-                        <a href={url} target="_blank" rel="noopener noreferrer" className="block group">
-                          <img src={url} alt={label} className="w-full h-32 object-cover group-hover:opacity-90 transition-opacity"
-                            onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; (e.currentTarget.parentElement as HTMLElement).innerHTML = '<div class=\"h-32 flex items-center justify-center text-xs text-[#1a3a5c] underline\">Buka dokumen</div>'; }} />
-                        </a>
+                        <div>
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="block group" title={`Buka ${label} di tab baru`}>
+                            <img src={url} alt={label} className="w-full h-32 object-cover group-hover:opacity-90 transition-opacity"
+                              onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                          </a>
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="block px-2 py-2 text-center text-xs font-medium text-blue-700 hover:bg-blue-50">Lihat / Unduh dokumen</a>
+                        </div>
                       ) : (
-                        <div className="h-32 flex items-center justify-center text-xs text-gray-300">Tidak ada</div>
+                        <div className="h-32 flex flex-col items-center justify-center gap-1 text-xs text-gray-400"><span>Belum diunggah</span></div>
                       )}
                     </div>
                   ))}
