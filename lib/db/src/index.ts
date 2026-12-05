@@ -187,7 +187,7 @@ export async function ensureSchema(): Promise<void> {
   `);
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS travel_bookings (
-      id serial PRIMARY KEY, listing_id integer NOT NULL REFERENCES travel_listings(id),
+      id serial PRIMARY KEY, booking_code varchar(32) NOT NULL UNIQUE, listing_id integer NOT NULL REFERENCES travel_listings(id),
       customer_id integer NOT NULL REFERENCES users(id), provider_id integer NOT NULL REFERENCES users(id),
       quantity integer NOT NULL DEFAULT 1, start_date timestamp, end_date timestamp,
       total_amount integer NOT NULL, status varchar(24) NOT NULL DEFAULT 'pending',
