@@ -38,7 +38,7 @@ export default function Mitra() {
     queryFn: () => api.get(`/admin/mitra?page=${page}&limit=20&status=${status}&search=${encodeURIComponent(search)}`),
   });
 
-  const { data: detail } = useQuery<MitraDetail>({
+  const { data: detail, isLoading: detailLoading, isError: detailError } = useQuery<MitraDetail>({
     queryKey: ["admin-mitra-detail", selected?.email],
     queryFn: () => api.get(`/admin/mitra/${encodeURIComponent(selected!.email)}`),
     enabled: !!selected,
@@ -66,6 +66,8 @@ export default function Mitra() {
   });
 
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
+  const missingTravelStnk = selected?.serviceType === "travel" && !detail?.certPath;
+  const canApprove = !!detail && !detailLoading && !detailError && !missingTravelStnk;
 
   return (
     <div className="space-y-5">
@@ -198,7 +200,9 @@ export default function Mitra() {
                 ))}
               </div>
 
-              {(selected.serviceType === "travel" || selected.serviceType === "rental") && (
+              {detailLoading && <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700">Memuat detail dan dokumen pendaftaran...</div>}
+              {detailError && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Gagal memuat detail mitra. Tutup lalu buka kembali detailnya.</div>}
+              {(selected.serviceType === "travel" || selected.serviceType === "rental") && detail && (
                 <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">
                   <h3 className="text-sm font-semibold text-gray-800">Detail Pengajuan {selected.serviceType === "travel" ? "Travel" : "Rental"}</h3>
                   {Object.entries(detail?.details ?? {}).map(([key, value]) => (
@@ -265,12 +269,15 @@ export default function Mitra() {
                 </div>
               </div>
 
+              {missingTravelStnk && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">STNK wajib diunggah. Persetujuan mitra Travel dinonaktifkan sampai STNK tersedia.</div>}
+              {statusMut.isError && <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">{(statusMut.error as any)?.message ?? "Gagal mengubah status mitra."}</div>}
+              {statusMut.isSuccess && <div className="rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700">Status mitra berhasil diperbarui.</div>}
               {/* Actions */}
               <div className="flex flex-wrap gap-2">
                 {selected.status === "pending" && (
                   <>
-                    <button onClick={() => statusMut.mutate({ email: selected.email, status: "approved" })}
-                      className="flex items-center gap-1.5 px-4 py-2 bg-green-500 text-white rounded-lg text-sm font-medium hover:bg-green-600 transition-colors">
+                    <button onClick={() => statusMut.mutate({ email: selected.email, status: "approved" })} disabled={!canApprove || statusMut.isPending}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-green-500 text-white rounded-lg text-sm font-medium hover:bg-green-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                       <CheckCircle size={15} /> Setujui
                     </button>
                     <button onClick={() => statusMut.mutate({ email: selected.email, status: "rejected" })}
