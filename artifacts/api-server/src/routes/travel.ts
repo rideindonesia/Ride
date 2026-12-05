@@ -36,7 +36,7 @@ const categories = new Set(["schedule", "charter", "rental"]);
 const statuses = new Set(["accepted", "rejected", "completed", "cancelled"]);
 router.get("/catalog", async (req, res) => {
  const category = String(req.query.category ?? "");
- const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name FROM travel_listings l JOIN users u ON u.id=l.provider_id WHERE l.is_active=true AND (${category}='' OR l.category=${category}) AND (l.category <> 'schedule' OR l.departure_at > now()) ORDER BY l.created_at DESC LIMIT 100`);
+ const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name, COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.name,'photo_url',d.photo_url,'vehicle_type',d.vehicle_type,'vehicle_brand',d.vehicle_brand,'vehicle_model',d.vehicle_model,'vehicle_color',d.vehicle_color,'plate_number',d.plate_number) ORDER BY d.name) FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=l.id AND d.is_active=true), '[]'::json) AS drivers FROM travel_listings l JOIN users u ON u.id=l.provider_id WHERE l.is_active=true AND (${category}='' OR l.category=${category}) AND (l.category <> 'schedule' OR l.departure_at > now()) ORDER BY l.created_at DESC LIMIT 100`);
  res.json({listings:rows.rows});
 });
 router.post("/listings", async (req,res) => {
