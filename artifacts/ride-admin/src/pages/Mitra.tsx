@@ -14,7 +14,7 @@ interface MitraDetail extends MitraItem {
   userId: number; isSuspended: boolean; lastActiveAt?: string | null;
   orders: { id: number; orderNo: string; serviceType: string; status: string; totalAmount: number; platformFee: number; createdAt: string }[];
   platformFeeTotal: number;
-  ktpPath?: string | null; selfieKtpPath?: string | null; simPath?: string | null; certPath?: string | null;
+  ktpPath?: string | null; selfieKtpPath?: string | null; simPath?: string | null; certPath?: string | null; details?: Record<string, unknown> | null;
 }
 
 const STATUS_OPTIONS = [
@@ -198,7 +198,7 @@ export default function Mitra() {
                 ))}
               </div>
 
-              {/* Stats highlight */}
+              {(selected.serviceType === "travel" || selected.serviceType === "rental") && (\n                <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">\n                  <h3 className="text-sm font-semibold text-gray-800">Detail Pengajuan {selected.serviceType === "travel" ? "Travel" : "Rental"}</h3>\n                  {Object.entries(detail?.details ?? {}).map(([key, value]) => (\n                    <div key={key} className="flex justify-between gap-4 text-sm"><span className="text-gray-500">{({vehicleType:"Jenis kendaraan",vehicleBrand:"Merek",vehicleModel:"Model",plateNumber:"Nomor polisi",serviceMode:"Jenis rental",routes:"Rute layanan"} as Record<string,string>)[key] ?? key}</span><span className="font-medium text-gray-800 text-right">{String(value ?? "–")}</span></div>\n                  ))}\n                  {Object.keys(detail?.details ?? {}).length === 0 && <p className="text-xs text-amber-700">Belum ada detail kendaraan pada pengajuan ini.</p>}\n                </div>\n              )}\n\n              {/* Stats highlight */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-[#1a3a5c]/5 border border-[#1a3a5c]/10 rounded-xl p-3 text-center">
                   <p className="text-xs text-[#1a3a5c]/60 mb-0.5">Total Order Selesai</p>
