@@ -205,6 +205,32 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_status varchar(24) NOT NULL DEFAULT 'unpaid'`);
   await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS payment_proof_url text`);
 
+  // Driver and vehicle profiles for RIDE Travel/Rental. Additive migration only.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_drivers (
+      id serial PRIMARY KEY,
+      provider_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name varchar(160) NOT NULL,
+      photo_url text,
+      vehicle_type varchar(20) NOT NULL,
+      vehicle_brand varchar(100) NOT NULL,
+      vehicle_model varchar(100) NOT NULL,
+      vehicle_color varchar(60),
+      plate_number varchar(20) NOT NULL,
+      is_active boolean NOT NULL DEFAULT true,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_drivers_provider_idx ON travel_drivers(provider_id,is_active)`);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_listing_drivers (
+      listing_id integer NOT NULL REFERENCES travel_listings(id) ON DELETE CASCADE,
+      driver_id integer NOT NULL REFERENCES travel_drivers(id) ON DELETE CASCADE,
+      PRIMARY KEY(listing_id,driver_id)
+    )
+  `);
+  await db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS driver_id integer REFERENCES travel_drivers(id)`);
+
 }
 
 export * from "./schema";
