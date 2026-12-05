@@ -106,6 +106,8 @@ function Router() {
       <Route path="/tentang-ride" component={TentangRide} />
       <Route path="/travel">{() => <TravelHub />}</Route>
       <Route path="/rental">{() => <TravelHub />}</Route>
+      <Route path="/mitra/travel">{() => <TravelHub />}</Route>
+      <Route path="/mitra/rental">{() => <TravelHub />}</Route>
       <Route path="/kebijakan-komisi" component={KebijakanKomisi} />
     </Switch>
   );
