@@ -8,7 +8,7 @@ export const travelListingsTable = pgTable("travel_listings", {
  city: varchar("city",{length:100}), isActive: boolean("is_active").notNull().default(true), createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 export const travelBookingsTable = pgTable("travel_bookings", {
- id: serial("id").primaryKey(), listingId: integer("listing_id").notNull().references(() => travelListingsTable.id),
+ id: serial("id").primaryKey(), bookingCode: varchar("booking_code",{length:32}).notNull().unique(), listingId: integer("listing_id").notNull().references(() => travelListingsTable.id),
  customerId: integer("customer_id").notNull().references(() => usersTable.id), providerId: integer("provider_id").notNull().references(() => usersTable.id),
  quantity: integer("quantity").notNull().default(1), startDate: timestamp("start_date"), endDate: timestamp("end_date"),
  totalAmount: integer("total_amount").notNull(), status: varchar("status",{length:24}).notNull().default("pending"),
