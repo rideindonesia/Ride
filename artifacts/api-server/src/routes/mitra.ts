@@ -169,6 +169,7 @@ const uploadFields = upload.fields([
   { name: "selfieKtp", maxCount: 1 },
   { name: "sim", maxCount: 1 },
   { name: "cert", maxCount: 1 },
+  { name: "vehiclePhoto", maxCount: 1 },
 ]);
 
 router.post("/apply", uploadFields, async (req, res) => {
@@ -216,6 +217,11 @@ router.post("/apply", uploadFields, async (req, res) => {
   }
 
   const files = req.files as Record<string, Express.Multer.File[]>;
+  const isTravelRental = ["travel", "rental"].includes(String(serviceType).toLowerCase());
+  if (isTravelRental && !files?.vehiclePhoto?.[0]) {
+    res.status(400).json({ error: "Foto kendaraan wajib diunggah untuk mitra Travel dan Rental." });
+    return;
+  }
 
   // Upload dokumen ke Cloudinary
   const uploadDoc = async (field: string, folder: string): Promise<string | null> => {
@@ -224,12 +230,18 @@ router.post("/apply", uploadFields, async (req, res) => {
     try { return await uploadBufferToCloudinary(file.buffer, { folder }); }
     catch (err) { console.error(`Gagal upload ${field}:`, err); return null; }
   };
-  const [ktpUrl, selfieKtpUrl, simUrl, certUrl] = await Promise.all([
+  const [ktpUrl, selfieKtpUrl, simUrl, certUrl, vehiclePhotoUrl] = await Promise.all([
     uploadDoc("ktp", "ride/mitra-docs"),
     uploadDoc("selfieKtp", "ride/mitra-docs"),
     uploadDoc("sim", "ride/mitra-docs"),
     uploadDoc("cert", "ride/mitra-docs"),
+    uploadDoc("vehiclePhoto", "ride/mitra-vehicles"),
   ]);
+  if (isTravelRental && !vehiclePhotoUrl) {
+    res.status(500).json({ error: "Foto kendaraan gagal diunggah. Silakan coba kembali." });
+    return;
+  }
+  if (vehiclePhotoUrl) applicationDetails.vehiclePhotoPath = vehiclePhotoUrl;
 
   const [application] = await db.insert(mitraApplicationsTable).values({
     name,
