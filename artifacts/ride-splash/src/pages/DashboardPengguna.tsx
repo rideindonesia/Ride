@@ -20,7 +20,7 @@ const SERVICE_ROUTES: Record<string, string> = {
   ride_goshop: "/order/goshop",
   ride_gofood: "/order/gofood",
   ride_travel: "/travel",
-  ride_rental: "/travel",
+  ride_rental: "/rental",
 };
 
 // Fix leaflet default icon paths
