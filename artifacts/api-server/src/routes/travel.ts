@@ -5,6 +5,7 @@ import crypto from "crypto";
 import multer from "multer";
 import { uploadBufferToCloudinary } from "../lib/cloudinary";
 const router = Router();
+// Driver profile, listing assignment, and customer selection are managed by the Travel API.
 const driverPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Foto driver harus berupa gambar.")) });
 
 router.get("/provider/drivers",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT * FROM travel_drivers WHERE provider_id=${id} ORDER BY created_at DESC`);res.json({drivers:rows.rows});});
