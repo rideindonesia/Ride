@@ -14,16 +14,16 @@ Status: active development on an isolated branch. Not deployed to Railway.
 - New API namespace: `/api/travel`.
 - Catalog listing by Jadwal Tetap, Carter, and Rental.
 - Mitra can publish listings and view/toggle their own listings.
-- Pengguna can request bookings and view booking history.
+- Pengguna can request bookings, view booking history, cancel pending requests, and receive a unique booking/ticket reference.
 - Mitra can accept or reject incoming bookings.
-- Schedule/charter passenger capacity checks and rental date-overlap checks.
+- Schedule/charter passenger capacity checks, rental date-overlap checks, and hiding schedules whose departure time has passed.
 - RIDE user dashboard Travel/Rental service tiles activated and routed to `/travel`.
 - Mitra dashboard entry to the Travel/Rental area.
 - RIDE Admin navigation, overview, booking moderation, and listing activation controls.
 
 ## Important outstanding work before production
 - Payment flow and payment reconciliation are not yet integrated.
-- Ticket/e-ticket issuance, booking detail screens, chat, and Travel-specific push notifications are not yet implemented.
+- A booking reference and authenticated ticket lookup endpoint exist; a full ticket screen/QR validation is not yet implemented. Booking detail screens, chat, and Travel-specific push notifications are not yet implemented.
 - Rental vehicle availability needs additional operational controls (vehicle identity, documents, maintenance/blackout dates).
 - Schedule recurrence, route stops/waypoints, cancellation/refund policy, and provider verification workflow need completion.
 - Admin reporting and audit trail need expansion.
