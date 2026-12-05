@@ -174,6 +174,30 @@ export async function ensureSchema(): Promise<void> {
       created_at timestamp NOT NULL DEFAULT now()
     )
   `);
+  // Native RIDE Travel and Rental tables. Additive only; existing RIDE tables remain untouched.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_listings (
+      id serial PRIMARY KEY, provider_id integer NOT NULL REFERENCES users(id),
+      category varchar(20) NOT NULL CHECK (category IN ('schedule','charter','rental')),
+      vehicle_type varchar(20), rental_mode varchar(20), title varchar(160) NOT NULL,
+      description text, origin text, destination text, departure_at timestamp,
+      seats integer NOT NULL DEFAULT 1, price integer NOT NULL CHECK (price > 0),
+      city varchar(100), is_active boolean NOT NULL DEFAULT true, created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS travel_bookings (
+      id serial PRIMARY KEY, listing_id integer NOT NULL REFERENCES travel_listings(id),
+      customer_id integer NOT NULL REFERENCES users(id), provider_id integer NOT NULL REFERENCES users(id),
+      quantity integer NOT NULL DEFAULT 1, start_date timestamp, end_date timestamp,
+      total_amount integer NOT NULL, status varchar(24) NOT NULL DEFAULT 'pending',
+      notes text, created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_listings_category_idx ON travel_listings(category,is_active,created_at)`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_bookings_customer_idx ON travel_bookings(customer_id,created_at)`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS travel_bookings_provider_idx ON travel_bookings(provider_id,status,created_at)`);
+
 }
 
 export * from "./schema";
