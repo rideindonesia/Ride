@@ -1160,7 +1160,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const [user] = await db.select({
     id: usersTable.id, name: usersTable.name, email: usersTable.email,
-    phone: usersTable.phone, createdAt: usersTable.createdAt,
+    phone: usersTable.phone, profilePhotoPath: usersTable.profilePhotoPath, createdAt: usersTable.createdAt,
   }).from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
   if (!user) { res.status(404).json({ error: "User tidak ditemukan" }); return; }
 
@@ -1180,6 +1180,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
 
   res.json({
     ...user,
+    profilePhotoPath: user.profilePhotoPath ?? app?.selfieKtpPath ?? null,
     documents: {
       ktp: { uploaded: !!app?.ktpPath, status: app?.status ?? "pending" },
       selfieKtp: { uploaded: !!app?.selfieKtpPath, status: app?.status ?? "pending" },
