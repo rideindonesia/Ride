@@ -7,6 +7,77 @@ import { uploadBufferToCloudinary } from "../lib/cloudinary";
 const router = Router();
 // Driver profile, listing assignment, and customer selection are managed by the Travel API.
 const driverPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("File harus berupa gambar.")) });
+
+let travelVehicleSchemaReady: Promise<unknown> | null = null;
+async function ensureTravelVehicleSchema() {
+ if (!travelVehicleSchemaReady) {
+  travelVehicleSchemaReady = db.execute(sql`CREATE TABLE IF NOT EXISTS travel_vehicles (
+   id SERIAL PRIMARY KEY,
+   provider_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+   vehicle_type VARCHAR(20) NOT NULL,
+   vehicle_brand VARCHAR(100) NOT NULL,
+   vehicle_model VARCHAR(100) NOT NULL,
+   vehicle_color VARCHAR(60),
+   plate_number VARCHAR(20) NOT NULL,
+   vehicle_photo_url TEXT NOT NULL,
+   stnk_document_url TEXT NOT NULL,
+   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+   UNIQUE(provider_id, plate_number)
+  )`);
+ }
+ await travelVehicleSchemaReady;
+}
+const vehicleUpload = multer({
+ storage: multer.memoryStorage(),
+ limits: { fileSize: 8 * 1024 * 1024 },
+ fileFilter: (_req, file, cb) => {
+  const allowed = file.fieldname === "vehiclePhoto"
+   ? file.mimetype.startsWith("image/")
+   : ["image/jpeg","image/jpg","image/png","image/webp","application/pdf"].includes(file.mimetype);
+  cb(allowed ? null : new Error(file.fieldname === "vehiclePhoto" ? "Foto kendaraan harus berupa gambar." : "STNK harus berupa gambar atau PDF."), allowed);
+ }
+});
+router.get("/provider/vehicles",async(req,res)=>{
+ const id=getId(req,"mitraId");
+ if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelVehicleSchema();
+ const [initial,additional]=await Promise.all([
+  db.execute(sql`SELECT ma.id,ma.details->>'vehicleType' AS vehicle_type,ma.details->>'vehicleBrand' AS vehicle_brand,ma.details->>'vehicleModel' AS vehicle_model,ma.details->>'plateNumber' AS plate_number,ma.details->>'vehiclePhotoPath' AS vehicle_photo_url,(ma.cert_path IS NOT NULL) AS has_stnk,ma.created_at FROM mitra_applications ma JOIN users u ON lower(u.email)=lower(ma.email) WHERE u.id=${id} AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1`),
+  db.execute(sql`SELECT id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,(stnk_document_url IS NOT NULL) AS has_stnk,created_at FROM travel_vehicles WHERE provider_id=${id} ORDER BY created_at DESC`)
+ ]);
+ const first=initial.rows[0] as any;
+ const initialVehicle=first && (first.vehicle_photo_url||first.plate_number) ? {
+  id:"initial-"+first.id,initial:true,vehicle_type:first.vehicle_type,vehicle_brand:first.vehicle_brand,
+  vehicle_model:first.vehicle_model,vehicle_color:null,plate_number:first.plate_number,
+  vehicle_photo_url:first.vehicle_photo_url,has_stnk:Boolean(first.has_stnk),created_at:first.created_at
+ } : null;
+ res.json({initialVehicle,vehicles:additional.rows});
+});
+router.post("/provider/vehicles",vehicleUpload.fields([{name:"vehiclePhoto",maxCount:1},{name:"stnkDocument",maxCount:1}]),async(req,res)=>{
+ const id=getId(req,"mitraId");
+ if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ const body=req.body??{},files=req.files as Record<string,Express.Multer.File[]>;
+ const vehiclePhoto=files?.vehiclePhoto?.[0],stnk=files?.stnkDocument?.[0];
+ const vehicleType=String(body.vehicleType??"").trim();
+ const brand=String(body.vehicleBrand??"").trim(),model=String(body.vehicleModel??"").trim();
+ const plate=String(body.plateNumber??"").trim().toUpperCase();
+ if(!vehiclePhoto||!stnk||!["car","motorcycle"].includes(vehicleType)||!brand||!model||!plate)
+  return res.status(400).json({error:"Jenis, merek, model, nomor polisi, foto tampak depan kendaraan, dan STNK wajib diisi."});
+ await ensureTravelVehicleSchema();
+ const duplicate=await db.execute(sql`SELECT id FROM travel_vehicles WHERE provider_id=${id} AND upper(plate_number)=${plate} UNION ALL SELECT ma.id FROM mitra_applications ma JOIN users u ON lower(u.email)=lower(ma.email) WHERE u.id=${id} AND upper(COALESCE(ma.details->>'plateNumber',''))=${plate} LIMIT 1`);
+ if(duplicate.rows.length)return res.status(409).json({error:"Kendaraan dengan nomor polisi tersebut sudah terdaftar."});
+ try{
+  const [vehiclePhotoUrl,stnkUrl]=await Promise.all([
+   uploadBufferToCloudinary(vehiclePhoto.buffer,{folder:"ride/travel/vehicles"}),
+   uploadBufferToCloudinary(stnk.buffer,{folder:"ride/private/travel-vehicle-stnk",access_mode:"authenticated"})
+  ]);
+  const saved=await db.execute(sql`INSERT INTO travel_vehicles(provider_id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,stnk_document_url) VALUES(${id},${vehicleType},${brand},${model},${String(body.vehicleColor??"").trim()||null},${plate},${vehiclePhotoUrl},${stnkUrl}) RETURNING id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,(stnk_document_url IS NOT NULL) AS has_stnk,created_at`);
+  res.status(201).json({ok:true,vehicle:saved.rows[0]});
+ }catch(error){
+  console.error("Gagal menyimpan kendaraan Travel:",error);
+  res.status(500).json({error:"Kendaraan gagal disimpan. Periksa file dan coba kembali."});
+ }
+});
 router.get("/provider/drivers",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT id,provider_id,name,photo_url,vehicle_photo_url,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,is_active,(sim_document_url IS NOT NULL) AS has_sim_document,(stnk_document_url IS NOT NULL) AS has_stnk_document,created_at FROM travel_drivers WHERE provider_id=${id} ORDER BY created_at DESC`);res.json({drivers:rows.rows});});
 router.post("/provider/drivers",driverPhotoUpload.fields([{name:"photo",maxCount:1},{name:"vehiclePhoto",maxCount:1},{name:"simDocument",maxCount:1},{name:"stnkDocument",maxCount:1}]),async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const b=req.body??{},files=req.files as Record<string,Express.Multer.File[]>;const photo=files?.photo?.[0],vehiclePhoto=files?.vehiclePhoto?.[0],sim=files?.simDocument?.[0],stnk=files?.stnkDocument?.[0];if(!photo||!vehiclePhoto||!sim||!stnk||!String(b.name??"").trim()||!["car","motorcycle"].includes(String(b.vehicleType))||!String(b.vehicleBrand??"").trim()||!String(b.vehicleModel??"").trim()||!String(b.plateNumber??"").trim())return res.status(400).json({error:"Foto driver, foto kendaraan, SIM, STNK, nama, jenis, merek, model, dan plat nomor wajib diisi."});const [photoUrl,vehiclePhotoUrl,simUrl,stnkUrl]=await Promise.all([uploadBufferToCloudinary(photo.buffer,{folder:"ride/travel/driver-profiles"}),uploadBufferToCloudinary(vehiclePhoto.buffer,{folder:"ride/travel/vehicle-photos"}),uploadBufferToCloudinary(sim.buffer,{folder:"ride/private/driver-sim",access_mode:"authenticated"}),uploadBufferToCloudinary(stnk.buffer,{folder:"ride/private/vehicle-stnk",access_mode:"authenticated"})]);const r=await db.execute(sql`INSERT INTO travel_drivers(provider_id,name,photo_url,vehicle_photo_url,sim_document_url,stnk_document_url,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number) VALUES(${id},${String(b.name).trim()},${photoUrl},${vehiclePhotoUrl},${simUrl},${stnkUrl},${String(b.vehicleType)},${String(b.vehicleBrand).trim()},${String(b.vehicleModel).trim()},${b.vehicleColor||null},${String(b.plateNumber).trim().toUpperCase()}) RETURNING id,name,photo_url,vehicle_photo_url,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,is_active`);res.status(201).json({driver:r.rows[0]});});
 router.patch("/provider/drivers/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const active=req.body?.isActive===true;const r=await db.execute(sql`UPDATE travel_drivers SET is_active=${active} WHERE id=${Number(req.params.id)} AND provider_id=${id} RETURNING id,is_active`);if(!r.rows.length)return res.status(404).json({error:"Driver tidak ditemukan."});res.json({driver:r.rows[0]});});
