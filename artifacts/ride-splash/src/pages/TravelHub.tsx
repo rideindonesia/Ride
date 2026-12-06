@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import DashboardMitra from "./DashboardMitra";
-type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;price:number;provider_name:string};
+type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;price:number;provider_name:string;selected_vehicle_type?:string;selected_vehicle_brand?:string;selected_vehicle_model?:string;selected_vehicle_color?:string;selected_vehicle_plate?:string;selected_vehicle_photo_url?:string};
 const KOTA_RUTE=["Balikpapan","Bengalon","Berau","Biduk Biduk","Bontang","Kaliorang","Karangan","Kembang Janggut","Kota Bangun","Kutai Lama","Melak","Muara Badak","Muara Kaman","Penajam","Rantau Pulung","Samarinda","Sanga Sanga","Sangatta","Sangkulirang","Sebulu","Sendawar","Separi","Tali Sayan","Tanah Kuning","Tanjung Batu","Tanjung Redeb","Tanjung Selor","Tarakan","Tenggarong","Wahau"];
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);
 const card:React.CSSProperties={background:"linear-gradient(180deg,#ffffff 0%,#fbfdff 100%)",border:"1px solid #e4edf2",borderRadius:22,padding:20,boxShadow:"0 12px 30px #102b460d",marginBottom:16};
