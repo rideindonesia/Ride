@@ -895,18 +895,43 @@ router.patch("/keuangan/fee-payments/:id/verify", requireAdmin, async (req, res)
   if (isNaN(amt) || amt <= 0) {
     res.status(400).json({ error: "Jumlah verifikasi harus lebih dari 0" }); return;
   }
+  const [existing] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
+  if (!existing) { res.status(404).json({ error: "Pembayaran fee tidak ditemukan" }); return; }
+  const isTravelFee = String(existing.notes ?? "").startsWith("RIDE_TRAVEL|");
+  const preservedNotes = isTravelFee
+    ? `${existing.notes}|admin_note=${String(notes ?? "").replace(/\|/g, " ")}`
+    : (notes ?? null);
   await db.update(platformFeePaymentsTable)
-    .set({ status: "verified", amountVerified: amt, notes: notes ?? null, verifiedAt: new Date(), verifiedById: adminId ?? undefined })
+    .set({ status: "verified", amountVerified: amt, notes: preservedNotes, verifiedAt: new Date(), verifiedById: adminId ?? undefined })
     .where(eq(platformFeePaymentsTable.id, id));
 
-  // Cek apakah mitra sudah lunas → unsuspend
   const [payment] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
-  if (payment) {
+  if (payment && isTravelFee) {
+    const [[feeRow], [paidRow]] = await Promise.all([
+      db.execute(sql`SELECT COALESCE(SUM(fee),0)::int AS total FROM (
+        SELECT CASE WHEN l.category='schedule' THEN ROUND(l.price*0.05)::int*b.quantity
+                    ELSE ROUND(b.total_amount*0.05)::int END AS fee
+        FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id
+        WHERE b.provider_id=${payment.mitraId} AND b.status IN ('accepted','completed')
+      ) travel_fees`),
+      db.execute(sql`SELECT COALESCE(SUM(amount_verified),0)::int AS total
+        FROM platform_fee_payments WHERE mitra_id=${payment.mitraId}
+        AND status='verified' AND notes LIKE 'RIDE_TRAVEL|%'`),
+    ]);
+    const pending = Math.max(0, Number(feeRow?.total ?? 0) - Number(paidRow?.total ?? 0));
+    sendPushToUsers([payment.mitraId], {
+      title: "✅ Pembayaran Platform Fee Travel Diverifikasi",
+      body: pending === 0
+        ? "Pembayaran platform fee Travel Anda telah lunas."
+        : `Pembayaran fee Travel diterima. Sisa tagihan: Rp ${pending.toLocaleString("id-ID")}.`,
+      url: "/mitra/travel",
+    });
+  } else if (payment) {
     const [[allFeeRow], verifiedRows] = await Promise.all([
       db.select({ fee: sum(ordersTable.platformFee) }).from(ordersTable)
         .where(and(eq(ordersTable.mitraId, payment.mitraId), eq(ordersTable.status, "done"))),
       db.select({ total: sum(platformFeePaymentsTable.amountVerified) }).from(platformFeePaymentsTable)
-        .where(and(eq(platformFeePaymentsTable.mitraId, payment.mitraId), eq(platformFeePaymentsTable.status, "verified"))),
+        .where(and(eq(platformFeePaymentsTable.mitraId, payment.mitraId), eq(platformFeePaymentsTable.status, "verified"), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`)),
     ]);
     const pending = Math.max(0, Number(allFeeRow?.fee ?? 0) - Number(verifiedRows[0]?.total ?? 0));
     if (pending === 0) {
