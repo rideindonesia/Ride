@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import crypto from "crypto";
 import multer from "multer";
-import { uploadBufferToCloudinary } from "../lib/cloudinary";
+import { uploadBufferToCloudinary, cloudinary } from "../lib/cloudinary";
 const router = Router();
 // Driver profile, listing assignment, and customer selection are managed by the Travel API.
 const driverPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("File harus berupa gambar.")) });
@@ -23,7 +23,11 @@ async function ensureTravelVehicleSchema() {
    stnk_document_url TEXT NOT NULL,
    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
    UNIQUE(provider_id, plate_number)
-  )`);
+  )`)
+   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending'`))
+   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ`))
+   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS reviewed_by INTEGER REFERENCES users(id)`))
+   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS review_note TEXT`));
  }
  await travelVehicleSchemaReady;
 }
@@ -45,7 +49,7 @@ router.get("/provider/vehicles",async(req,res)=>{
  await ensureTravelVehicleSchema();
  const [initial,additional]=await Promise.all([
   db.execute(sql`SELECT ma.id,ma.details->>'vehicleType' AS vehicle_type,ma.details->>'vehicleBrand' AS vehicle_brand,ma.details->>'vehicleModel' AS vehicle_model,ma.details->>'plateNumber' AS plate_number,ma.details->>'vehiclePhotoPath' AS vehicle_photo_url,(ma.cert_path IS NOT NULL) AS has_stnk,ma.created_at FROM mitra_applications ma JOIN users u ON lower(u.email)=lower(ma.email) WHERE u.id=${id} AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1`),
-  db.execute(sql`SELECT id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,(stnk_document_url IS NOT NULL) AS has_stnk,created_at FROM travel_vehicles WHERE provider_id=${id} ORDER BY created_at DESC`)
+  db.execute(sql`SELECT id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,status,review_note,reviewed_at,(stnk_document_url IS NOT NULL) AS has_stnk,created_at FROM travel_vehicles WHERE provider_id=${id} ORDER BY created_at DESC`)
  ]);
  const first=initial.rows[0] as any;
  const initialVehicle=first && (first.vehicle_photo_url||first.plate_number) ? {
