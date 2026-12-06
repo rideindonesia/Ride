@@ -1172,7 +1172,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
 
   res.json({
     ...user,
-    profilePhotoPath: user.profilePhotoPath ?? app?.selfieKtpPath ?? null,
+    profilePhotoPath: app?.selfieKtpPath ?? user.profilePhotoPath ?? null,
     documents: {
       ktp: { uploaded: !!app?.ktpPath, status: app?.status ?? "pending" },
       selfieKtp: { uploaded: !!app?.selfieKtpPath, status: app?.status ?? "pending" },
