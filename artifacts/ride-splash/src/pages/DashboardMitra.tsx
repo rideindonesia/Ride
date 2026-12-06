@@ -135,10 +135,35 @@ const SERVICE_CONFIG: Record<string, {
   goshop:     { emoji: "🛍️", header: "Ride Belanja",       mulai: "🛍️ Mulai Belanja",   selesai: "✅ Belanja Terkirim",  foto: "Foto Bukti Belanja",    jasaLabel: "Biaya Jasa Belanja",       jasaSub: "Ongkos titip belanja",        showSparepart: true,  sparepartLabel: "Biaya Barang",     sparepartSub: "Total belanjaan yang dibeli" },
   gofood:     { emoji: "🍔", header: "Ride Makan",         mulai: "🍔 Mulai Antar",     selesai: "✅ Makanan Terkirim",  foto: "Foto Bukti Pesanan",    jasaLabel: "Biaya Jasa Antar",         jasaSub: "Ongkos kirim makanan",        showSparepart: true,  sparepartLabel: "Biaya Makanan",    sparepartSub: "Total pesanan makanan" },
   ojol:       { emoji: "🏍️", header: "Ride Ojol",          mulai: "🏍️ Mulai",           selesai: "✅ Selesai",           foto: "Foto Bukti",            jasaLabel: "Biaya Jasa",               jasaSub: "Tarif layanan ojol",          showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
+  travel:     { emoji: "🚌", header: "RIDE Travel",         mulai: "🚌 Mulai Perjalanan", selesai: "✅ Perjalanan Selesai", foto: "Foto Bukti Perjalanan", jasaLabel: "Biaya Perjalanan",         jasaSub: "Layanan RIDE Travel",           showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
+  rental:     { emoji: "🚙", header: "RIDE Rental",         mulai: "🚙 Mulai Rental",     selesai: "✅ Rental Selesai",     foto: "Foto Kendaraan",        jasaLabel: "Biaya Rental",             jasaSub: "Layanan RIDE Rental",           showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
 };
 
 function getSvcCfg(serviceType?: string | null) {
-  return SERVICE_CONFIG[serviceType ?? "bengkel"] ?? SERVICE_CONFIG["bengkel"];
+  const key = serviceType?.trim().toLowerCase() ?? "";
+  const aliases: Record<string, string> = {
+    etowing: "towing",
+    cuci_kendaraan: "cuci",
+    pangkas: "barber",
+  };
+  const configured = SERVICE_CONFIG[aliases[key] ?? key];
+  if (configured) return configured;
+
+  const label = key
+    ? key.replace(/[_-]+/g, " ").replace(/\b\w/g, char => char.toUpperCase())
+    : "Mitra RIDE";
+  return {
+    emoji: "🧰",
+    header: label,
+    mulai: "🧰 Mulai Layanan",
+    selesai: "✅ Layanan Selesai",
+    foto: "Foto Bukti Layanan",
+    jasaLabel: "Biaya Jasa",
+    jasaSub: "Biaya layanan",
+    showSparepart: false,
+    sparepartLabel: "",
+    sparepartSub: "",
+  };
 }
 
 function haversineDist(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -1096,7 +1121,7 @@ export default function DashboardMitra() {
     return () => { cancelled = true; if (st) st.removeEventListener("change", enforce); };
   }, [stopLocationWatch]);
 
-  const serviceLabel = (s: string) => {
+  const serviceLabel = (s?: string | null) => {
     const cfg = getSvcCfg(s);
     return `${cfg.emoji} ${cfg.header}`;
   };
@@ -1228,10 +1253,14 @@ export default function DashboardMitra() {
           <div style={{ flex: 1 }}>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: 500 }}>Dashboard Mitra</div>
             <div style={{ color: "#fff", fontSize: 17, fontWeight: 800, lineHeight: 1.2 }}>{data?.name ?? ""}</div>
-            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType ?? "bengkel")}</div>
+            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType)}</div>
           </div>
-          <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
-           <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
+          {data?.serviceType?.toLowerCase() === "travel" && (
+            <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
+          )}
+          {data?.serviceType?.toLowerCase() === "rental" && (
+            <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
+          )}
           {/* Bell */}
           <div style={{ position: "relative" }}>
             <button
@@ -2503,7 +2532,6 @@ export default function DashboardMitra() {
           const monthlyNet = monthlyRevenue - monthlyFee;
           const avgPerOrder = totalOrders > 0 ? Math.round(monthlyNet / totalOrders) : 0;
           const photoUrl = mPhotoPreview ?? data?.profilePhotoPath ?? null;
-          const svcEmoji: Record<string,string> = { bengkel:"🔧", elektronik:"💡", cuci:"🚿", barber:"✂️", inspeksi:"🔍", towing:"🚛" };
 
           return (
           <div style={{ padding: "0 0 12px" }}>
@@ -2523,7 +2551,7 @@ export default function DashboardMitra() {
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{data?.name ?? "Memuat..."}</div>
                   <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>
-                    {svcEmoji[data?.serviceType ?? ""] ?? "🔧"} {serviceLabel(data?.serviceType ?? "")} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
+                    {serviceLabel(data?.serviceType)} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
                   </div>
                   <div style={{ display: "inline-flex", alignItems: "center", marginTop: 6, background: sMap.bg, borderRadius: 8, padding: "3px 8px" }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: sMap.color }}>{sMap.label}</span>
