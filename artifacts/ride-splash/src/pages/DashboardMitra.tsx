@@ -2145,10 +2145,10 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
           </div>
         )}
 
-        {/* Order Terbaru */}
+        {/* Order Terakhir */}
         {(data?.recentOrders?.length ?? 0) > 0 && (
           <div style={{ background: "#fff", borderRadius: 18, padding: "18px 16px", marginBottom: 16, boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 14 }}>📋 Order Terbaru</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 14 }}>📋 Order Terakhir</div>
             {data!.recentOrders.slice(0, 5).map((o, i) => {
               const dt = new Date(o.createdAt);
               const dtStr = dt.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
