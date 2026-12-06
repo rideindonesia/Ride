@@ -44,6 +44,21 @@ function signedTravelStnkUrl(url: string | null | undefined): string | null {
   return cloudinary.url(publicId, { secure: true, type: 'authenticated', sign_url: true, resource_type: 'image', ...(format ? { format } : {}) });
  } catch { return null; }
 }
+let travelListingVehicleSchemaReady: Promise<unknown> | null = null;
+async function ensureTravelListingVehicleSchema() {
+ if (!travelListingVehicleSchemaReady) {
+  travelListingVehicleSchemaReady = Promise.all([
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_key TEXT`),
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_type VARCHAR(20)`),
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_brand VARCHAR(100)`),
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_model VARCHAR(100)`),
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_color VARCHAR(60)`),
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_plate VARCHAR(20)`),
+   db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_photo_url TEXT`),
+  ]);
+ }
+ await travelListingVehicleSchemaReady;
+}
 const vehicleUpload = multer({
  storage: multer.memoryStorage(),
  limits: { fileSize: 8 * 1024 * 1024 },
@@ -148,12 +163,37 @@ router.get("/catalog", async (req, res) => {
  res.json({listings:rows.rows});
 });
 router.post("/listings", async (req,res) => {
- const providerId=getId(req,"mitraId"); if(!providerId) return res.status(401).json({error:"Login sebagai mitra diperlukan."});
- const b=req.body??{}; if(!categories.has(b.category)||!String(b.title??"").trim()||!Number.isInteger(Number(b.price))||Number(b.price)<=0) return res.status(400).json({error:"Kategori, nama layanan, dan harga wajib diisi dengan benar."});
- if(b.category==="rental"&&(!["car","motorcycle"].includes(b.vehicleType)||!["self_drive","with_driver"].includes(b.rentalMode))) return res.status(400).json({error:"Pilih jenis kendaraan dan metode rental."});
- if((b.category==="schedule"||b.category==="charter")&&(!b.origin||!b.destination)) return res.status(400).json({error:"Kota asal dan tujuan wajib diisi."});if(b.category==="schedule"&&!b.departureAt)return res.status(400).json({error:"Tanggal dan waktu keberangkatan wajib diisi."});
- const result=await db.execute(sql`INSERT INTO travel_listings(provider_id,category,vehicle_type,rental_mode,title,description,origin,destination,departure_at,seats,price,city) VALUES(${providerId},${b.category},${b.vehicleType??null},${b.rentalMode??null},${String(b.title).trim()},${b.description??null},${b.origin??null},${b.destination??null},${b.departureAt?new Date(b.departureAt):null},${Math.max(1,Number(b.seats)||1)},${Number(b.price)},${b.city??null}) RETURNING *`);
- const driverIds=Array.isArray(b.driverIds)?[...new Set(b.driverIds.map(Number).filter((n:number)=>Number.isInteger(n)&&n>0))]:[]; if(driverIds.length){const owned=await db.execute(sql`SELECT id FROM travel_drivers WHERE provider_id=${providerId} AND is_active=true AND id=ANY(${driverIds})`);if(owned.rows.length!==driverIds.length){await db.execute(sql`DELETE FROM travel_listings WHERE id=${Number(result.rows[0].id)} AND provider_id=${providerId}`);return res.status(400).json({error:"Pilihan driver tidak valid."});}for(const driverId of driverIds)await db.execute(sql`INSERT INTO travel_listing_drivers(listing_id,driver_id) VALUES(${Number(result.rows[0].id)},${driverId}) ON CONFLICT DO NOTHING`);} res.status(201).json({listing:result.rows[0]});
+ const providerId=getId(req,"mitraId");
+ if(!providerId)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ const b=req.body??{};
+ if(!categories.has(b.category)||!String(b.title??"").trim()||!Number.isInteger(Number(b.price))||Number(b.price)<=0)return res.status(400).json({error:"Kategori, rute, dan harga wajib diisi dengan benar."});
+ if(b.category==="rental"&&(!["car","motorcycle"].includes(b.vehicleType)||!["self_drive","with_driver"].includes(b.rentalMode)))return res.status(400).json({error:"Pilih jenis kendaraan dan metode rental."});
+ if((b.category==="schedule"||b.category==="charter")&&(!b.origin||!b.destination))return res.status(400).json({error:"Kota asal dan tujuan wajib diisi."});
+ if(b.category==="schedule"&&!b.departureAt)return res.status(400).json({error:"Tanggal dan waktu keberangkatan wajib diisi."});
+ let selectedVehicle:any=null;
+ const service=await db.execute(sql`SELECT lower(service_type) AS service_type FROM mitra_applications ma JOIN users u ON lower(u.email)=lower(ma.email) WHERE u.id=${providerId} ORDER BY ma.created_at DESC LIMIT 1`);
+ if(service.rows[0]?.service_type==="travel"&&(b.category==="schedule"||b.category==="charter")){
+  await ensureTravelVehicleSchema();
+  await ensureTravelListingVehicleSchema();
+  const vehicleKey=String(b.vehicleSelectionId??"");
+  const initialMatch=vehicleKey.match(/^initial-(\d+)$/);
+  const additionalMatch=vehicleKey.match(/^additional-(\d+)$/);
+  if(initialMatch){
+   const appId=Number(initialMatch[1]);
+   const found=await db.execute(sql`SELECT ma.id,ma.details->>'vehicleType' AS vehicle_type,ma.details->>'vehicleBrand' AS vehicle_brand,ma.details->>'vehicleModel' AS vehicle_model,ma.details->>'plateNumber' AS plate_number,ma.details->>'vehiclePhotoPath' AS vehicle_photo_url FROM mitra_applications ma JOIN users u ON lower(u.email)=lower(ma.email) WHERE u.id=${providerId} AND ma.id=${appId} AND lower(ma.service_type)='travel' LIMIT 1`);
+   const v:any=found.rows[0];
+   if(v&&(v.plate_number||v.vehicle_photo_url))selectedVehicle={key:vehicleKey,type:v.vehicle_type,brand:v.vehicle_brand,model:v.vehicle_model,color:null,plate:v.plate_number,photo:v.vehicle_photo_url};
+  } else if(additionalMatch){
+   const found=await db.execute(sql`SELECT id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url FROM travel_vehicles WHERE id=${Number(additionalMatch[1])} AND provider_id=${providerId} AND status='approved' LIMIT 1`);
+   const v:any=found.rows[0];
+   if(v)selectedVehicle={key:vehicleKey,type:v.vehicle_type,brand:v.vehicle_brand,model:v.vehicle_model,color:v.vehicle_color,plate:v.plate_number,photo:v.vehicle_photo_url};
+  }
+  if(!selectedVehicle)return res.status(400).json({error:"Pilih kendaraan milik Anda yang sudah terdaftar dan disetujui admin."});
+ }
+ const result=await db.execute(sql`INSERT INTO travel_listings(provider_id,category,vehicle_type,rental_mode,title,description,origin,destination,departure_at,seats,price,city,selected_vehicle_key,selected_vehicle_type,selected_vehicle_brand,selected_vehicle_model,selected_vehicle_color,selected_vehicle_plate,selected_vehicle_photo_url) VALUES(${providerId},${b.category},${selectedVehicle?.type??b.vehicleType??null},${b.rentalMode??null},${String(b.title).trim()},${b.description??null},${b.origin??null},${b.destination??null},${b.departureAt?new Date(b.departureAt):null},${Math.max(1,Number(b.seats)||1)},${Number(b.price)},${b.city??null},${selectedVehicle?.key??null},${selectedVehicle?.type??null},${selectedVehicle?.brand??null},${selectedVehicle?.model??null},${selectedVehicle?.color??null},${selectedVehicle?.plate??null},${selectedVehicle?.photo??null}) RETURNING *`);
+ const driverIds=Array.isArray(b.driverIds)?[...new Set(b.driverIds.map(Number).filter((n:number)=>Number.isInteger(n)&&n>0))]:[];
+ if(driverIds.length){const owned=await db.execute(sql`SELECT id FROM travel_drivers WHERE provider_id=${providerId} AND is_active=true AND id=ANY(${driverIds})`);if(owned.rows.length!==driverIds.length){await db.execute(sql`DELETE FROM travel_listings WHERE id=${Number(result.rows[0].id)} AND provider_id=${providerId}`);return res.status(400).json({error:"Pilihan driver tidak valid."});}for(const driverId of driverIds)await db.execute(sql`INSERT INTO travel_listing_drivers(listing_id,driver_id) VALUES(${Number(result.rows[0].id)},${driverId}) ON CONFLICT DO NOTHING`);}
+ res.status(201).json({listing:result.rows[0]});
 });
 router.get("/provider/listings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT l.*,COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0)::int AS online_seats,GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0),0)::int AS available_seats,CASE WHEN l.departure_at IS NOT NULL AND l.departure_at<=now() THEN 'departed' WHEN l.category<>'rental' AND l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0)<=0 THEN 'full' WHEN NOT l.is_active THEN 'closed' ELSE 'open' END AS schedule_status FROM travel_listings l WHERE l.provider_id=${id} ORDER BY l.departure_at DESC NULLS LAST,l.created_at DESC`);res.json({listings:rows.rows});});
 router.post("/bookings",async(req,res)=>{
