@@ -79,7 +79,7 @@ router.post("/provider/vehicles",vehicleUpload.fields([{name:"vehiclePhoto",maxC
    uploadBufferToCloudinary(vehiclePhoto.buffer,{folder:"ride/travel/vehicles"}),
    uploadBufferToCloudinary(stnk.buffer,{folder:"ride/private/travel-vehicle-stnk",access_mode:"authenticated"})
   ]);
-  const saved=await db.execute(sql`INSERT INTO travel_vehicles(provider_id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,stnk_document_url) VALUES(${id},${vehicleType},${brand},${model},${String(body.vehicleColor??"").trim()||null},${plate},${vehiclePhotoUrl},${stnkUrl}) RETURNING id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,(stnk_document_url IS NOT NULL) AS has_stnk,created_at`);
+  const saved=await db.execute(sql`INSERT INTO travel_vehicles(provider_id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,stnk_document_url,status) VALUES(${id},${vehicleType},${brand},${model},${String(body.vehicleColor??"").trim()||null},${plate},${vehiclePhotoUrl},${stnkUrl},'pending') RETURNING id,vehicle_type,vehicle_brand,vehicle_model,vehicle_color,plate_number,vehicle_photo_url,status,review_note,reviewed_at,(stnk_document_url IS NOT NULL) AS has_stnk,created_at`);
   res.status(201).json({ok:true,vehicle:saved.rows[0]});
  }catch(error){
   console.error("Gagal menyimpan kendaraan Travel:",error);
@@ -300,6 +300,25 @@ router.post("/bookings/:id/messages", async (req, res) => {
   res.status(201).json({ message: result });
 });
 
+router.get("/admin/vehicles",async(req,res)=>{
+ if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});
+ await ensureTravelVehicleSchema();
+ const status=String(req.query.status??"all");
+ if(!["all","pending","approved","rejected"].includes(status))return res.status(400).json({error:"Filter status tidak valid."});
+ const rows=await db.execute(sql`SELECT v.id,v.provider_id,v.vehicle_type,v.vehicle_brand,v.vehicle_model,v.vehicle_color,v.plate_number,v.vehicle_photo_url,v.stnk_document_url,v.status,v.review_note,v.reviewed_at,v.created_at,u.name AS provider_name,u.email AS provider_email,u.phone AS provider_phone FROM travel_vehicles v JOIN users u ON u.id=v.provider_id WHERE (${status}=${"all"} OR v.status=${status}) ORDER BY CASE WHEN v.status=${"pending"} THEN 0 ELSE 1 END,v.created_at DESC LIMIT 500`);
+ res.json({vehicles:(rows.rows as any[]).map(v=>({...v,stnk_preview_url:signedTravelStnkUrl(v.stnk_document_url)}))});
+});
+router.patch("/admin/vehicles/:id/status",async(req,res)=>{
+ const adminId=getAdminId(req);
+ if(!adminId)return res.status(401).json({error:"Akses admin diperlukan."});
+ const status=String(req.body?.status??"");
+ const note=String(req.body?.note??"").trim().slice(0,1000);
+ if(!["approved","rejected"].includes(status))return res.status(400).json({error:"Status kendaraan harus disetujui atau ditolak."});
+ await ensureTravelVehicleSchema();
+ const updated=await db.execute(sql`UPDATE travel_vehicles SET status=${status},review_note=${status==="rejected"?(note||"Pengajuan belum memenuhi persyaratan."):""},reviewed_at=NOW(),reviewed_by=${adminId} WHERE id=${Number(req.params.id)} AND status=${"pending"} RETURNING id,provider_id,vehicle_type,vehicle_brand,vehicle_model,plate_number,status,review_note,reviewed_at`);
+ if(!updated.rows.length)return res.status(404).json({error:"Pengajuan kendaraan tidak ditemukan atau sudah diproses."});
+ res.json({ok:true,vehicle:updated.rows[0]});
+});
 router.get("/admin/overview",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const [l,b]=await Promise.all([db.execute(sql`SELECT COUNT(*)::int AS total FROM travel_listings`),db.execute(sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='pending')::int AS pending FROM travel_bookings`)]);const recent=await db.execute(sql`SELECT b.*,l.title,l.category,c.name AS customer_name,p.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users c ON c.id=b.customer_id JOIN users p ON p.id=b.provider_id ORDER BY b.created_at DESC LIMIT 100`);res.json({totalListings:l.rows[0]?.total??0,totalBookings:b.rows[0]?.total??0,pendingBookings:b.rows[0]?.pending??0,bookings:recent.rows});});
 
 router.patch("/provider/listings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const listingId=Number(req.params.id);if(typeof req.body?.offlineSeats==="number"){const row=await db.execute(sql`SELECT seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id}`);if(!row.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});const seats=Math.max(0,Math.min(Number(row.rows[0].seats),Math.floor(req.body.offlineSeats)));const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=seats THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);return res.json({listing:r.rows[0]});}if(typeof req.body?.isActive!=="boolean")return res.status(400).json({error:"Pilih tindakan jadwal."});const r=await db.execute(sql`UPDATE travel_listings SET is_active=${req.body.isActive} WHERE id=${listingId} AND provider_id=${id} AND (departure_at IS NULL OR departure_at>now()) RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan atau sudah berangkat."});res.json({listing:r.rows[0]});});
