@@ -322,7 +322,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   // Akun tab states
   const [openAkunSection, setOpenAkunSection] = useState<string | null>(null);
   type MitraProfileDoc = { uploaded: boolean; status: string };
-  type MitraProfileData = { id: number; name: string; email: string; phone: string | null; createdAt: string; documents: { ktp: MitraProfileDoc; selfieKtp: MitraProfileDoc; sim: MitraProfileDoc; sertifikat: MitraProfileDoc }; operatingCity: string | null; accountStatus: string; totalDoneOrders: number };
+  type MitraProfileData = { id: number; name: string; email: string; phone: string | null; profilePhotoPath: string | null; createdAt: string; documents: { ktp: MitraProfileDoc; selfieKtp: MitraProfileDoc; sim: MitraProfileDoc; sertifikat: MitraProfileDoc }; operatingCity: string | null; accountStatus: string; totalDoneOrders: number };
   const [mitraProfile, setMitraProfile] = useState<MitraProfileData | null>(null);
   const [mCpOld, setMCpOld] = useState(""); const [mCpNew, setMCpNew] = useState(""); const [mCpConfirm, setMCpConfirm] = useState("");
   const [mCpLoading, setMCpLoading] = useState(false);
@@ -330,13 +330,6 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   const [mNotifSettings, setMNotifSettings] = useState(() => {
     try { return JSON.parse(localStorage.getItem("ride-notif-m") ?? "null") ?? { pesanan: true, chat: true, promo: false, ringtone: true }; } catch { return { pesanan: true, chat: true, promo: false, ringtone: true }; }
   });
-
-  // Photo upload mitra
-  const [mPhotoFile, setMPhotoFile] = useState<File | null>(null);
-  const [mPhotoPreview, setMPhotoPreview] = useState<string | null>(null);
-  const [mPhotoUploading, setMPhotoUploading] = useState(false);
-  const [mPhotoMsg, setMPhotoMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const mPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // Keamanan mitra sub-section
   const [mKeamananSub, setMKeamananSub] = useState<string | null>(null);
@@ -2533,23 +2526,21 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
           const monthlyFee = (data?.recentOrders ?? []).reduce((s: number, o: any) => s + (o.platformFee ?? 0), 0);
           const monthlyNet = monthlyRevenue - monthlyFee;
           const avgPerOrder = totalOrders > 0 ? Math.round(monthlyNet / totalOrders) : 0;
-          const photoUrl = mPhotoPreview ?? data?.profilePhotoPath ?? null;
+          const photoUrl = mitraProfile?.profilePhotoPath ?? data?.profilePhotoPath ?? null;
 
           return (
           <div style={{ padding: "0 0 12px" }}>
             {/* ── Hero Profil Mitra ── */}
             <div style={{ background: "linear-gradient(135deg, #0d2137 0%, #1a7a6a 100%)", borderRadius: 22, padding: "24px 18px 20px", marginBottom: 14, boxShadow: "0 4px 16px rgba(0,0,0,0.13)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                <div onClick={() => mPhotoInputRef.current?.click()} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flexShrink: 0, cursor: "pointer" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flexShrink: 0 }}>
                   <div style={{ width: 64, height: 64, borderRadius: 20, background: "rgba(255,255,255,0.18)", border: "2.5px solid rgba(255,255,255,0.35)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 900, color: "#fff", overflow: "hidden", position: "relative" }}>
                     {photoUrl ? <img src={photoUrl} alt="foto" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : (data?.name ?? "M").charAt(0).toUpperCase()}
-                    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "rgba(0,0,0,0.38)", fontSize: 8, color: "#fff", textAlign: "center", padding: "3px 0", fontWeight: 600, letterSpacing: 0 }}>📷</div>
+                    
                   </div>
-                  <div style={{ fontSize: 9, color: "rgba(255,255,255,0.7)", fontWeight: 600, textAlign: "center", lineHeight: 1.2 }}>Ganti<br/>foto</div>
+                  
                 </div>
-                <input ref={mPhotoInputRef} type="file" accept="image/*" style={{ display:"none" }} onChange={e => {
-                  const f = e.target.files?.[0]; if (f) { setMPhotoFile(f); const rd = new FileReader(); rd.onload = ev => setMPhotoPreview(ev.target?.result as string); rd.readAsDataURL(f); }
-                }} />
+                
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{mitraProfile?.name ?? data?.name ?? "Mitra RIDE"}</div>
                   <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>
@@ -2560,27 +2551,6 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                   </div>
                 </div>
               </div>
-              {mPhotoFile && (
-                <div style={{ display:"flex", gap:8, marginTop:10 }}>
-                  <button disabled={mPhotoUploading} onClick={async () => {
-                    if (!mPhotoFile) return; setMPhotoUploading(true); setMPhotoMsg(null);
-                    const fd = new FormData(); fd.append("photo", mPhotoFile);
-                    const r = await fetch(`${BASE}/api/mitra/upload-photo`, { method:"POST", credentials:"include", body:fd }).catch(() => null);
-                    setMPhotoUploading(false);
-                    if (r?.ok) {
-                      const d = await r.json().catch(() => null);
-                      setMPhotoFile(null);
-                      setMPhotoPreview(null);
-                      if (d?.photoUrl) setData((prev: any) => prev ? { ...prev, profilePhotoPath: d.photoUrl } : prev);
-                      setMPhotoMsg({ type:"ok", text:"Foto berhasil diperbarui!" });
-                    } else setMPhotoMsg({ type:"err", text:"Gagal upload foto" });
-                  }} style={{ flex:1, background:"#fff", border:"none", borderRadius:10, padding:"8px 0", fontSize:12, fontWeight:800, color:"#1a7a6a", cursor:"pointer" }}>
-                    {mPhotoUploading ? "Mengupload..." : "Upload Foto"}
-                  </button>
-                  <button onClick={() => { setMPhotoFile(null); setMPhotoPreview(null); }} style={{ flex:1, background:"rgba(255,255,255,0.18)", border:"1px solid rgba(255,255,255,0.3)", borderRadius:10, padding:"8px 0", fontSize:12, fontWeight:700, color:"#fff", cursor:"pointer" }}>Batal</button>
-                </div>
-              )}
-              {mPhotoMsg && <div style={{ fontSize:11, color: mPhotoMsg.type==="ok"?"#a0f0d0":"#ffaaaa", marginTop:6 }}>{mPhotoMsg.text}</div>}
               <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                 {[
                   { val: data?.rating != null ? Number(data.rating).toFixed(1) : "—", label: "Rating" },
