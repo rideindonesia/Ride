@@ -324,15 +324,13 @@ router.get("/dashboard", requireMitra, async (req, res) => {
   const [userRow] = await db.select({ name: usersTable.name, email: usersTable.email, profilePhotoPath: usersTable.profilePhotoPath, isSuspended: usersTable.isSuspended })
     .from(usersTable).where(eq(usersTable.id, mitraId));
 
-  // Get serviceType from mitra_applications if not in location row
-  let serviceType = locRow?.serviceType ?? null;
-  if (!serviceType) {
-    const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
-      .from(mitraApplicationsTable)
-      .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
-      .limit(1);
-    serviceType = appRow?.serviceType ?? null;
-  }
+  // Registration is the source of truth for a partner's service category.
+  // Location rows may contain an older serviceType from a previous account flow.
+  const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
+    .from(mitraApplicationsTable)
+    .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
+    .limit(1);
+  const serviceType = appRow?.serviceType ?? locRow?.serviceType ?? null;
 
   // Weekly chart (last 7 days)
   const weeklyRaw = await db.select({
