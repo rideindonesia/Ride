@@ -40,6 +40,8 @@ const vehicleUpload = multer({
 router.get("/provider/vehicles",async(req,res)=>{
  const id=getId(req,"mitraId");
  if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ const access=await db.execute(sql`SELECT 1 FROM users u JOIN mitra_applications ma ON lower(ma.email)=lower(u.email) WHERE u.id=${id} AND lower(ma.service_type)=${"travel"} LIMIT 1`);
+ if(!access.rows.length)return res.status(403).json({error:"Fitur kendaraan ini hanya untuk mitra Travel."});
  await ensureTravelVehicleSchema();
  const [initial,additional]=await Promise.all([
   db.execute(sql`SELECT ma.id,ma.details->>'vehicleType' AS vehicle_type,ma.details->>'vehicleBrand' AS vehicle_brand,ma.details->>'vehicleModel' AS vehicle_model,ma.details->>'plateNumber' AS plate_number,ma.details->>'vehiclePhotoPath' AS vehicle_photo_url,(ma.cert_path IS NOT NULL) AS has_stnk,ma.created_at FROM mitra_applications ma JOIN users u ON lower(u.email)=lower(ma.email) WHERE u.id=${id} AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1`),
@@ -56,6 +58,8 @@ router.get("/provider/vehicles",async(req,res)=>{
 router.post("/provider/vehicles",vehicleUpload.fields([{name:"vehiclePhoto",maxCount:1},{name:"stnkDocument",maxCount:1}]),async(req,res)=>{
  const id=getId(req,"mitraId");
  if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ const access=await db.execute(sql`SELECT 1 FROM users u JOIN mitra_applications ma ON lower(ma.email)=lower(u.email) WHERE u.id=${id} AND lower(ma.service_type)=${"travel"} LIMIT 1`);
+ if(!access.rows.length)return res.status(403).json({error:"Fitur kendaraan ini hanya untuk mitra Travel."});
  const body=req.body??{},files=req.files as Record<string,Express.Multer.File[]>;
  const vehiclePhoto=files?.vehiclePhoto?.[0],stnk=files?.stnkDocument?.[0];
  const vehicleType=String(body.vehicleType??"").trim();
