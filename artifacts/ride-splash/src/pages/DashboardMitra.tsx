@@ -214,7 +214,7 @@ function playOrderBeep() {
   } catch { /* ignore — browser may block if no user interaction yet */ }
 }
 
-export default function DashboardMitra() {
+export default function DashboardMitra({ initialTab = "beranda", hideBottomNav = false }: { initialTab?: "beranda" | "pesanan" | "chat" | "akun"; hideBottomNav?: boolean } = {}) {
   usePushNotification(true);
   const { toasts, showToast, removeToast } = useRideToast();
   const [, navigate] = useLocation();
@@ -277,7 +277,7 @@ export default function DashboardMitra() {
 
   // Bottom nav tab
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
-  const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
   // Pesanan sub-tab
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
@@ -1239,7 +1239,7 @@ export default function DashboardMitra() {
       <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 16px", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {/* Back button (non-beranda tabs) */}
-          {activeTab !== "beranda" && (
+          {activeTab !== "beranda" && !hideBottomNav && (
             <button onClick={() => setActiveTab("beranda")} style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: "#fff", flexShrink: 0, letterSpacing: "-1px" }}>
               &lt;-
             </button>
@@ -3138,7 +3138,7 @@ export default function DashboardMitra() {
       </div>
 
       {/* Bottom nav — functional */}
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8f0f8", display: "flex", zIndex: 200, paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {!hideBottomNav && <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8f0f8", display: "flex", zIndex: 200, paddingBottom: "env(safe-area-inset-bottom)" }}>
         {([
           { id: "beranda" as const, icon: "🏠", label: "Beranda", badge: 0 },
           { id: "pesanan" as const, icon: "📋", label: "Pesanan", badge: (activeOrder ? 1 : 0) + (incoming ? 1 : 0) },
@@ -3156,7 +3156,7 @@ export default function DashboardMitra() {
             {activeTab === item.id && <div style={{ position: "absolute", bottom: 0, width: 24, height: 3, borderRadius: "3px 3px 0 0", background: "#1a7a6a" }} />}
           </button>
         ))}
-      </div>
+      </div>}
 
     {/* ═══ MODAL PLATFORM FEE ═══ */}
     {feeModalOpen && (
