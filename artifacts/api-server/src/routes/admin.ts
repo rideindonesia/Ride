@@ -957,15 +957,20 @@ router.patch("/keuangan/fee-payments/:id/verify", requireAdmin, async (req, res)
 router.patch("/keuangan/fee-payments/:id/reject", requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id);
   const { notes } = req.body;
+  const [existing] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
+  const isTravelFee = String(existing?.notes ?? "").startsWith("RIDE_TRAVEL|");
+  const preservedNotes = isTravelFee
+    ? `${existing?.notes}|admin_reject_note=${String(notes ?? "").replace(/\|/g, " ")}`
+    : (notes ?? null);
   const [updated] = await db.update(platformFeePaymentsTable)
-    .set({ status: "rejected", notes: notes ?? null })
+    .set({ status: "rejected", notes: preservedNotes })
     .where(eq(platformFeePaymentsTable.id, id))
     .returning({ mitraId: platformFeePaymentsTable.mitraId });
   if (updated?.mitraId) {
     sendPushToUsers([updated.mitraId], {
       title: "❌ Bukti Pembayaran Ditolak",
       body: notes ? `Alasan: ${notes}` : "Bukti pembayaran fee Anda ditolak admin. Silakan kirim ulang.",
-      url: "/",
+      url: isTravelFee ? "/mitra/travel" : "/",
     });
   }
   res.json({ ok: true });
