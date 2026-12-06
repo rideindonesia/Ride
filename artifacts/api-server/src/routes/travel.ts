@@ -69,6 +69,49 @@ router.post("/bookings",async(req,res)=>{
 router.get("/bookings/mine",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.vehicle_type,l.rental_mode,u.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id WHERE b.customer_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
 router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,u.name AS customer_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
 router.patch("/provider/bookings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});if(status==="accepted"){const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND provider_id=${id} AND payment_status=${"paid"} AND status=${"pending"}`);if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});}const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status='pending' RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});res.json({booking:r.rows[0]});});
+
+let travelChatSchemaReady: Promise<unknown> | null = null;
+async function ensureTravelChatSchema() {
+  if (!travelChatSchemaReady) {
+    travelChatSchemaReady = db.execute(sql`CREATE TABLE IF NOT EXISTS travel_booking_messages (
+      id SERIAL PRIMARY KEY,
+      booking_id INTEGER NOT NULL REFERENCES travel_bookings(id) ON DELETE CASCADE,
+      sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      sender_role TEXT NOT NULL CHECK (sender_role IN ('mitra','pengguna')),
+      message TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`).then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_messages_booking_created_idx ON travel_booking_messages(booking_id, created_at)`));
+  }
+  await travelChatSchemaReady;
+}
+router.get("/bookings/:id/messages", async (req, res) => {
+  const mitraId = getId(req, "mitraId");
+  const penggunaId = getId(req, "penggunaId");
+  if (!mitraId && !penggunaId) return res.status(401).json({ error: "Login diperlukan." });
+  await ensureTravelChatSchema();
+  const bookingId = Number(req.params.id);
+  const owned = await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1})`);
+  if (!owned.rows.length) return res.status(404).json({ error: "Pesanan tidak ditemukan." });
+  const rows = await db.execute(sql`SELECT m.id,m.sender_id,m.sender_role,m.message,m.created_at,u.name AS sender_name FROM travel_booking_messages m JOIN users u ON u.id=m.sender_id WHERE m.booking_id=${bookingId} ORDER BY m.created_at ASC LIMIT 300`);
+  res.json({ messages: rows.rows });
+});
+router.post("/bookings/:id/messages", async (req, res) => {
+  const mitraId = getId(req, "mitraId");
+  const penggunaId = getId(req, "penggunaId");
+  if (!mitraId && !penggunaId) return res.status(401).json({ error: "Login diperlukan." });
+  const message = String(req.body?.message ?? "").trim();
+  if (!message || message.length > 2000) return res.status(400).json({ error: "Pesan wajib diisi dan maksimal 2.000 karakter." });
+  await ensureTravelChatSchema();
+  const bookingId = Number(req.params.id);
+  const owner = await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1}) AND status NOT IN ('rejected','cancelled')`);
+  if (!owner.rows.length) return res.status(404).json({ error: "Pesanan tidak ditemukan atau sudah dibatalkan." });
+  const senderId = mitraId ?? penggunaId!;
+  const senderRole = mitraId ? "mitra" : "pengguna";
+  const inserted = await db.execute(sql`INSERT INTO travel_booking_messages(booking_id,sender_id,sender_role,message) VALUES(${bookingId},${senderId},${senderRole},${message}) RETURNING id,sender_id,sender_role,message,created_at`);
+  const result = inserted.rows[0];
+  res.status(201).json({ message: result });
+});
+
 router.get("/admin/overview",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const [l,b]=await Promise.all([db.execute(sql`SELECT COUNT(*)::int AS total FROM travel_listings`),db.execute(sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='pending')::int AS pending FROM travel_bookings`)]);const recent=await db.execute(sql`SELECT b.*,l.title,l.category,c.name AS customer_name,p.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users c ON c.id=b.customer_id JOIN users p ON p.id=b.provider_id ORDER BY b.created_at DESC LIMIT 100`);res.json({totalListings:l.rows[0]?.total??0,totalBookings:b.rows[0]?.total??0,pendingBookings:b.rows[0]?.pending??0,bookings:recent.rows});});
 
 router.patch("/provider/listings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const listingId=Number(req.params.id);if(typeof req.body?.offlineSeats==="number"){const row=await db.execute(sql`SELECT seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id}`);if(!row.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});const seats=Math.max(0,Math.min(Number(row.rows[0].seats),Math.floor(req.body.offlineSeats)));const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=seats THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);return res.json({listing:r.rows[0]});}if(typeof req.body?.isActive!=="boolean")return res.status(400).json({error:"Pilih tindakan jadwal."});const r=await db.execute(sql`UPDATE travel_listings SET is_active=${req.body.isActive} WHERE id=${listingId} AND provider_id=${id} AND (departure_at IS NULL OR departure_at>now()) RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan atau sudah berangkat."});res.json({listing:r.rows[0]});});
