@@ -326,7 +326,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
 
   // Registration is the source of truth for a partner's service category.
   // Location rows may contain an older serviceType from a previous account flow.
-  const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
+  const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType, selfieKtpPath: mitraApplicationsTable.selfieKtpPath })
     .from(mitraApplicationsTable)
     .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
     .limit(1);
@@ -461,7 +461,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
 
   res.json({
     name: userRow?.name ?? "",
-    profilePhotoPath: userRow?.profilePhotoPath ?? null,
+    profilePhotoPath: appRow?.selfieKtpPath ?? userRow?.profilePhotoPath ?? null,
     serviceType,
     isOnline: locRow?.isOnline ?? false,
     todayIncome: Number(todayStats?.income) || 0,
