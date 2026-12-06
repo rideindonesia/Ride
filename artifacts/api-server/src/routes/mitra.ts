@@ -148,15 +148,7 @@ const upload = multer({
     else cb(new Error("Format file tidak didukung"));
   },
 });
-const uploadProfilePhoto = multer({
-  storage: memStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
-    if (allowed.includes(file.mimetype)) cb(null, true);
-    else cb(new Error("Hanya format gambar yang didukung (jpg, png, webp)"));
-  },
-});
+
 
 function hashPassword(password: string): string {
   const salt = process.env.SESSION_SECRET;
@@ -1320,27 +1312,6 @@ router.put("/change-password", requireMitra, async (req, res) => {
   await db.update(usersTable).set({ passwordHash: hashPassword(newPassword) })
     .where(eq(usersTable.id, mitraId));
   res.json({ ok: true });
-});
-
-// POST /api/mitra/upload-photo — upload foto profil mitra
-router.post("/upload-photo", (req, res, next) => {
-  uploadProfilePhoto.single("photo")(req, res, (err) => {
-    if (err) { res.status(400).json({ error: err.message }); return; }
-    next();
-  });
-}, async (req: any, res) => {
-  const mitraId = getMitraId(req);
-  if (!mitraId) { res.status(401).json({ error: "Belum login" }); return; }
-  if (!req.file) { res.status(400).json({ error: "Tidak ada file yang diunggah" }); return; }
-  let photoUrl: string;
-  try {
-    photoUrl = await uploadBufferToCloudinary(req.file.buffer, { folder: "ride/profile" });
-  } catch (err) {
-    console.error("Gagal upload foto profil mitra ke Cloudinary:", err);
-    res.status(500).json({ error: "Gagal upload foto, coba lagi" }); return;
-  }
-  await db.update(usersTable).set({ profilePhotoPath: photoUrl }).where(eq(usersTable.id, mitraId as number));
-  res.json({ ok: true, photoUrl });
 });
 
 // GET /api/mitra/platform-fee/detail — detail fee, riwayat bayar, dan mingguan
