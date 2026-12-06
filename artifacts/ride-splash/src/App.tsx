@@ -62,7 +62,7 @@ function InitialRoute() {
 
 function MitraDashboardRouter() {
   const [, navigate] = useLocation();
-  const [showGeneralDashboard, setShowGeneralDashboard] = useState(false);
+  const [showGeneralDashboard, setShowGeneralDashboard] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,12 +89,7 @@ function MitraDashboardRouter() {
     return () => { cancelled = true; };
   }, [navigate]);
 
-  if (showGeneralDashboard) return <DashboardMitra />;
-  return (
-    <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "#f0f4f8", color: "#1a3a5c", fontWeight: 700 }}>
-      Memuat akun mitra...
-    </div>
-  );
+  return <DashboardMitra />;
 }
 
 function RegisterFormRouter() {
