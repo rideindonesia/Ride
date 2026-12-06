@@ -299,6 +299,7 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
             email: application.email,
             phone: application.phone,
             passwordHash: application.passwordHash,
+            profilePhotoPath: application.selfieKtpPath ?? null,
             role: "mitra",
           });
         }
