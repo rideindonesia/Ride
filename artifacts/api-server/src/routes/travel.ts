@@ -68,6 +68,34 @@ router.post("/bookings",async(req,res)=>{
 });
 router.get("/bookings/mine",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.vehicle_type,l.rental_mode,u.name AS provider_name,COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE ma.email=u.email LIMIT 1),u.profile_photo_path) AS provider_profile_photo FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id WHERE b.customer_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
 router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,u.name AS customer_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
+router.get("/provider/dashboard",async(req,res)=>{
+ const id=getId(req,"mitraId");
+ if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ const today=await db.execute(sql`SELECT COALESCE(SUM(total_amount),0)::int AS income,COUNT(*)::int AS orders FROM travel_bookings WHERE provider_id=${id} AND status='completed' AND payment_status='paid' AND created_at>=date_trunc('day',now())`);
+ const weekly=await db.execute(sql`SELECT to_char(created_at,'Dy') AS day,COALESCE(SUM(total_amount),0)::int AS total FROM travel_bookings WHERE provider_id=${id} AND status='completed' AND payment_status='paid' AND created_at>=now()-interval '7 days' GROUP BY to_char(created_at,'Dy'),EXTRACT(DOW FROM created_at) ORDER BY EXTRACT(DOW FROM created_at)`);
+ const monthly=await db.execute(sql`SELECT to_char(created_at,'Mon') AS month,COALESCE(SUM(total_amount),0)::int AS total FROM travel_bookings WHERE provider_id=${id} AND status='completed' AND payment_status='paid' AND created_at>=now()-interval '6 months' GROUP BY to_char(created_at,'Mon'),EXTRACT(MONTH FROM created_at) ORDER BY EXTRACT(MONTH FROM created_at)`);
+ const dayMap:any={Mon:"Sen",Tue:"Sel",Wed:"Rab",Thu:"Kam",Fri:"Jum",Sat:"Sab",Sun:"Min"};
+ const dayOrder=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],todayIndex=new Date().getDay();
+ const last7=Array.from({length:7},(_,i)=>dayOrder[(todayIndex-6+i+7)%7]);
+ const weeklyMap:any=Object.fromEntries(weekly.rows.map((r:any)=>[String(r.day).trim(),Number(r.total)||0]));
+ const weeklyChart=last7.map(d=>({label:dayMap[d]||d,value:weeklyMap[d]||0}));
+ const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+ const monthMap:any={Jan:"Jan",Feb:"Feb",Mar:"Mar",Apr:"Apr",May:"Mei",Jun:"Jun",Jul:"Jul",Aug:"Agu",Sep:"Sep",Oct:"Okt",Nov:"Nov",Dec:"Des"};
+ const monthlyMap:any=Object.fromEntries(monthly.rows.map((r:any)=>[String(r.month).trim(),Number(r.total)||0]));
+ const currentMonth=new Date().getMonth();
+ const last6=Array.from({length:6},(_,i)=>months[(currentMonth-5+i+12)%12]);
+ const monthlyChart=last6.map(m=>({label:monthMap[m]||m,value:monthlyMap[m]||0}));
+ const recent=await db.execute(sql`SELECT b.id,b.booking_code,b.total_amount,b.status,b.payment_status,b.created_at,l.title,l.category,l.origin,l.destination,u.name AS customer_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC LIMIT 10`);
+ const sumValues=(rows:any[])=>rows.reduce((n,x)=>n+Number(x.value||0),0);
+ res.json({
+  todayIncome:Number(today.rows[0]?.income||0),todayOrders:Number(today.rows[0]?.orders||0),
+  rating:null,ratingAvailable:false,
+  platformFeeConfigured:false,platformFeePending:null,platformFeeStatus:"not_configured",platformFeeHistory:[],
+  weeklyChart,weeklyTotal:sumValues(weeklyChart),weeklyBest:Math.max(...weeklyChart.map(x=>x.value),0),
+  monthlyChart,monthlyTotal:sumValues(monthlyChart),monthlyBest:Math.max(...monthlyChart.map(x=>x.value),0),
+  recentOrders:recent.rows
+ });
+});
 router.patch("/provider/bookings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});if(status==="accepted"){const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND provider_id=${id} AND payment_status=${"paid"} AND status=${"pending"}`);if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});}const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status='pending' RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});res.json({booking:r.rows[0]});});
 
 let travelChatSchemaReady: Promise<unknown> | null = null;
