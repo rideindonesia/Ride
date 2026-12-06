@@ -168,17 +168,18 @@ router.post("/provider/platform-fee/pay",proofUpload.single("proof"),async(req,r
 router.patch("/provider/bookings/:id",async(req,res)=>{
  const id=getId(req,"mitraId");
  if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelFeeSchema();
  const status=String(req.body?.status??"");
  if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});
  if(status==="accepted"){
-  await ensureTravelFeeSchema();
   const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND provider_id=${id} AND payment_status=${"paid"} AND status=${"pending"}`);
   if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});
  }
- const r=await db.execute(sql`UPDATE travel_bookings SET status=${status},accepted_at=CASE WHEN ${status}=${"accepted"} THEN COALESCE(accepted_at,NOW()) ELSE accepted_at END WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status='pending' RETURNING *`);
+ const r=await db.execute(sql`UPDATE travel_bookings SET status=${status},accepted_at=CASE WHEN ${status} IN (${"accepted"},${"completed"}) THEN COALESCE(accepted_at,NOW()) ELSE accepted_at END WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status='pending' RETURNING *`);
  if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});
  res.json({booking:r.rows[0]});
-});let travelChatSchemaReady: Promise<unknown> | null = null;
+});
+let travelChatSchemaReady: Promise<unknown> | null = null;
 async function ensureTravelChatSchema() {
   if (!travelChatSchemaReady) {
     travelChatSchemaReady = db.execute(sql`CREATE TABLE IF NOT EXISTS travel_booking_messages (
