@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useGetMe } from "@workspace/api-client-react";
@@ -60,6 +60,43 @@ function InitialRoute() {
   return null;
 }
 
+function MitraDashboardRouter() {
+  const [, navigate] = useLocation();
+  const [showGeneralDashboard, setShowGeneralDashboard] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/mitra/dashboard", { credentials: "include", cache: "no-store" })
+      .then(async (response) => {
+        if (response.status === 401) {
+          navigate("/login/form?role=mitra");
+          throw new Error("Sesi mitra tidak aktif");
+        }
+        if (!response.ok) throw new Error("Gagal memuat profil mitra");
+        return response.json();
+      })
+      .then((profile) => {
+        if (cancelled) return;
+        const serviceType = String(profile?.serviceType ?? "").trim().toLowerCase();
+        if (serviceType === "travel") navigate("/mitra/travel");
+        else if (serviceType === "rental") navigate("/mitra/rental");
+        else setShowGeneralDashboard(true);
+      })
+      .catch(() => {
+        if (!cancelled) setShowGeneralDashboard(true);
+      });
+
+    return () => { cancelled = true; };
+  }, [navigate]);
+
+  if (showGeneralDashboard) return <DashboardMitra />;
+  return (
+    <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "#f0f4f8", color: "#1a3a5c", fontWeight: 700 }}>
+      Memuat akun mitra...
+    </div>
+  );
+}
+
 function RegisterFormRouter() {
   const search = typeof window !== "undefined" ? window.location.search : "";
   const role = new URLSearchParams(search).get("role");
@@ -85,7 +122,7 @@ function Router() {
       <Route path="/register/form" component={RegisterFormRouter} />
       <Route path="/register/merchant" component={RegisterMerchant} />
       <Route path="/dashboard/pengguna" component={DashboardPengguna} />
-      <Route path="/dashboard/mitra" component={DashboardMitra} />
+      <Route path="/dashboard/mitra" component={MitraDashboardRouter} />
       <Route path="/dashboard/merchant" component={DashboardMerchant} />
       <Route path="/order/bengkel" component={OrderBengkel} />
       <Route path="/order/elektronik" component={OrderElektronik} />
