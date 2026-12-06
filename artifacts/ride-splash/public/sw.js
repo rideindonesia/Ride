@@ -1,5 +1,16 @@
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    // Reload open RIDE pages onto the newly deployed hashed frontend bundle.
+    // The new worker has no fetch cache, so the page is fetched from production.
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    await Promise.all(windows.map((client) => client.navigate(client.url).catch(() => null)));
+  })());
+});
 
 self.addEventListener("push", (event) => {
   if (!event.data) return;
