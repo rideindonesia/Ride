@@ -31,6 +31,19 @@ async function ensureTravelVehicleSchema() {
  }
  await travelVehicleSchemaReady;
 }
+function signedTravelStnkUrl(url: string | null | undefined): string | null {
+ if (!url) return null;
+ try {
+  const parsed = new URL(url);
+  const index = parsed.pathname.indexOf('/upload/');
+  if (index < 0) return null;
+  let asset = parsed.pathname.slice(index + 8).replace(/^v\\d+\\//, '');
+  const slash = asset.lastIndexOf('/'), dot = asset.lastIndexOf('.');
+  const format = dot > slash ? asset.slice(dot + 1) : undefined;
+  const publicId = dot > slash ? asset.slice(0, dot) : asset;
+  return cloudinary.url(publicId, { secure: true, type: 'authenticated', sign_url: true, resource_type: 'image', ...(format ? { format } : {}) });
+ } catch { return null; }
+}
 const vehicleUpload = multer({
  storage: multer.memoryStorage(),
  limits: { fileSize: 8 * 1024 * 1024 },
