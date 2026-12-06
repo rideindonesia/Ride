@@ -71,9 +71,24 @@ router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");i
 router.get("/provider/dashboard",async(req,res)=>{
  const id=getId(req,"mitraId");
  if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
- const today=await db.execute(sql`SELECT COALESCE(SUM(total_amount),0)::int AS income,COUNT(*)::int AS orders FROM travel_bookings WHERE provider_id=${id} AND status='completed' AND payment_status='paid' AND created_at>=date_trunc('day',now())`);
- const weekly=await db.execute(sql`SELECT to_char(created_at,'Dy') AS day,COALESCE(SUM(total_amount),0)::int AS total FROM travel_bookings WHERE provider_id=${id} AND status='completed' AND payment_status='paid' AND created_at>=now()-interval '7 days' GROUP BY to_char(created_at,'Dy'),EXTRACT(DOW FROM created_at) ORDER BY EXTRACT(DOW FROM created_at)`);
- const monthly=await db.execute(sql`SELECT to_char(created_at,'Mon') AS month,COALESCE(SUM(total_amount),0)::int AS total FROM travel_bookings WHERE provider_id=${id} AND status='completed' AND payment_status='paid' AND created_at>=now()-interval '6 months' GROUP BY to_char(created_at,'Mon'),EXTRACT(MONTH FROM created_at) ORDER BY EXTRACT(MONTH FROM created_at)`);
+ const acceptedFilter=sql`status IN ('accepted','completed')`;
+ const today=await db.execute(sql`SELECT COALESCE(SUM(total_amount),0)::int AS income,COUNT(*)::int AS orders FROM travel_bookings WHERE provider_id=${id} AND status IN ('accepted','completed') AND created_at>=date_trunc('day',now())`);
+ const weekly=await db.execute(sql`SELECT to_char(created_at,'Dy') AS day,COALESCE(SUM(total_amount),0)::int AS total FROM travel_bookings WHERE provider_id=${id} AND status IN ('accepted','completed') AND created_at>=now()-interval '7 days' GROUP BY to_char(created_at,'Dy'),EXTRACT(DOW FROM created_at) ORDER BY EXTRACT(DOW FROM created_at)`);
+ const monthly=await db.execute(sql`SELECT to_char(created_at,'Mon') AS month,COALESCE(SUM(total_amount),0)::int AS total FROM travel_bookings WHERE provider_id=${id} AND status IN ('accepted','completed') AND created_at>=now()-interval '6 months' GROUP BY to_char(created_at,'Mon'),EXTRACT(MONTH FROM created_at) ORDER BY EXTRACT(MONTH FROM created_at)`);
+ const weeks=await db.execute(sql`SELECT to_char(date_trunc('week',created_at),'YYYY-MM-DD') AS week_start,to_char(date_trunc('week',created_at)+interval '6 days','YYYY-MM-DD') AS week_end,to_char(date_trunc('week',created_at)+interval '13 days','YYYY-MM-DD') AS due_date,extract(epoch from date_trunc('week',created_at)+interval '13 days')::bigint AS due_epoch,COALESCE(SUM(total_amount),0)::int AS turnover,ROUND(COALESCE(SUM(total_amount),0)*0.05)::int AS fee,COUNT(*)::int AS order_count FROM travel_bookings WHERE provider_id=${id} AND status IN ('accepted','completed') GROUP BY date_trunc('week',created_at) ORDER BY date_trunc('week',created_at) ASC LIMIT 26`);
+ const [payments]=await Promise.all([db.execute(sql`SELECT COALESCE(SUM(amount_verified),0)::int AS verified,COALESCE(SUM(amount_claimed) FILTER(WHERE status='pending'),0)::int AS pending FROM platform_fee_payments WHERE mitra_id=${id} AND notes LIKE 'RIDE_TRAVEL|%'`)]);
+ const verified=Number(payments.rows[0]?.verified||0);
+ let paidRemaining=verified;
+ const feeHistory=weeks.rows.map((w:any)=>{
+  const fee=Number(w.fee)||0,paidAmount=Math.min(fee,paidRemaining);
+  paidRemaining=Math.max(0,paidRemaining-paidAmount);
+  const outstanding=Math.max(0,fee-paidAmount);
+  const dueEpoch=Number(w.due_epoch)*1000;
+  return {weekStart:w.week_start,weekEnd:w.week_end,dueDate:w.due_date,turnover:Number(w.turnover)||0,fee,orderCount:Number(w.order_count)||0,paidAmount,outstanding,isPaid:outstanding===0,isOverdue:outstanding>0&&Date.now()>dueEpoch,daysUntilDue:outstanding>0?Math.ceil((dueEpoch-Date.now())/86400000):null};
+ });
+ const totalFee=feeHistory.reduce((n:any,w:any)=>n+w.fee,0);
+ const totalOutstanding=feeHistory.reduce((n:any,w:any)=>n+w.outstanding,0);
+ const earliestDue=feeHistory.filter((w:any)=>w.outstanding>0).sort((a:any,b:any)=>a.dueDate.localeCompare(b.dueDate))[0]??null;
  const dayMap:any={Mon:"Sen",Tue:"Sel",Wed:"Rab",Thu:"Kam",Fri:"Jum",Sat:"Sab",Sun:"Min"};
  const dayOrder=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],todayIndex=new Date().getDay();
  const last7=Array.from({length:7},(_,i)=>dayOrder[(todayIndex-6+i+7)%7]);
@@ -90,11 +105,33 @@ router.get("/provider/dashboard",async(req,res)=>{
  res.json({
   todayIncome:Number(today.rows[0]?.income||0),todayOrders:Number(today.rows[0]?.orders||0),
   rating:null,ratingAvailable:false,
-  platformFeeConfigured:false,platformFeePending:null,platformFeeStatus:"not_configured",platformFeeHistory:[],
+  platformFeeRate:5,platformFeeConfigured:true,platformFeePending:totalOutstanding,platformFeeTotal:totalFee,
+  platformFeePaid:Math.max(0,verified),platformFeePaymentPending:Number(payments.rows[0]?.pending||0),
+  platformFeeStatus:totalOutstanding>0?"belum_lunas":"lunas",
+  platformFeeDaysUntilDue:earliestDue?.daysUntilDue??null,platformFeeDueDate:earliestDue?.dueDate??null,
+  platformFeeHistory:feeHistory.slice().reverse(),
   weeklyChart,weeklyTotal:sumValues(weeklyChart),weeklyBest:Math.max(...weeklyChart.map(x=>x.value),0),
   monthlyChart,monthlyTotal:sumValues(monthlyChart),monthlyBest:Math.max(...monthlyChart.map(x=>x.value),0),
   recentOrders:recent.rows
  });
+});
+router.post("/provider/platform-fee/pay",proofUpload.single("proof"),async(req,res)=>{
+ const id=getId(req,"mitraId");
+ if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ if(!req.file)return res.status(400).json({error:"Unggah bukti pembayaran platform fee."});
+ const [pending]=await Promise.all([db.execute(sql`SELECT COUNT(*)::int AS count FROM platform_fee_payments WHERE mitra_id=${id} AND notes LIKE 'RIDE_TRAVEL|%' AND status='pending'`)]);
+ if(Number(pending.rows[0]?.count||0)>0)return res.status(409).json({error:"Bukti pembayaran sebelumnya masih menunggu verifikasi admin."});
+ const dashboard=await db.execute(sql`SELECT COALESCE(SUM(ROUND(weekly_total*0.05)),0)::int AS total FROM (SELECT COALESCE(SUM(total_amount),0)::numeric AS weekly_total FROM travel_bookings WHERE provider_id=${id} AND status IN ('accepted','completed') GROUP BY date_trunc('week',created_at)) w`);
+ const paid=await db.execute(sql`SELECT COALESCE(SUM(amount_verified),0)::int AS total FROM platform_fee_payments WHERE mitra_id=${id} AND notes LIKE 'RIDE_TRAVEL|%' AND status='verified'`);
+ const due=Math.max(0,Number(dashboard.rows[0]?.total||0)-Number(paid.rows[0]?.total||0));
+ const amount=Number.parseInt(String(req.body?.amountClaimed??due),10);
+ if(!Number.isInteger(amount)||amount<=0||amount>due)return res.status(400).json({error:`Jumlah pembayaran tidak valid. Tagihan Travel saat ini Rp ${due.toLocaleString("id-ID")}.`});
+ let proofPhotoPath:string;
+ try{proofPhotoPath=await uploadBufferToCloudinary(req.file.buffer,{folder:"ride/travel/platform-fee-proofs"});}
+ catch(err){console.error("Gagal upload bukti platform fee Travel:",err);return res.status(500).json({error:"Gagal mengunggah bukti pembayaran. Coba lagi."});}
+ const notes=`RIDE_TRAVEL|rate=5|submitted_at=${new Date().toISOString()}`;
+ const payment=await db.execute(sql`INSERT INTO platform_fee_payments(mitra_id,amount_claimed,proof_photo_path,status,notes) VALUES(${id},${amount},${proofPhotoPath},'pending',${notes}) RETURNING id,amount_claimed,status,created_at`);
+ res.status(201).json({ok:true,payment:payment.rows[0]});
 });
 router.patch("/provider/bookings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});if(status==="accepted"){const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND provider_id=${id} AND payment_status=${"paid"} AND status=${"pending"}`);if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});}const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status='pending' RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});res.json({booking:r.rows[0]});});
 
