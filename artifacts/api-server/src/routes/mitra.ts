@@ -427,7 +427,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
       .where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
     db.select({ total: sum(platformFeePaymentsTable.amountVerified) })
       .from(platformFeePaymentsTable)
-      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), eq(platformFeePaymentsTable.status, "verified"))),
+      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), eq(platformFeePaymentsTable.status, "verified"), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`)),
     db.select({
       weekEndEpoch: sql<string>`extract(epoch from date_trunc('week', min(${ordersTable.createdAt})) + interval '6 days')`,
     }).from(ordersTable).where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
@@ -1335,7 +1335,7 @@ router.get("/platform-fee/detail", requireMitra, async (req, res) => {
       .from(ordersTable)
       .where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
     db.select().from(platformFeePaymentsTable)
-      .where(eq(platformFeePaymentsTable.mitraId, mitraId))
+      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`))
       .orderBy(desc(platformFeePaymentsTable.createdAt))
       .limit(30),
   ]);
