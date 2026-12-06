@@ -1138,7 +1138,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   }
 
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden", position: "relative" }}>
+    <div style={{ width: "100%", height: hideBottomNav ? "auto" : "100%", minHeight: hideBottomNav ? "0" : "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: hideBottomNav ? "visible" : "hidden", position: "relative" }}>
       <RideToastContainer toasts={toasts} onRemove={removeToast} />
 
       {/* ── GPS Wajib Modal (Mitra) ── */}
@@ -1235,6 +1235,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
         </div>
       )}
 
+      {!hideBottomNav && <>
       {/* Header */}
       <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 16px", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -1324,9 +1325,10 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
           )}
         </div>
       </div>
+      </>}
 
       {/* Notification Panel Overlay */}
-      {showNotif && (
+      {!hideBottomNav && showNotif && (
         <div style={{ position: "fixed", inset: 0, zIndex: 400 }} onClick={() => setShowNotif(false)}>
           <div
             onClick={e => e.stopPropagation()}
@@ -1395,7 +1397,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
       )}
 
       {/* Scrollable content */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "16px 16px 90px" }}>
+      <div style={{ flex: hideBottomNav ? "none" : 1, overflowY: hideBottomNav ? "visible" : "auto", padding: hideBottomNav ? "0 0 12px" : "16px 16px 90px" }}>
 
         {/* ══ BERANDA: mini banners ══ */}
         {activeTab === "beranda" && <>
