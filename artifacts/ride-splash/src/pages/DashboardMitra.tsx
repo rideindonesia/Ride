@@ -219,7 +219,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   const { toasts, showToast, removeToast } = useRideToast();
   const [, navigate] = useLocation();
   const [data, setData] = useState<DashData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialTab !== "akun");
   const [chartMode, setChartMode] = useState<"minggu" | "bulan">("minggu");
   const [isOnline, setIsOnline] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
@@ -2549,7 +2549,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                   const f = e.target.files?.[0]; if (f) { setMPhotoFile(f); const rd = new FileReader(); rd.onload = ev => setMPhotoPreview(ev.target?.result as string); rd.readAsDataURL(f); }
                 }} />
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{data?.name ?? "Memuat..."}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{mitraProfile?.name ?? data?.name ?? "Mitra RIDE"}</div>
                   <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>
                     {serviceLabel(data?.serviceType)} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
                   </div>
