@@ -116,7 +116,7 @@ const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/tr
    <div style={{display:"flex",gap:8,justifyContent:"flex-end",flexWrap:"wrap"}}>
     <button type="button" onClick={()=>{setBookingDraft(null);setPaymentProof(null);setPaymentStep(false);}} style={{...btn,background:"#e8f1f3",color:"#315366",boxShadow:"none"}}>Batal</button>
     <button type="button" disabled={!draftPickup||!draftDestination||bookingSubmitting} onClick={()=>setPaymentStep(true)} style={{...btn,opacity:!draftPickup||!draftDestination||bookingSubmitting?.55:1,cursor:"pointer"}}>Lanjut ke pembayaran</button>
-   </div>}
+   </div></>}
    {paymentStep&&<section style={{...card,padding:15,marginTop:14}}>
     <div style={{fontSize:12,fontWeight:900,color:"#718394",letterSpacing:".5px"}}>METODE PEMBAYARAN</div>
     <div style={{display:"flex",alignItems:"center",gap:12,padding:13,border:"2px solid #168b78",borderRadius:14,background:"#effaf6",marginTop:10}}>
