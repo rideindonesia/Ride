@@ -141,6 +141,58 @@ function getAdminId(req: any): number | null {
  } catch { return null; }
 }
 let travelBookingLocationSchemaReady: Promise<unknown> | null = null;
+// Create the initial Travel driver profile from the already-approved mitra registration.
+// Travel partners should not have to re-enter the same driver/vehicle data for every schedule.
+const initialTravelDriverTasks = new Map<number, Promise<void>>();
+async function ensureInitialTravelDriverForProvider(providerId:number) {
+ const running=initialTravelDriverTasks.get(providerId);
+ if(running){await running;return;}
+ const task=db.execute(sql`
+  INSERT INTO travel_drivers(
+   provider_id,name,photo_url,vehicle_photo_url,sim_document_url,stnk_document_url,
+   vehicle_type,vehicle_brand,vehicle_model,plate_number,is_active
+  )
+  SELECT u.id,ma.name,COALESCE(ma.selfie_ktp_path,u.profile_photo_path),
+   ma.details->>'vehiclePhotoPath',ma.sim_path,ma.cert_path,
+   ma.details->>'vehicleType',ma.details->>'vehicleBrand',ma.details->>'vehicleModel',
+   UPPER(TRIM(ma.details->>'plateNumber')),true
+  FROM users u
+  JOIN LATERAL(
+   SELECT * FROM mitra_applications
+   WHERE lower(email)=lower(u.email)
+    AND lower(service_type)='travel'
+    AND status='approved'
+   ORDER BY created_at DESC
+   LIMIT 1
+  ) ma ON true
+  WHERE u.id=${providerId}
+   AND COALESCE(TRIM(ma.details->>'vehicleType'),'')<>''
+   AND COALESCE(TRIM(ma.details->>'vehicleBrand'),'')<>''
+   AND COALESCE(TRIM(ma.details->>'vehicleModel'),'')<>''
+   AND COALESCE(TRIM(ma.details->>'plateNumber'),'')<>''
+   AND COALESCE(TRIM(ma.details->>'vehiclePhotoPath'),'')<>''
+   AND NOT EXISTS(
+    SELECT 1 FROM travel_drivers td
+    WHERE td.provider_id=u.id
+     AND UPPER(TRIM(td.plate_number))=UPPER(TRIM(ma.details->>'plateNumber'))
+   )
+ `).then(()=>undefined).finally(()=>{initialTravelDriverTasks.delete(providerId);});
+ initialTravelDriverTasks.set(providerId,task);
+ await task;
+}
+async function attachProviderDriversToTravelListings(providerId:number,listingId?:number) {
+ await db.execute(sql`
+  INSERT INTO travel_listing_drivers(listing_id,driver_id)
+  SELECT l.id,d.id
+  FROM travel_listings l
+  JOIN travel_drivers d ON d.provider_id=l.provider_id AND d.is_active=true
+  WHERE l.provider_id=${providerId}
+   AND l.category IN ('schedule','charter')
+   AND l.is_active=true
+   AND (${listingId??0}=0 OR l.id=${listingId??0})
+  ON CONFLICT(listing_id,driver_id) DO NOTHING
+ `);
+}
 async function ensureTravelBookingLocationSchema() {
  if (!travelBookingLocationSchemaReady) {
   travelBookingLocationSchemaReady = Promise.all([
@@ -167,6 +219,21 @@ async function ensureTravelAcceptedAtSchema() {
 
 router.get("/catalog", async (req, res) => {
  const category = String(req.query.category ?? "");
+ // Backfill the registration driver and automatically make registered active
+ // drivers selectable on existing and new Travel schedules.
+ const travelProviders=await db.execute(sql`
+  SELECT DISTINCT provider_id FROM travel_listings
+  WHERE is_active=true
+   AND category IN ('schedule','charter')
+   AND (${category}='' OR category=${category})
+   AND (departure_at IS NULL OR departure_at>now())
+ `);
+ for(const row of travelProviders.rows as any[]){
+  const providerId=Number(row.provider_id);
+  await ensureInitialTravelDriverForProvider(providerId);
+  await attachProviderDriversToTravelListings(providerId);
+ }
+
  const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name, COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
  COALESCE((SELECT ROUND(AVG(o.rating)::numeric,1) FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL),0)::numeric(3,1) AS provider_rating,
  (SELECT COUNT(*)::int FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL) AS provider_rating_count,
@@ -218,6 +285,12 @@ router.get("/provider/listings",async(req,res)=>{const id=getId(req,"mitraId");i
 router.post("/bookings",async(req,res)=>{
  const customerId=getId(req,"penggunaId");if(!customerId)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
  await ensureTravelBookingLocationSchema();
+ const listingOwner=await db.execute(sql`SELECT provider_id FROM travel_listings WHERE id=${Number(req.body?.listingId)} AND category IN ('schedule','charter') AND is_active=true LIMIT 1`);
+ if(listingOwner.rows[0]){
+  const providerId=Number((listingOwner.rows[0] as any).provider_id);
+  await ensureInitialTravelDriverForProvider(providerId);
+  await attachProviderDriversToTravelListings(providerId,Number(req.body?.listingId));
+ }
  const listingId=Number(req.body?.listingId),quantity=Math.max(1,Math.min(20,Number(req.body?.quantity)||1)),{startDate,endDate,notes}=req.body??{};
  const driverId=Number(req.body?.driverId)||null,paymentMethod=String(req.body?.paymentMethod??"");
  const pickupAddress=String(req.body?.pickupAddress??"").trim(),destinationAddress=String(req.body?.destinationAddress??"").trim();
