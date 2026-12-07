@@ -73,8 +73,13 @@ export default function TravelHub(){
     const proofResponse=await fetch("/api/travel/bookings/"+createdId+"/payment-proof",{method:"POST",credentials:"include",body:fd});
     const proofResult=await proofResponse.json().catch(()=>({}));
     if(!proofResponse.ok){
-     setNotice("Pesanan sudah dibuat, tetapi bukti transfer belum berhasil diunggah: "+(proofResult.error||"silakan unggah ulang melalui detail pesanan."));
-    }else setNotice("Pesanan dan bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.");
+     setNotice("Pesanan sudah dibuat, tetapi bukti transfer belum berhasil diunggah: "+(proofResult.error||"silakan periksa menu Pesanan untuk mengirim ulang bukti."));
+     return;
+    }
+    setPaymentStatusBookingId(createdId);
+    setPaymentStatusBooking(d.booking??{id:createdId,payment_status:"pending_verification",booking_code:""});
+    setPaymentStatusTicket(null);
+    setNotice("");
    }else setNotice("Pesanan berhasil dibuat.");
    setBookingDraft(null);setPaymentStep(false);setPaymentProof(null);setBookingMapTarget(null);setDraftPickup(null);setDraftDestination(null);setDetailMapTarget(null);
    setBookingDetailId(createdId||null);setTab("mine");
