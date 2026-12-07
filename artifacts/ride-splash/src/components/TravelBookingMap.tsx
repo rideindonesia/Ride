@@ -74,25 +74,65 @@ export function TravelRouteMap({
 }
 
 export function TravelMapPicker({
-  label, initialPoint, otherPoint, onConfirm, onCancel,
+  label, focusQuery, initialPoint, otherPoint, onConfirm, onCancel,
 }: {
   label: string;
+  focusQuery: string;
   initialPoint: TravelGeoPoint | null;
   otherPoint: TravelGeoPoint | null;
   onConfirm: (point: TravelGeoPoint) => void;
   onCancel: () => void;
 }) {
   const [selected, setSelected] = useState<TravelGeoPoint | null>(initialPoint);
-  const [center, setCenter] = useState<[number, number]>(initialPoint ? [initialPoint.lat, initialPoint.lng] : otherPoint ? [otherPoint.lat, otherPoint.lng] : DEFAULT_CENTER);
+  const [center, setCenter] = useState<[number, number]>(initialPoint ? [initialPoint.lat, initialPoint.lng] : DEFAULT_CENTER);
+  const [mapZoom, setMapZoom] = useState(initialPoint ? 16 : 10);
+  const [focusLoading, setFocusLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
 
+  // Center the map on the selected route's city/region before placing a pin.
+  // For example, the drop-off picker for Balikpapan → Kutai Barat starts in Kutai Barat,
+  // not at the previously selected pickup coordinate.
+  useEffect(() => {
+    if (initialPoint) return;
+    let cancelled = false;
+    const queryText = focusQuery.trim();
+    if (!queryText) {
+      if (otherPoint) setCenter([otherPoint.lat, otherPoint.lng]);
+      return;
+    }
+    setFocusLoading(true);
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&accept-language=id&q=" + encodeURIComponent(queryText + ", Indonesia");
+    fetch(url, { headers: { "Accept-Language": "id" } })
+      .then(response => {
+        if (!response.ok) throw new Error("Tidak dapat mencari wilayah rute.");
+        return response.json();
+      })
+      .then((data: any[]) => {
+        if (cancelled) return;
+        const match = Array.isArray(data) ? data[0] : null;
+        const lat = Number(match?.lat), lng = Number(match?.lon);
+        if (match && Number.isFinite(lat) && Number.isFinite(lng)) {
+          setCenter([lat, lng]);
+          setMapZoom(10);
+        } else if (otherPoint) {
+          setCenter([otherPoint.lat, otherPoint.lng]);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && otherPoint) setCenter([otherPoint.lat, otherPoint.lng]);
+      })
+      .finally(() => { if (!cancelled) setFocusLoading(false); });
+    return () => { cancelled = true; };
+  }, [focusQuery, initialPoint, otherPoint?.lat, otherPoint?.lng]);
+
   const pick = async (lat: number, lng: number, knownAddress?: string) => {
     setSelected({ lat, lng, address: knownAddress || "Mencari alamat..." });
     setCenter([lat, lng]);
+    setMapZoom(16);
     setError("");
     if (!knownAddress) {
       const address = await reverseGeocode(lat, lng);
@@ -141,9 +181,9 @@ export function TravelMapPicker({
         </div>
         {results.length > 0 && <div style={{ marginTop: 7, border: "1px solid #e4edf2", borderRadius: 11, overflow: "hidden", maxHeight: 140, overflowY: "auto" }}>{results.map((result, index) => <button key={result.place_id || index} type="button" onClick={() => { void pick(Number(result.lat), Number(result.lon), String(result.display_name || "")); setResults([]); }} style={{ display: "block", textAlign: "left", width: "100%", border: 0, borderBottom: "1px solid #edf2f4", background: "#fff", padding: 10, fontSize: 12, color: "#354d60" }}>{result.display_name}</button>)}</div>}
         <div style={{ marginTop: 11, borderRadius: 13, overflow: "hidden", border: "1px solid #dce7eb" }}>
-          <MapContainer center={center} zoom={selected ? 16 : otherPoint ? 13 : 10} style={{ height: 330, width: "100%" }} scrollWheelZoom={true}>
+          <MapContainer center={center} zoom={mapZoom} style={{ height: 330, width: "100%" }} scrollWheelZoom={true}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-            <MapViewport center={center} zoom={selected ? 16 : otherPoint ? 13 : 10} />
+            <MapViewport center={center} zoom={mapZoom} />
             <MapClickHandler onPick={(lat, lng) => { void pick(lat, lng); }} />
             {otherPoint && <Marker position={[otherPoint.lat, otherPoint.lng]} /> }
             {selected && <Marker position={[selected.lat, selected.lng]} /> }
@@ -151,7 +191,7 @@ export function TravelMapPicker({
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
           <button type="button" disabled={locating} onClick={useMyLocation} style={{ border: 0, borderRadius: 10, padding: "10px 12px", background: "#173b58", color: "#fff", fontWeight: 700, fontSize: 12 }}>{locating ? "Mencari lokasi..." : "Gunakan lokasi saya"}</button>
-          <span style={{ fontSize: 11, color: "#758696" }}>Ketuk peta untuk menempatkan pin.</span>
+          <span style={{ fontSize: 11, color: "#758696" }}>{focusLoading ? "Memindahkan peta ke " + focusQuery + "..." : "Ketuk peta untuk menempatkan pin."}</span>
         </div>
         {selected && <div style={{ marginTop: 10, padding: 11, borderRadius: 11, background: "#edf8f4", color: "#176b5e", fontSize: 12, lineHeight: 1.5 }}><b>Titik dipilih</b><br />{selected.address}<br /><span style={{ color: "#64877f" }}>{selected.lat.toFixed(6)}, {selected.lng.toFixed(6)}</span></div>}
         {error && <div style={{ marginTop: 8, color: "#b83232", fontSize: 12 }}>{error}</div>}
