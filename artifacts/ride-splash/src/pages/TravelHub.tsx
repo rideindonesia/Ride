@@ -115,6 +115,54 @@ const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/tr
  const approvedTravelVehicles=[...(initialTravelVehicle?[{...initialTravelVehicle,selection_key:initialTravelVehicle.id}]:[]),...providerVehicles.filter((v:any)=>v.status==="approved").map((v:any)=>({...v,selection_key:"additional-"+v.id}))];const selectedTravelVehicle=approvedTravelVehicles.find((v:any)=>v.selection_key===form.vehicleSelectionId)||null;
  const travelChart=partnerChartMode==="minggu"?(partnerDashboard?.weeklyChart??[]):(partnerDashboard?.monthlyChart??[]);const travelChartTotal=travelChart.reduce((n:number,x:any)=>n+Number(x.value||0),0);const travelChartBest=Math.max(0,...travelChart.map((x:any)=>Number(x.value)||0));
  const submitNewTravelVehicle=async(e:React.FormEvent)=>{e.preventDefault();if(!newVehiclePhoto||!newVehicleStnk||vehicleSaving)return;setVehicleSaving(true);try{const fd=new FormData();Object.entries(newVehicleForm).forEach(([k,v])=>fd.append(k,String(v)));fd.append("vehiclePhoto",newVehiclePhoto);fd.append("stnkDocument",newVehicleStnk);const r=await fetch("/api/travel/provider/vehicles",{method:"POST",credentials:"include",body:fd});const d=await r.json();setNotice(r.ok?"Kendaraan berhasil ditambahkan.":d.error||"Kendaraan gagal disimpan.");if(r.ok){setNewVehicleForm({vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""});setNewVehiclePhoto(null);setNewVehicleStnk(null);setShowVehicleForm(false);const fresh=await fetch("/api/travel/provider/vehicles",{credentials:"include"});if(fresh.ok){const list=await fresh.json();setInitialTravelVehicle(list.initialVehicle??null);setProviderVehicles(list.vehicles??[]);}}}catch{setNotice("Koneksi bermasalah saat menyimpan kendaraan.");}finally{setVehicleSaving(false);}}; return <div style={{height:"100dvh",minHeight:0,overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",touchAction:"pan-y",overscrollBehaviorY:"contain",background:"radial-gradient(ellipse at 85% 0%,#d7f0eb 0%,transparent 34%),linear-gradient(180deg,#f4f8fa 0%,#edf3f6 100%)",fontFamily:"Inter,Arial,sans-serif",paddingBottom:travelPartner?112:48,color:"#163247"}}>
+ {paymentStatusBookingId!==null&&<div style={{position:"fixed",inset:0,zIndex:26000,width:"100vw",height:"100dvh",background:"#f7fafb",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",padding:"max(22px, env(safe-area-inset-top)) 18px max(26px, env(safe-area-inset-bottom))",boxSizing:"border-box"}}>
+  <section style={{maxWidth:620,margin:"0 auto",background:"#fff",border:"1px solid #e3ecef",borderRadius:22,padding:20,boxShadow:"0 14px 34px #102b4610"}}>
+   {paymentStatusTicket?<>
+    <div style={{width:58,height:58,borderRadius:18,background:"#e2f7ed",display:"grid",placeItems:"center",fontSize:30,marginBottom:14}}>🎟️</div>
+    <div style={{fontSize:12,fontWeight:900,letterSpacing:1,color:"#16805f"}}>PEMBAYARAN TERVERIFIKASI</div>
+    <h2 style={{fontSize:25,fontWeight:900,color:"#173247",margin:"7px 0 8px"}}>E-Tiket Travel Terbit!</h2>
+    <p style={{fontSize:14,color:"#647789",lineHeight:1.6,margin:"0 0 16px"}}>Admin telah mengonfirmasi pembayaran Anda. E-tiket sudah aktif dan dapat ditunjukkan kepada mitra saat keberangkatan.</p>
+    <div style={{border:"2px solid #168b78",borderRadius:16,padding:16,background:"linear-gradient(145deg,#effaf6,#fff)"}}>
+     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><b style={{fontSize:12,letterSpacing:1,color:"#176b5e"}}>E-TIKET TRAVEL</b><span style={{fontSize:10,fontWeight:900,color:"#13734f",background:"#def5e9",padding:"5px 8px",borderRadius:20}}>TERVERIFIKASI</span></div>
+     <div style={{fontSize:23,fontWeight:900,letterSpacing:1,color:"#173247",marginTop:9,overflowWrap:"anywhere"}}>{paymentStatusTicket.booking_code}</div>
+     <div style={{height:1,background:"#cfe6dc",margin:"13px 0"}}/>
+     <div style={{fontSize:12,color:"#738592"}}>Nama Mitra</div><b style={{fontSize:15,color:"#173247"}}>{paymentStatusTicket.provider_name||paymentStatusBooking?.provider_name||"Mitra Travel"}</b>
+     <div style={{fontSize:12,color:"#738592",marginTop:11}}>Rute Perjalanan</div><b style={{fontSize:15,color:"#173247"}}>{paymentStatusTicket.origin} → {paymentStatusTicket.destination}</b>
+     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginTop:12}}>
+      <div><div style={{fontSize:12,color:"#738592"}}>Penumpang</div><b style={{fontSize:14}}>{paymentStatusTicket.quantity||1} orang</b></div>
+      <div><div style={{fontSize:12,color:"#738592"}}>Total Pembayaran</div><b style={{fontSize:14}}>{money(Number(paymentStatusTicket.total_amount||0))}</b></div>
+      <div><div style={{fontSize:12,color:"#738592"}}>Driver</div><b style={{fontSize:14}}>{paymentStatusTicket.driver_name||"Sesuai penugasan mitra"}</b></div>
+      <div><div style={{fontSize:12,color:"#738592"}}>Kendaraan</div><b style={{fontSize:14}}>{[paymentStatusTicket.selected_vehicle_brand||paymentStatusTicket.driver_vehicle_brand,paymentStatusTicket.selected_vehicle_model||paymentStatusTicket.driver_vehicle_model,paymentStatusTicket.selected_vehicle_plate||paymentStatusTicket.driver_plate_number].filter(Boolean).join(" · ")||"Lihat detail dengan mitra"}</b></div>
+     </div>
+     {paymentStatusTicket.departure_at&&<div style={{marginTop:12}}><div style={{fontSize:12,color:"#738592"}}>Jadwal Keberangkatan</div><b style={{fontSize:14}}>{new Date(paymentStatusTicket.departure_at).toLocaleString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}</b></div>}
+     <div style={{marginTop:12}}><div style={{fontSize:12,color:"#738592"}}>Titik Jemput</div><b style={{fontSize:13}}>{paymentStatusTicket.pickup_address||"Sesuai kesepakatan dengan mitra"}</b></div>
+     <div style={{marginTop:9}}><div style={{fontSize:12,color:"#738592"}}>Titik Antar</div><b style={{fontSize:13}}>{paymentStatusTicket.destination_address||"Sesuai rute perjalanan"}</b></div>
+    </div>
+   </>:paymentStatusBooking?.payment_status==="rejected"?<>
+    <div style={{width:58,height:58,borderRadius:18,background:"#fff1ed",display:"grid",placeItems:"center",fontSize:30,marginBottom:14}}>⚠️</div>
+    <div style={{fontSize:12,fontWeight:900,letterSpacing:1,color:"#b34e35"}}>PEMERIKSAAN PEMBAYARAN</div>
+    <h2 style={{fontSize:24,fontWeight:900,color:"#173247",margin:"7px 0 8px"}}>Bukti Pembayaran Ditolak</h2>
+    <p style={{fontSize:14,color:"#647789",lineHeight:1.6}}>Admin belum dapat memverifikasi bukti transfer. Silakan buka menu Pesanan untuk memeriksa status dan mengirim ulang bukti pembayaran.</p>
+    <div style={{padding:13,borderRadius:12,background:"#fff7f3",border:"1px solid #f2d8cd",fontSize:13}}>Kode pesanan: <b>{paymentStatusBooking?.booking_code||"—"}</b></div>
+   </>:<>
+    <div style={{width:62,height:62,borderRadius:20,background:"#eaf4f2",display:"grid",placeItems:"center",fontSize:30,marginBottom:15}}>⏳</div>
+    <div style={{fontSize:12,fontWeight:900,letterSpacing:1,color:"#168b78"}}>PESANAN BERHASIL DIKIRIM</div>
+    <h2 style={{fontSize:25,fontWeight:900,color:"#173247",margin:"7px 0 8px"}}>Menunggu Verifikasi Admin</h2>
+    <p style={{fontSize:14,color:"#647789",lineHeight:1.65,margin:"0 0 18px"}}>Bukti transfer Anda sudah diterima. Admin sedang memeriksa pembayaran. Mohon tunggu, e-tiket akan terbit otomatis di halaman ini setelah pembayaran disetujui.</p>
+    <div style={{padding:15,borderRadius:14,border:"1px solid #e0ece8",background:"#f7fbfa"}}>
+     <div style={{fontSize:11,color:"#7a8d98",fontWeight:800}}>KODE PESANAN</div>
+     <div style={{fontSize:20,fontWeight:900,letterSpacing:1,color:"#173247",marginTop:4}}>{paymentStatusBooking?.booking_code||"Sedang memuat kode..."}</div>
+     <div style={{fontSize:13,fontWeight:800,color:"#24465b",marginTop:10}}>{paymentStatusBooking?.origin||""} → {paymentStatusBooking?.destination||""}</div>
+     <div style={{fontSize:12,color:"#647789",marginTop:5}}>{paymentStatusBooking?.provider_name||"Mitra Travel"} · {paymentStatusBooking?.quantity||1} penumpang</div>
+     <div style={{display:"inline-flex",alignItems:"center",gap:7,marginTop:13,padding:"7px 10px",borderRadius:20,background:"#fff4d8",color:"#8a5c0a",fontSize:11,fontWeight:900}}>● MENUNGGU VERIFIKASI</div>
+    </div>
+    <div style={{fontSize:12,color:"#81909b",marginTop:15,textAlign:"center"}}>Status pembayaran diperiksa otomatis setiap beberapa detik.</div>
+   </>}
+   {paymentStatusTicket&&<button type="button" onClick={()=>{setPaymentStatusBookingId(null);setPaymentStatusBooking(null);setPaymentStatusTicket(null);setBookingDetailId(Number(paymentStatusBookingId));setTab("mine");}} style={{...btn,width:"100%",marginTop:16}}>Kembali ke Pesanan</button>}
+   {paymentStatusBooking?.payment_status==="rejected"&&<button type="button" onClick={()=>{setPaymentStatusBookingId(null);setPaymentStatusBooking(null);setPaymentStatusTicket(null);setBookingDetailId(Number(paymentStatusBookingId));setTab("mine");}} style={{...btn,width:"100%",marginTop:16}}>Lihat Pesanan & Unggah Ulang Bukti</button>}
+  </section>
+ </div>}
+
  {bookingDraft&&<div style={{position:"fixed",inset:0,zIndex:25000,width:"100vw",height:"100dvh",background:"#fff",overflow:"hidden",display:"block",padding:0}}>
   <section style={{width:"100%",height:"100%",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",background:"#fff",borderRadius:0,padding:"max(18px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom))",boxShadow:"none"}}>
    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><h2 style={{fontSize:22,fontWeight:900,margin:"0 0 5px",color:"#172c3a"}}>{paymentStep?"Pembayaran Pesanan":"Konfirmasi Detail Perjalanan"}</h2><div style={{fontSize:13,color:"#718394"}}>{paymentStep?"Transfer ke rekening RIDE dan unggah bukti pembayaran untuk mengirim pesanan.":"Tentukan lokasi jemput dan antar penumpang melalui peta."}</div></div>{!paymentStep&&<button type="button" onClick={()=>setBookingDraft(null)} style={{...btn,padding:"8px 12px",background:"#e8f1f3",color:"#315366",boxShadow:"none"}}>Tutup</button>}</div>
