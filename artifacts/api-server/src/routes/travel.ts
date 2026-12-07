@@ -307,7 +307,7 @@ router.post("/bookings",async(req,res)=>{
     const rentalConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b WHERE b.driver_id=${driverId} AND b.status NOT IN ('rejected','cancelled') AND b.start_date < ${new Date(endDate)} AND b.end_date > ${new Date(startDate)}`);
     if(Number(rentalConflict.rows[0]?.total??0)>0)return{error:"Driver sudah memiliki jadwal pada tanggal tersebut. Silakan pilih driver lain."};
    }else{
-    const travelConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b JOIN travel_listings other ON other.id=b.listing_id WHERE b.driver_id=${driverId} AND b.status NOT IN ('rejected','cancelled') AND other.departure_at IS NOT NULL AND other.departure_at=${l.departure_at}`);
+    const travelConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b JOIN travel_listings other ON other.id=b.listing_id WHERE b.driver_id=${driverId} AND b.listing_id<>${listingId} AND b.status NOT IN ('rejected','cancelled') AND other.departure_at IS NOT NULL AND other.departure_at=${l.departure_at}`);
     if(Number(travelConflict.rows[0]?.total??0)>0)return{error:"Driver sudah memiliki jadwal pada waktu tersebut. Silakan pilih jadwal lain."};
    }
   }
