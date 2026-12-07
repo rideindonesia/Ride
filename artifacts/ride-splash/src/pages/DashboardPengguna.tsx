@@ -202,6 +202,8 @@ export default function DashboardPengguna() {
   // Tab navigation
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [travelBookings, setTravelBookings] = useState<any[]>([]);
+  const [travelProofBusyId, setTravelProofBusyId] = useState<number | null>(null);
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
 
@@ -422,6 +424,21 @@ export default function DashboardPengguna() {
       .then(d => { if (Array.isArray(d.orders)) setOrderHistory(d.orders); })
       .catch(() => {});
   };
+  const refreshTravelBookings = async () => {
+    try {
+      const response = await fetch("/api/travel/bookings/mine", { credentials: "include" });
+      if (!response.ok) return;
+      const data = await response.json();
+      setTravelBookings((Array.isArray(data.bookings) ? data.bookings : []).filter((booking: any) => booking.category !== "rental"));
+    } catch {}
+  };
+  useEffect(() => { void refreshTravelBookings(); }, []);
+  useEffect(() => {
+    if (activeTab !== "pesanan") return;
+    void refreshTravelBookings();
+    const timer = window.setInterval(() => { void refreshTravelBookings(); }, 20000);
+    return () => window.clearInterval(timer);
+  }, [activeTab]);
   useEffect(() => { refreshHistory(); }, []);
 
   // Submit rating & ulasan
@@ -1232,6 +1249,71 @@ export default function DashboardPengguna() {
 
         {/* ══ PESANAN TAB ══ */}
         {activeTab === "pesanan" && <div style={{ padding: "16px 10px" }}>
+          {travelBookings.length > 0 && <section style={{ marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <div style={{ fontSize: 16, fontWeight: 900, color: "#163247" }}>Pesanan Travel Saya</div>
+              <span style={{ fontSize: 11, color: "#718394" }}>{travelBookings.length} pesanan</span>
+            </div>
+            {travelBookings.map((booking: any) => (
+              <div key={"travel-" + booking.id} style={{ background: "#fff", borderRadius: 16, padding: 14, marginBottom: 10, border: "1px solid #e2ecef", boxShadow: "0 2px 10px rgba(16,43,70,.05)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                  <b style={{ fontSize: 13, color: "#163247" }}>{booking.title || "Ride Travel"}</b>
+                  <span style={{ fontSize: 10, fontWeight: 800, padding: "5px 8px", borderRadius: 20, background: booking.payment_status === "paid" ? "#def5e9" : booking.payment_status === "pending_verification" ? "#fff4d8" : "#edf2f5", color: booking.payment_status === "paid" ? "#13734f" : booking.payment_status === "pending_verification" ? "#8a5c0a" : "#5d7080" }}>
+                    {booking.payment_status === "paid" ? "Pembayaran Lunas" : booking.payment_status === "pending_verification" ? "Menunggu Verifikasi" : booking.payment_status === "rejected" ? "Bukti Ditolak" : "Menunggu Pembayaran"}
+                  </span>
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "#24465b", marginTop: 8 }}>{booking.origin} → {booking.destination}</div>
+                <div style={{ fontSize: 11, color: "#718394", marginTop: 4 }}>{booking.departure_at ? fmtDate(booking.departure_at) : ""} · {booking.quantity} penumpang</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, gap: 8 }}>
+                  <span style={{ fontSize: 11, color: "#718394" }}>Kode: {booking.booking_code}</span>
+                  <b style={{ fontSize: 15, color: "#b95d19" }}>{fmtRp(Number(booking.total_amount))}</b>
+                </div>
+                {["unpaid", "rejected"].includes(booking.payment_status) && <div style={{ marginTop: 11, padding: 12, borderRadius: 12, background: "#f5faf8", border: "1px solid #dcece5" }}>
+                  <b style={{ fontSize: 12, color: "#176b5e" }}>Transfer Bank BNI</b>
+                  <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: 1, color: "#163247", marginTop: 5 }}>1788471839</div>
+                  <div style={{ fontSize: 12, color: "#526b7a" }}>PT. ALVI UTAMA KARYA</div>
+                  <div style={{ fontSize: 12, color: "#607487", marginTop: 8 }}>Transfer sesuai total pesanan, lalu unggah foto bukti transfer.</div>
+                  <label style={{ display: "block", marginTop: 9, fontSize: 12, fontWeight: 800, color: "#315366" }}>
+                    Upload Foto Bukti Transfer
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={travelProofBusyId === booking.id} style={{ display: "block", width: "100%", marginTop: 6, fontSize: 12 }} onChange={async event => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      setTravelProofBusyId(booking.id);
+                      const formData = new FormData();
+                      formData.append("proof", file);
+                      try {
+                        const response = await fetch("/api/travel/bookings/" + booking.id + "/payment-proof", { method: "POST", credentials: "include", body: formData });
+                        const result = await response.json();
+                        if (response.ok) {
+                          showToast({ icon: "✅", title: "Bukti transfer terkirim", body: "Pembayaran Travel menunggu verifikasi admin.", color: "green" });
+                          await refreshTravelBookings();
+                        } else {
+                          showToast({ icon: "❌", title: "Upload gagal", body: result.error || "Bukti transfer gagal diunggah.", color: "red" });
+                        }
+                      } catch {
+                        showToast({ icon: "❌", title: "Upload gagal", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
+                      } finally {
+                        setTravelProofBusyId(null);
+                        event.target.value = "";
+                      }
+                    }} />
+                  </label>
+                  {travelProofBusyId === booking.id && <div style={{ fontSize: 11, color: "#607487", marginTop: 5 }}>Mengunggah bukti transfer...</div>}
+                </div>}
+                {booking.payment_status === "pending_verification" && <div style={{ marginTop: 10, padding: 11, borderRadius: 11, background: "#fff8e8", color: "#875b15", fontSize: 12, fontWeight: 700 }}>⏳ Bukti transfer diterima. Menunggu admin mengonfirmasi pembayaran.</div>}
+                {booking.payment_status === "paid" && <div style={{ marginTop: 11, padding: 13, borderRadius: 13, border: "2px solid #168b78", background: "linear-gradient(145deg,#effaf6,#fff)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                    <b style={{ fontSize: 12, letterSpacing: 1, color: "#176b5e" }}>E-TIKET RIDE TRAVEL</b>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: "#168b78" }}>TERVERIFIKASI</span>
+                  </div>
+                  <div style={{ fontSize: 21, fontWeight: 900, letterSpacing: 1, color: "#163247", marginTop: 10 }}>{booking.booking_code}</div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: "#24465b", marginTop: 6 }}>{booking.origin} → {booking.destination}</div>
+                  <div style={{ fontSize: 11, color: "#607487", marginTop: 5 }}>{booking.departure_at ? fmtDate(booking.departure_at) : ""} · {booking.quantity} kursi</div>
+                  <div style={{ fontSize: 11, color: "#176b5e", marginTop: 8 }}>Tunjukkan e-tiket ini kepada mitra saat keberangkatan.</div>
+                </div>}
+              </div>
+            ))}
+          </section>}
           {/* Sub-tab pills */}
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             {([
@@ -2343,7 +2425,7 @@ export default function DashboardPengguna() {
       <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8ecf0", display: "flex", zIndex: 1000 }}>
         {([
           { id: "beranda" as TabId, icon: "🏠", label: "Beranda", badge: 0 },
-          { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: activeOrder ? 1 : 0 },
+          { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: Math.max(activeOrder ? 1 : 0, travelBookings.length) },
           { id: "chat" as TabId, icon: "💬", label: "Chat", badge: unreadChat > 0 ? unreadChat : (activeOrder ? 1 : 0) },
           { id: "akun" as TabId, icon: "👤", label: "Akun", badge: 0 },
         ]).map(item => {

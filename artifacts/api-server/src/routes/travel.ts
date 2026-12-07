@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import crypto from "crypto";
 import multer from "multer";
 import { uploadBufferToCloudinary, cloudinary } from "../lib/cloudinary";
+import { sendPushToUsers } from "./push";
 const router = Router();
 // Driver profile, listing assignment, and customer selection are managed by the Travel API.
 const driverPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("File harus berupa gambar.")) });
@@ -406,9 +407,54 @@ router.patch("/provider/listings/:id",async(req,res)=>{const id=getId(req,"mitra
 router.patch("/admin/listings/:id",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const active=Boolean(req.body?.isActive);const r=await db.execute(sql`UPDATE travel_listings SET is_active=${active} WHERE id=${Number(req.params.id)} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Layanan tidak ditemukan."});res.json({listing:r.rows[0]});});
 router.patch("/admin/bookings/:id",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});if(status==="accepted"){const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND payment_status=${"paid"}`);if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});}const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan."});res.json({booking:r.rows[0]});});
 
-router.get("/bookings/:id/ticket",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const r=await db.execute(sql`SELECT b.booking_code,b.status,b.total_amount,b.quantity,b.start_date,b.end_date,l.title,l.category,l.origin,l.destination,l.vehicle_type,l.rental_mode,u.name AS provider_name,COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE ma.email=u.email LIMIT 1),u.profile_photo_path) AS provider_profile_photo FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id WHERE b.id=${Number(req.params.id)} AND b.customer_id=${id}`);if(!r.rows.length)return res.status(404).json({error:"Tiket tidak ditemukan."});if(!["accepted","completed"].includes(String(r.rows[0].status)))return res.status(409).json({error:"Tiket tersedia setelah mitra mengonfirmasi pesanan."});res.json({ticket:r.rows[0]});});
+router.get("/bookings/:id/ticket",async(req,res)=>{
+ const id=getId(req,"penggunaId");
+ if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ const r=await db.execute(sql`SELECT b.booking_code,b.status,b.payment_status,b.total_amount,b.quantity,b.start_date,b.end_date,b.pickup_address,b.pickup_lat,b.pickup_lng,b.destination_address,b.destination_lat,b.destination_lng,l.title,l.category,l.origin,l.destination,l.departure_at,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS provider_name,COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.id=${Number(req.params.id)} AND b.customer_id=${id}`);
+ if(!r.rows.length)return res.status(404).json({error:"Tiket tidak ditemukan."});
+ const ticket:any=r.rows[0];
+ if(ticket.category==="rental"){
+  if(!["accepted","completed"].includes(String(ticket.status)))return res.status(409).json({error:"Tiket Rental tersedia setelah mitra mengonfirmasi pesanan."});
+ }else if(ticket.payment_status!=="paid"||["rejected","cancelled"].includes(String(ticket.status))){
+  return res.status(409).json({error:"E-tiket tersedia setelah pembayaran Travel diverifikasi admin."});
+ }
+ res.json({ticket});
+});
 router.patch("/bookings/:id/cancel",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const r=await db.execute(sql`UPDATE travel_bookings SET status=${"cancelled"} WHERE id=${Number(req.params.id)} AND customer_id=${id} AND status=${"pending"} RETURNING *`);if(!r.rows.length)return res.status(409).json({error:"Pesanan tidak dapat dibatalkan dari status saat ini."});res.json({booking:r.rows[0]});});
-router.get("/payment-instructions",async(_req,res)=>{res.json({bankName:process.env.TRAVEL_BANK_NAME??"",bankAccount:process.env.TRAVEL_BANK_ACCOUNT??"",bankHolder:process.env.TRAVEL_BANK_HOLDER??"",qrisImageUrl:process.env.TRAVEL_QRIS_IMAGE_URL??"",ewalletNumber:process.env.TRAVEL_EWALLET_NUMBER??""});});
+router.get("/payment-instructions",async(req,res)=>{
+ if(String(req.query.scope??"")==="travel"){
+  return res.json({bankName:"BNI",bankAccount:"1788471839",bankHolder:"PT. ALVI UTAMA KARYA",qrisImageUrl:"",ewalletNumber:""});
+ }
+ // Preserve existing Rental payment configuration.
+ return res.json({bankName:process.env.TRAVEL_BANK_NAME??"",bankAccount:process.env.TRAVEL_BANK_ACCOUNT??"",bankHolder:process.env.TRAVEL_BANK_HOLDER??"",qrisImageUrl:process.env.TRAVEL_QRIS_IMAGE_URL??"",ewalletNumber:process.env.TRAVEL_EWALLET_NUMBER??""});
+});
 router.post("/bookings/:id/payment-proof",proofUpload.single("proof"),async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});if(!req.file)return res.status(400).json({error:"Pilih gambar bukti pembayaran."});const found=await db.execute(sql`SELECT id,payment_status,status FROM travel_bookings WHERE id=${Number(req.params.id)} AND customer_id=${id}`);const booking:any=found.rows[0];if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});if(booking.status!=="pending"||!["unpaid","rejected"].includes(booking.payment_status))return res.status(409).json({error:"Bukti pembayaran tidak dapat diunggah pada status ini."});const url=await uploadBufferToCloudinary(req.file.buffer,{folder:"ride/travel/payment-proofs"});const updated=await db.execute(sql`UPDATE travel_bookings SET payment_proof_url=${url},payment_status=${"pending_verification"} WHERE id=${Number(req.params.id)} AND customer_id=${id} RETURNING id,payment_status,payment_proof_url`);res.json({payment:updated.rows[0]});});
-router.patch("/admin/bookings/:id/payment",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const approved=req.body?.approved===true;const r=await db.execute(sql`UPDATE travel_bookings SET payment_status=${approved?"paid":"rejected"} WHERE id=${Number(req.params.id)} AND payment_status=${"pending_verification"} RETURNING id,payment_status`);if(!r.rows.length)return res.status(409).json({error:"Bukti pembayaran belum ada atau sudah diproses."});res.json({payment:r.rows[0]});});
+router.patch("/admin/bookings/:id/payment",async(req,res)=>{
+ if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});
+ const approved=req.body?.approved===true;
+ const r=await db.execute(sql`UPDATE travel_bookings SET payment_status=${approved?"paid":"rejected"} WHERE id=${Number(req.params.id)} AND payment_status=${"pending_verification"} RETURNING id,payment_status`);
+ if(!r.rows.length)return res.status(409).json({error:"Bukti pembayaran belum ada atau sudah diproses."});
+ const booking:any=(await db.execute(sql`SELECT b.provider_id,b.customer_id,b.booking_code,l.category,l.title FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${Number(req.params.id)}`)).rows[0];
+ if(booking&&booking.category!=="rental"){
+  if(approved){
+   await sendPushToUsers([Number(booking.provider_id)],{
+    title:"Pembayaran Travel terverifikasi — Pesanan baru",
+    body:"Pesanan "+booking.booking_code+" ("+booking.title+") sudah dibayar. Buka Pesanan Masuk untuk melihat e-tiket dan detail penumpang.",
+    url:"/mitra/travel",
+   });
+   await sendPushToUsers([Number(booking.customer_id)],{
+    title:"Pembayaran Travel berhasil dikonfirmasi",
+    body:"Pembayaran "+booking.booking_code+" telah diverifikasi admin. E-tiket Travel Anda sudah tersedia di menu Pesanan.",
+    url:"/travel",
+   });
+  }else{
+   await sendPushToUsers([Number(booking.customer_id)],{
+    title:"Bukti transfer Travel perlu diperbaiki",
+    body:"Bukti pembayaran "+booking.booking_code+" ditolak admin. Silakan unggah ulang bukti transfer yang benar.",
+    url:"/travel",
+   });
+  }
+ }
+ res.json({payment:r.rows[0]});
+});
 export default router;
