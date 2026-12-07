@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, varchar, text, timestamp, boolean, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, varchar, text, timestamp, boolean, doublePrecision, primaryKey } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 export const travelListingsTable = pgTable("travel_listings", {
  id: serial("id").primaryKey(), providerId: integer("provider_id").notNull().references(() => usersTable.id),
@@ -12,7 +12,7 @@ export const travelBookingsTable = pgTable("travel_bookings", {
  customerId: integer("customer_id").notNull().references(() => usersTable.id), providerId: integer("provider_id").notNull().references(() => usersTable.id), driverId: integer("driver_id").references(() => travelDriversTable.id),
  quantity: integer("quantity").notNull().default(1), startDate: timestamp("start_date"), endDate: timestamp("end_date"),
  totalAmount: integer("total_amount").notNull(), paymentMethod: varchar("payment_method",{length:20}).notNull().default("transfer"), paymentStatus: varchar("payment_status",{length:24}).notNull().default("unpaid"), paymentProofUrl: text("payment_proof_url"), status: varchar("status",{length:24}).notNull().default("pending"),
- notes: text("notes"), createdAt: timestamp("created_at").notNull().defaultNow(),
+ notes: text("notes"), pickupAddress: text("pickup_address"), pickupLat: doublePrecision("pickup_lat"), pickupLng: doublePrecision("pickup_lng"), destinationAddress: text("destination_address"), destinationLat: doublePrecision("destination_lat"), destinationLng: doublePrecision("destination_lng"), createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const travelDriversTable = pgTable("travel_drivers", {
