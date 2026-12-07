@@ -14,12 +14,13 @@ const DEFAULT_CENTER: [number, number] = [-1.2654, 116.8312];
 
 async function reverseGeocode(lat: number, lng: number): Promise<string> {
   try {
-    const response = await fetch(\`https://nominatim.openstreetmap.org/reverse?lat=\${lat}&lon=\${lng}&format=jsonv2&accept-language=id\`);
-    if (!response.ok) return \`\${lat.toFixed(6)}, \${lng.toFixed(6)}\`;
+    const url = "https://nominatim.openstreetmap.org/reverse?lat=" + lat + "&lon=" + lng + "&format=jsonv2&accept-language=id";
+    const response = await fetch(url);
+    if (!response.ok) return lat.toFixed(6) + ", " + lng.toFixed(6);
     const data = await response.json();
-    return String(data.display_name || \`\${lat.toFixed(6)}, \${lng.toFixed(6)}\`);
+    return String(data.display_name || (lat.toFixed(6) + ", " + lng.toFixed(6)));
   } catch {
-    return \`\${lat.toFixed(6)}, \${lng.toFixed(6)}\`;
+    return lat.toFixed(6) + ", " + lng.toFixed(6);
   }
 }
 
@@ -58,28 +59,22 @@ export function TravelRouteMap({
 }) {
   const first = pickup || destination;
   const center: [number, number] = first ? [first.lat, first.lng] : DEFAULT_CENTER;
-  const positions: [number, number][] = pickup && destination
-    ? [[pickup.lat, pickup.lng], [destination.lat, destination.lng]]
-    : [];
+  const positions: [number, number][] = pickup && destination ? [[pickup.lat, pickup.lng], [destination.lat, destination.lng]] : [];
   return (
     <div style={{ height, width: "100%", overflow: "hidden", borderRadius: 14, border: "1px solid #dce7eb", background: "#eef4f5" }}>
       <MapContainer center={center} zoom={first ? 13 : 10} style={{ height: "100%", width: "100%" }} scrollWheelZoom={false}>
         <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitRoute pickup={pickup} destination={destination} />
-        {pickup && <Marker position={[pickup.lat, pickup.lng]} />}
-        {destination && <Marker position={[destination.lat, destination.lng]} />}
-        {positions.length === 2 && <Polyline positions={positions} pathOptions={{ color: "#168b78", weight: 4, opacity: 0.85, dashArray: "8 7" }} />}
+        {pickup && <Marker position={[pickup.lat, pickup.lng]} /> }
+        {destination && <Marker position={[destination.lat, destination.lng]} /> }
+        {positions.length === 2 && <Polyline positions={positions} pathOptions={{ color: "#168b78", weight: 4, opacity: 0.85, dashArray: "8 7" }} /> }
       </MapContainer>
     </div>
   );
 }
 
 export function TravelMapPicker({
-  label,
-  initialPoint,
-  otherPoint,
-  onConfirm,
-  onCancel,
+  label, initialPoint, otherPoint, onConfirm, onCancel,
 }: {
   label: string;
   initialPoint: TravelGeoPoint | null;
@@ -110,7 +105,8 @@ export function TravelMapPicker({
     setSearching(true);
     setError("");
     try {
-      const response = await fetch(\`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=id&q=\${encodeURIComponent(query.trim())}\`);
+      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=id&q=" + encodeURIComponent(query.trim());
+      const response = await fetch(url);
       if (!response.ok) throw new Error("Pencarian lokasi tidak tersedia.");
       const data = await response.json();
       setResults(Array.isArray(data) ? data : []);
@@ -123,21 +119,11 @@ export function TravelMapPicker({
   };
 
   const useMyLocation = () => {
-    if (!navigator.geolocation) {
-      setError("Perangkat tidak mendukung lokasi otomatis.");
-      return;
-    }
-    setLocating(true);
-    setError("");
+    if (!navigator.geolocation) { setError("Perangkat tidak mendukung lokasi otomatis."); return; }
+    setLocating(true); setError("");
     navigator.geolocation.getCurrentPosition(
-      position => {
-        void pick(position.coords.latitude, position.coords.longitude);
-        setLocating(false);
-      },
-      () => {
-        setError("Lokasi otomatis tidak tersedia. Aktifkan izin lokasi atau ketuk peta.");
-        setLocating(false);
-      },
+      position => { void pick(position.coords.latitude, position.coords.longitude); setLocating(false); },
+      () => { setError("Lokasi otomatis tidak tersedia. Aktifkan izin lokasi atau ketuk peta."); setLocating(false); },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
     );
   };
@@ -159,8 +145,8 @@ export function TravelMapPicker({
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <MapViewport center={center} zoom={selected ? 16 : otherPoint ? 13 : 10} />
             <MapClickHandler onPick={(lat, lng) => { void pick(lat, lng); }} />
-            {otherPoint && <Marker position={[otherPoint.lat, otherPoint.lng]} />}
-            {selected && <Marker position={[selected.lat, selected.lng]} />}
+            {otherPoint && <Marker position={[otherPoint.lat, otherPoint.lng]} /> }
+            {selected && <Marker position={[selected.lat, selected.lng]} /> }
           </MapContainer>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
