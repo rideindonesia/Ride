@@ -152,7 +152,9 @@ async function ensureTravelFeeSchema() {
 
 router.get("/catalog", async (req, res) => {
  const category = String(req.query.category ?? "");
- const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name, COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE ma.email=u.email LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
+ const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name, COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
+ COALESCE((SELECT ROUND(AVG(o.rating)::numeric,1) FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL),0)::numeric(3,1) AS provider_rating,
+ (SELECT COUNT(*)::int FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL) AS provider_rating_count,
  GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0),0)::int AS available_seats,
  COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.name,'photo_url',d.photo_url,'vehicle_photo_url',d.vehicle_photo_url,'vehicle_type',d.vehicle_type,'vehicle_brand',d.vehicle_brand,'vehicle_model',d.vehicle_model,'vehicle_color',d.vehicle_color,'plate_number',d.plate_number) ORDER BY d.name) FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=l.id AND d.is_active=true), '[]'::json) AS drivers
  FROM travel_listings l JOIN users u ON u.id=l.provider_id
