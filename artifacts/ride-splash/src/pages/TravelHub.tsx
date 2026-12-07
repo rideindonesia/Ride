@@ -51,14 +51,19 @@ export default function TravelHub(){
  const book=async(item:Listing)=>{
   const driverId=selectedDrivers[item.id]||null;
   if(Array.isArray((item as any).drivers)&&(item as any).drivers.length&&!driverId){setNotice("Silakan pilih driver terlebih dahulu.");return;}
-  const quantityInput=prompt("Jumlah penumpang/unit:","1");if(quantityInput===null)return;
-  const quantity=Math.max(1,Math.floor(Number(quantityInput)||0));if(!quantity){setNotice("Jumlah penumpang/unit harus lebih dari nol.");return;}
+  // Travel users must land on the trip detail screen immediately after tapping Pesan.
+  // Quantity is selected in that screen and transfer remains the safe default payment method.
+  if(item.category!=="rental"){
+   setDraftPickup(null);
+   setDraftDestination(null);
+   setBookingDraft({item,quantity:1,paymentMethod:"transfer",driverId});
+   return;
+  }
+  const quantityInput=prompt("Jumlah unit:","1");if(quantityInput===null)return;
+  const quantity=Math.max(1,Math.floor(Number(quantityInput)||0));if(!quantity){setNotice("Jumlah unit harus lebih dari nol.");return;}
   const paymentInput=prompt("Metode pembayaran: qris / transfer / ewallet","transfer");if(paymentInput===null)return;
   const paymentMethod=paymentInput.toLowerCase().trim();
   if(!["qris","transfer","ewallet"].includes(paymentMethod)){setNotice("Metode pembayaran tidak dikenali.");return;}
-  if(item.category!=="rental"){
-   setDraftPickup(null);setDraftDestination(null);setBookingDraft({item,quantity,paymentMethod,driverId});return;
-  }
   const start=prompt("Tanggal mulai (YYYY-MM-DD):");if(!start)return;
   const end=prompt("Tanggal selesai (YYYY-MM-DD):");if(!end)return;
   await submitBooking({item,quantity,paymentMethod,driverId,startDate:start,endDate:end});
@@ -79,7 +84,15 @@ const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/tr
     <div style={{fontSize:12,color:"#718394",marginTop:3}}>{bookingDraft.item.selected_vehicle_brand||"Kendaraan"} {bookingDraft.item.selected_vehicle_model||""}{bookingDraft.item.selected_vehicle_plate?" · "+bookingDraft.item.selected_vehicle_plate:""}</div>
     <div style={{fontWeight:800,fontSize:15,marginTop:12}}>{bookingDraft.item.origin} → {bookingDraft.item.destination}</div>
     {bookingDraft.item.departure_at&&<div style={{fontSize:13,color:"#718394",marginTop:7}}>◷ {new Date(bookingDraft.item.departure_at).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} · {new Date(bookingDraft.item.departure_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false})}</div>}
-    <div style={{fontSize:12,color:"#718394",marginTop:5}}>{bookingDraft.quantity} penumpang · {money(Number(bookingDraft.item.price)*bookingDraft.quantity)}</div>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginTop:14}}>
+     <div><b style={{fontSize:13}}>Jumlah Penumpang</b><div style={{fontSize:11,color:"#718394",marginTop:3}}>Pilih jumlah kursi yang dipesan</div></div>
+     <div style={{display:"flex",alignItems:"center",gap:12}}>
+      <button type="button" aria-label="Kurangi penumpang" disabled={bookingDraft.quantity<=1} onClick={()=>setBookingDraft((prev:any)=>({...prev,quantity:Math.max(1,Number(prev.quantity||1)-1)}))} style={{width:34,height:34,border:"1px solid #dbe6eb",borderRadius:10,background:"#f6fafb",color:"#163247",fontSize:20,fontWeight:800}}>−</button>
+      <b style={{fontSize:16,minWidth:18,textAlign:"center"}}>{bookingDraft.quantity}</b>
+      <button type="button" aria-label="Tambah penumpang" disabled={bookingDraft.quantity>=Math.max(1,Math.min(20,Number(bookingDraft.item.available_seats??bookingDraft.item.seats??20)||1))} onClick={()=>setBookingDraft((prev:any)=>({...prev,quantity:Math.min(Math.max(1,Math.min(20,Number(prev.item.available_seats??prev.item.seats??20)||1)),Number(prev.quantity||1)+1)}))} style={{width:34,height:34,border:0,borderRadius:10,background:"#168b78",color:"#fff",fontSize:20,fontWeight:800}}>+</button>
+     </div>
+    </div>
+    <div style={{fontSize:12,color:"#718394",marginTop:9}}>Total harga: <b style={{fontSize:16,color:"#b95d19"}}>{money(Number(bookingDraft.item.price)*bookingDraft.quantity)}</b></div>
    </section>
    <section style={{...card,padding:14,marginBottom:12}}><b style={{fontSize:13}}>🚘 Foto Kendaraan</b>{bookingDraft.item.selected_vehicle_photo_url?<img src={bookingDraft.item.selected_vehicle_photo_url} alt={"Foto kendaraan "+(bookingDraft.item.selected_vehicle_brand||"mitra")} style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:9,borderRadius:12,background:"#f6f8f9"}}/>:<div style={{fontSize:12,color:"#718394",marginTop:8}}>Foto kendaraan belum tersedia.</div>}</section>
    <h3 style={{fontSize:15,fontWeight:900,margin:"16px 0 9px"}}>Titik Jemput & Antar</h3>
