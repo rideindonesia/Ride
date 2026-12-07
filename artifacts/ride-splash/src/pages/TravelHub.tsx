@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import DashboardMitra from "./DashboardMitra";
-type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;price:number;provider_name:string;selected_vehicle_type?:string;selected_vehicle_brand?:string;selected_vehicle_model?:string;selected_vehicle_color?:string;selected_vehicle_plate?:string;selected_vehicle_photo_url?:string};
+type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;available_seats?:number;price:number;provider_name:string;provider_profile_photo?:string;provider_rating?:number|string;provider_rating_count?:number;selected_vehicle_type?:string;selected_vehicle_brand?:string;selected_vehicle_model?:string;selected_vehicle_color?:string;selected_vehicle_plate?:string;selected_vehicle_photo_url?:string};
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);
 const card:React.CSSProperties={background:"linear-gradient(180deg,#ffffff 0%,#fbfdff 100%)",border:"1px solid #e4edf2",borderRadius:22,padding:20,boxShadow:"0 12px 30px #102b460d",marginBottom:16};
 const btn:React.CSSProperties={background:"linear-gradient(135deg,#168b78,#116b62)",color:"#fff",border:0,borderRadius:14,padding:"12px 18px",fontWeight:800,cursor:"pointer",boxShadow:"0 7px 16px #14796c2b",letterSpacing:".1px"};
