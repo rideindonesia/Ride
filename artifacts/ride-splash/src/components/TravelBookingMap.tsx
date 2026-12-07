@@ -158,14 +158,58 @@ export function TravelMapPicker({
     }
   };
 
-  const useMyLocation = () => {
-    if (!navigator.geolocation) { setError("Perangkat tidak mendukung lokasi otomatis."); return; }
-    setLocating(true); setError("");
-    navigator.geolocation.getCurrentPosition(
-      position => { void pick(position.coords.latitude, position.coords.longitude); setLocating(false); },
-      () => { setError("Lokasi otomatis tidak tersedia. Aktifkan izin lokasi atau ketuk peta."); setLocating(false); },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
-    );
+  const useMyLocation = async () => {
+    if (!window.isSecureContext) {
+      setError("Lokasi hanya dapat digunakan melalui koneksi aman (HTTPS).");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setError("Fitur lokasi tidak tersedia di browser/perangkat ini.");
+      return;
+    }
+
+    setLocating(true);
+    setError("");
+    setResults([]);
+
+    const locate = (options: PositionOptions) => new Promise<GeolocationPosition>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    });
+
+    try {
+      let position: GeolocationPosition;
+      try {
+        // First request precise GPS. Do not reuse an old cached position.
+        position = await locate({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      } catch (firstError) {
+        const error = firstError as GeolocationPositionError;
+        // Some phones cannot obtain a GPS fix indoors. Retry with the
+        // network/provider location rather than failing immediately.
+        if (error.code === error.PERMISSION_DENIED) throw error;
+        position = await locate({ enableHighAccuracy: false, timeout: 25000, maximumAge: 0 });
+      }
+
+      const { latitude, longitude, accuracy } = position.coords;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        throw new Error("Perangkat tidak mengirim koordinat lokasi yang valid.");
+      }
+      await pick(latitude, longitude);
+      setMapZoom(17);
+      setError(accuracy > 1000 ? "Lokasi ditemukan, tetapi akurasinya sekitar " + Math.round(accuracy) + " meter. Aktifkan GPS untuk hasil lebih tepat." : "");
+    } catch (caught) {
+      const error = caught as GeolocationPositionError;
+      if (error?.code === error?.PERMISSION_DENIED) {
+        setError("Izin lokasi ditolak. Aktifkan izin Lokasi untuk aplikasi RIDE di Pengaturan Android, nyalakan GPS, lalu coba lagi.");
+      } else if (error?.code === error?.POSITION_UNAVAILABLE) {
+        setError("Lokasi perangkat belum tersedia. Nyalakan GPS dan layanan lokasi Google, lalu coba lagi di area terbuka.");
+      } else if (error?.code === error?.TIMEOUT) {
+        setError("Pencarian lokasi melewati batas waktu. Pastikan GPS dan koneksi internet aktif, lalu tekan Gunakan lokasi saya sekali lagi.");
+      } else {
+        setError(caught instanceof Error ? caught.message : "Gagal mendapatkan lokasi perangkat. Periksa izin lokasi dan pengaturan GPS.");
+      }
+    } finally {
+      setLocating(false);
+    }
   };
 
   return (
