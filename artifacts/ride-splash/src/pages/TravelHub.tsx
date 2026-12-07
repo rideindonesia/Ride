@@ -16,7 +16,7 @@ const card:React.CSSProperties={background:"linear-gradient(180deg,#ffffff 0%,#f
 const btn:React.CSSProperties={background:"linear-gradient(135deg,#168b78,#116b62)",color:"#fff",border:0,borderRadius:14,padding:"12px 18px",fontWeight:800,cursor:"pointer",boxShadow:"0 7px 16px #14796c2b",letterSpacing:".1px"};
 const input:React.CSSProperties={width:"100%",padding:"13px 14px",border:"1px solid #dbe6eb",borderRadius:13,marginTop:7,marginBottom:14,boxSizing:"border-box",background:"#f9fcfd",color:"#163247",fontSize:14,outlineColor:"#168b78"};
 export default function TravelHub(){
- const [location,go]=useLocation(); const rentalOnly=location.startsWith("/rental") || location.startsWith("/mitra/rental"); const partnerOnly=location.startsWith("/mitra/"); const travelPartner=partnerOnly&&!rentalOnly; const [tab,setTab]=useState(partnerOnly?(rentalOnly?"provider":"home"):rentalOnly?"rental":"schedule"),[items,setItems]=useState<Listing[]>([]),[mine,setMine]=useState<any[]>([]),[providerBookings,setProviderBookings]=useState<any[]>([]),[providerListings,setProviderListings]=useState<any[]>([]),[drivers,setDrivers]=useState<any[]>([]),[selectedDrivers,setSelectedDrivers]=useState<Record<number,number>>({}),[bookingDraft,setBookingDraft]=useState<any>(null),[draftPickup,setDraftPickup]=useState<TravelGeoPoint|null>(null),[draftDestination,setDraftDestination]=useState<TravelGeoPoint|null>(null),[bookingMapTarget,setBookingMapTarget]=useState<"pickup"|"destination"|null>(null),[bookingDetailId,setBookingDetailId]=useState<number|null>(null),[detailMapTarget,setDetailMapTarget]=useState<"pickup"|"destination"|null>(null),[bookingSubmitting,setBookingSubmitting]=useState(false),[paymentStep,setPaymentStep]=useState(false),[paymentProof,setPaymentProof]=useState<File|null>(null),[paymentStatusBookingId,setPaymentStatusBookingId]=useState<number|null>(null),[paymentStatusBooking,setPaymentStatusBooking]=useState<any>(null),[paymentStatusTicket,setPaymentStatusTicket]=useState<any>(null),[paymentInstructions,setPaymentInstructions]=useState<any>({}),[notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[partnerDashboard,setPartnerDashboard]=useState<any>(null),[partnerChartMode,setPartnerChartMode]=useState<"minggu"|"bulan">("minggu"),[regionTarget,setRegionTarget]=useState<"origin"|"destination"|null>(null),[regionLevel,setRegionLevel]=useState<"province"|"regency">("province"),[regionProvinces,setRegionProvinces]=useState<any[]>([]),[regionRegencies,setRegionRegencies]=useState<any[]>([]),[regionProvince,setRegionProvince]=useState<any>(null),[regionLoading,setRegionLoading]=useState(false),[regionSearch,setRegionSearch]=useState(""),[initialTravelVehicle,setInitialTravelVehicle]=useState<any>(null),[providerVehicles,setProviderVehicles]=useState<any[]>([]),[showVehicleForm,setShowVehicleForm]=useState(false),[vehicleSaving,setVehicleSaving]=useState(false),[newVehiclePhoto,setNewVehiclePhoto]=useState<File|null>(null),[newVehicleStnk,setNewVehicleStnk]=useState<File|null>(null),[newVehicleForm,setNewVehicleForm]=useState<any>({vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""});
+ const [location,go]=useLocation(); const rentalOnly=location.startsWith("/rental") || location.startsWith("/mitra/rental"); const partnerOnly=location.startsWith("/mitra/"); const travelPartner=partnerOnly&&!rentalOnly; const [tab,setTab]=useState(partnerOnly?(rentalOnly?"provider":"home"):rentalOnly?"rental":"schedule"),[items,setItems]=useState<Listing[]>([]),[mine,setMine]=useState<any[]>([]),[providerBookings,setProviderBookings]=useState<any[]>([]),[providerListings,setProviderListings]=useState<any[]>([]),[drivers,setDrivers]=useState<any[]>([]),[selectedDrivers,setSelectedDrivers]=useState<Record<number,number>>({}),[bookingDraft,setBookingDraft]=useState<any>(null),[draftPickup,setDraftPickup]=useState<TravelGeoPoint|null>(null),[draftDestination,setDraftDestination]=useState<TravelGeoPoint|null>(null),[bookingMapTarget,setBookingMapTarget]=useState<"pickup"|"destination"|null>(null),[bookingDetailId,setBookingDetailId]=useState<number|null>(null),[detailMapTarget,setDetailMapTarget]=useState<"pickup"|"destination"|null>(null),[bookingSubmitting,setBookingSubmitting]=useState(false),[paymentStep,setPaymentStep]=useState(false),[paymentProof,setPaymentProof]=useState<File|null>(null),[paymentError,setPaymentError]=useState(""),[paymentCreatedBookingId,setPaymentCreatedBookingId]=useState<number|null>(null),[paymentCreatedBooking,setPaymentCreatedBooking]=useState<any>(null),[paymentStatusBookingId,setPaymentStatusBookingId]=useState<number|null>(null),[paymentStatusBooking,setPaymentStatusBooking]=useState<any>(null),[paymentStatusTicket,setPaymentStatusTicket]=useState<any>(null),[paymentInstructions,setPaymentInstructions]=useState<any>({}),[notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[partnerDashboard,setPartnerDashboard]=useState<any>(null),[partnerChartMode,setPartnerChartMode]=useState<"minggu"|"bulan">("minggu"),[regionTarget,setRegionTarget]=useState<"origin"|"destination"|null>(null),[regionLevel,setRegionLevel]=useState<"province"|"regency">("province"),[regionProvinces,setRegionProvinces]=useState<any[]>([]),[regionRegencies,setRegionRegencies]=useState<any[]>([]),[regionProvince,setRegionProvince]=useState<any>(null),[regionLoading,setRegionLoading]=useState(false),[regionSearch,setRegionSearch]=useState(""),[initialTravelVehicle,setInitialTravelVehicle]=useState<any>(null),[providerVehicles,setProviderVehicles]=useState<any[]>([]),[showVehicleForm,setShowVehicleForm]=useState(false),[vehicleSaving,setVehicleSaving]=useState(false),[newVehiclePhoto,setNewVehiclePhoto]=useState<File|null>(null),[newVehicleStnk,setNewVehicleStnk]=useState<File|null>(null),[newVehicleForm,setNewVehicleForm]=useState<any>({vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""});
  const [driverForm,setDriverForm]=useState<any>({name:"",vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""}); const [driverPhoto,setDriverPhoto]=useState<File|null>(null),[vehiclePhoto,setVehiclePhoto]=useState<File|null>(null),[simDocument,setSimDocument]=useState<File|null>(null),[stnkDocument,setStnkDocument]=useState<File|null>(null); const [form,setForm]=useState<any>({driverIds:[],category:rentalOnly?"rental":"schedule",title:"",origin:"",destination:"",price:"",seats:4,vehicleType:"car",rentalMode:"self_drive",city:"",departureAt:"",vehicleSelectionId:""}); const today=new Date().toISOString().slice(0,10); const tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10); const [searchOrigin,setSearchOrigin]=useState(""); const [searchDestination,setSearchDestination]=useState(""); const [travelDate,setTravelDate]=useState(today); const [searched,setSearched]=useState(false); const [filteredItems,setFilteredItems]=useState<Listing[]>([]);
 
  const load=async()=>{setLoading(true);try{if((rentalOnly && tab==="rental") || (!rentalOnly && ["schedule","charter"].includes(tab))){const r=await fetch("/api/travel/catalog?category="+tab,{credentials:"include"});const d=await r.json();setItems(d.listings??[]);}if(tab==="mine" && !partnerOnly){const r=await fetch("/api/travel/bookings/mine",{credentials:"include"});const d=await r.json();setMine(d.bookings??[]);}if((["home","orders","chat"].includes(tab)||(rentalOnly&&tab==="provider")) && partnerOnly){const [a,b,c,d]=await Promise.all([fetch("/api/travel/provider/bookings",{credentials:"include"}),fetch("/api/travel/provider/listings",{credentials:"include"}),fetch("/api/travel/provider/drivers",{credentials:"include"}),...(travelPartner&&tab==="home"?[fetch("/api/travel/provider/dashboard",{credentials:"include"})]:[])]);const x=await a.json(),y=await b.json(),z=await c.json();setProviderBookings(x.bookings??[]);setProviderListings(y.listings??[]);setDrivers(z.drivers??[]);if(travelPartner&&tab==="home"&&d){const stats=await d.json();if(d.ok)setPartnerDashboard(stats);}}}catch{setNotice("Gagal memuat data. Periksa koneksi atau sesi login.");}finally{setLoading(false)}};
@@ -54,37 +54,60 @@ export default function TravelHub(){
  const submitBooking=async(draft:any,pickup:TravelGeoPoint|null=null,destination:TravelGeoPoint|null=null,proofFile:File|null=null)=>{
   if(bookingSubmitting)return;
   const item=draft.item as Listing;
-  if(item.category!=="rental"&&(!pickup||!destination)){setNotice("Titik jemput dan titik antar wajib dipilih melalui peta.");return;}
-  if(item.category!=="rental"&&!proofFile){setNotice("Silakan unggah foto bukti transfer sebelum konfirmasi pesanan.");return;}
+  const isTravel=item.category!=="rental";
+  if(isTravel&&(!pickup||!destination)){setPaymentError("Titik jemput dan titik antar wajib dipilih melalui peta.");return;}
+  if(isTravel&&!proofFile){setPaymentError("Silakan unggah foto bukti transfer sebelum konfirmasi pesanan.");return;}
   setBookingSubmitting(true);
+  setPaymentError("");
   const body:any={listingId:item.id,quantity:draft.quantity,paymentMethod:draft.paymentMethod,...(draft.driverId?{driverId:draft.driverId}:{})};
-  if(item.category!=="rental"&&pickup&&destination){
+  if(isTravel&&pickup&&destination){
    body.pickupAddress=pickup.address;body.pickupLat=pickup.lat;body.pickupLng=pickup.lng;
    body.destinationAddress=destination.address;body.destinationLat=destination.lat;body.destinationLng=destination.lng;
   }
   if(item.category==="rental"){body.startDate=draft.startDate;body.endDate=draft.endDate;}
   try{
-   const r=await fetch("/api/travel/bookings",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-   const d=await r.json();
-   if(!r.ok){setNotice(d.error||"Pemesanan gagal.");return;}
-   const createdId=Number(d.booking?.id);
-   if(item.category!=="rental"&&createdId&&proofFile){
+   let createdId=Number(paymentCreatedBookingId||0);
+   let bookingData:any=paymentCreatedBooking;
+   if(!createdId){
+    const r=await fetch("/api/travel/bookings",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){
+     setPaymentError(d.error||"Pesanan belum berhasil dibuat. Periksa data perjalanan dan coba lagi.");
+     return;
+    }
+    createdId=Number(d.booking?.id);
+    bookingData=d.booking??null;
+    if(!Number.isInteger(createdId)||createdId<=0){
+     setPaymentError("Server belum mengembalikan kode pesanan yang valid. Silakan coba lagi.");
+     return;
+    }
+    if(isTravel){
+     setPaymentCreatedBookingId(createdId);
+     setPaymentCreatedBooking(bookingData??{id:createdId,payment_status:"unpaid",booking_code:""});
+    }
+   }
+   if(isTravel&&createdId&&proofFile){
     const fd=new FormData();fd.append("proof",proofFile);
     const proofResponse=await fetch("/api/travel/bookings/"+createdId+"/payment-proof",{method:"POST",credentials:"include",body:fd});
     const proofResult=await proofResponse.json().catch(()=>({}));
     if(!proofResponse.ok){
-     setNotice("Pesanan sudah dibuat, tetapi bukti transfer belum berhasil diunggah: "+(proofResult.error||"silakan periksa menu Pesanan untuk mengirim ulang bukti."));
+     setPaymentError("Pesanan "+(bookingData?.booking_code||("#"+createdId))+" sudah dibuat, tetapi bukti transfer belum berhasil diunggah. "+(proofResult.error||"Silakan coba unggah kembali; pesanan tidak akan dibuat ulang."));
      return;
     }
     setPaymentStatusBookingId(createdId);
-    setPaymentStatusBooking(d.booking??{id:createdId,payment_status:"pending_verification",booking_code:""});
+    setPaymentStatusBooking(bookingData??{id:createdId,payment_status:"pending_verification",booking_code:""});
     setPaymentStatusTicket(null);
+    setPaymentCreatedBookingId(null);
+    setPaymentCreatedBooking(null);
     setNotice("");
-   }else setNotice("Pesanan berhasil dibuat.");
-   setBookingDraft(null);setPaymentStep(false);setPaymentProof(null);setBookingMapTarget(null);setDraftPickup(null);setDraftDestination(null);setDetailMapTarget(null);
+   }else if(!isTravel){
+    setNotice("Pesanan berhasil dibuat.");
+   }
+   setBookingDraft(null);setPaymentStep(false);setPaymentProof(null);setPaymentError("");setBookingMapTarget(null);setDraftPickup(null);setDraftDestination(null);setDetailMapTarget(null);
    setBookingDetailId(createdId||null);setTab("mine");
-  }catch{setNotice("Koneksi bermasalah saat membuat pesanan. Silakan coba kembali.");}
-  finally{setBookingSubmitting(false);}
+  }catch{
+   setPaymentError("Koneksi terputus saat mengirim pesanan atau bukti transfer. Periksa koneksi lalu coba kembali.");
+  }finally{setBookingSubmitting(false);}
  };
  const book=async(item:Listing)=>{
   const driverId=selectedDrivers[item.id]||null;
@@ -96,6 +119,9 @@ export default function TravelHub(){
    setDraftDestination(null);
    setPaymentStep(false);
    setPaymentProof(null);
+   setPaymentError("");
+   setPaymentCreatedBookingId(null);
+   setPaymentCreatedBooking(null);
    setBookingDraft({item,quantity:1,paymentMethod:"transfer",driverId});
    return;
   }
@@ -212,10 +238,11 @@ const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/tr
      <input type="file" accept="image/*" required style={{display:"block",width:"100%",marginTop:8,fontSize:12,fontWeight:500}} onChange={e=>setPaymentProof(e.target.files?.[0]||null)}/>
      <span style={{display:"block",fontSize:11,fontWeight:500,color:"#718394",marginTop:5}}>{paymentProof?("File dipilih: "+paymentProof.name):"Pilih foto atau screenshot bukti transfer BNI."}</span>
     </label>
+    {paymentError&&<div role="alert" style={{marginTop:12,padding:12,border:"1px solid #efc8bd",borderRadius:12,background:"#fff4f0",color:"#a33b2c",fontSize:12,fontWeight:700,lineHeight:1.55}}>{paymentError}</div>}
     <div style={{fontSize:12,color:"#718394",marginTop:10}}>Pastikan transfer sesuai total pembayaran. Pesanan dan bukti transfer akan dikirim bersamaan untuk diverifikasi admin. E-tiket tersedia setelah pembayaran dikonfirmasi.</div>
     <div style={{display:"flex",gap:8,justifyContent:"flex-end",flexWrap:"wrap",marginTop:15}}>
      <button type="button" onClick={()=>setPaymentStep(false)} style={{...btn,background:"#e8f1f3",color:"#315366",boxShadow:"none"}}>Kembali</button>
-     <button type="button" disabled={bookingSubmitting||!paymentProof} onClick={()=>void submitBooking({...bookingDraft,paymentMethod:"transfer"},draftPickup,draftDestination,paymentProof)} style={{...btn,opacity:bookingSubmitting||!paymentProof?.55:1,cursor:bookingSubmitting?"wait":"pointer"}}>{bookingSubmitting?"Mengirim pesanan & bukti...":"Konfirmasi Pesanan & Pembayaran"}</button>
+     <button type="button" disabled={bookingSubmitting||!paymentProof} onClick={()=>void submitBooking({...bookingDraft,paymentMethod:"transfer"},draftPickup,draftDestination,paymentProof)} style={{...btn,opacity:bookingSubmitting||!paymentProof?.55:1,cursor:bookingSubmitting?"wait":"pointer"}}>{bookingSubmitting?"Mengirim pesanan & bukti...":paymentCreatedBookingId?"Ulangi Unggah Bukti Transfer":"Konfirmasi Pesanan & Pembayaran"}</button>
     </div>
    </section>}
   </section>
