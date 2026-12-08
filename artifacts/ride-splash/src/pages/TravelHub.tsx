@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+
 import { useLocation } from "wouter";
 import DashboardMitra from "./DashboardMitra";
-import { TravelMapPicker, TravelRouteMap } from "../components/TravelBookingMap";
+import { TravelMapPicker, TravelRouteMap, TravelLiveTrackingMap } from "../components/TravelBookingMap";
 import type { TravelGeoPoint } from "../components/TravelBookingMap";
 type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;available_seats?:number;price:number;provider_name:string;provider_profile_photo?:string;provider_rating?:number|string;provider_rating_count?:number;selected_vehicle_type?:string;selected_vehicle_brand?:string;selected_vehicle_model?:string;selected_vehicle_color?:string;selected_vehicle_plate?:string;selected_vehicle_photo_url?:string};
 const money=(n:number)=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);
@@ -44,7 +45,72 @@ export default function TravelHub(){
   return()=>{active=false;window.clearInterval(timer);};
  },[travelPartner,partnerOnly,tab]);
 
- const [chatBookingId,setChatBookingId]=useState<number|null>(null),[travelMessages,setTravelMessages]=useState<any[]>([]),[travelChatDraft,setTravelChatDraft]=useState(""),[chatSending,setChatSending]=useState(false),[mitraProfile,setMitraProfile]=useState<any>(null),[customerHeaderName,setCustomerHeaderName]=useState(""),[previewImage,setPreviewImage]=useState<{src:string;alt:string}|null>(null);
+ const inTransitBookingIds=providerBookings
+  .filter((booking:any)=>booking.category!=="rental"&&booking.status==="in_transit")
+  .map((booking:any)=>Number(booking.id))
+  .filter((id:number)=>Number.isInteger(id)&&id>0);
+ const inTransitTrackingKey=inTransitBookingIds.join(",");
+ useEffect(()=>{
+  if(!travelPartner||!inTransitTrackingKey){
+   setDriverLiveLocation(null);
+   setTrackingGpsError("");
+   return;
+  }
+  if(!window.isSecureContext||!navigator.geolocation){
+   setTrackingGpsError("GPS tidak tersedia. Aktifkan izin lokasi dan buka RIDE melalui koneksi aman.");
+   return;
+  }
+  let active=true;
+  let latest:GeolocationPosition|null=null;
+  let sending=false;
+  let lastSentAt=0;
+  const bookingIds=inTransitTrackingKey.split(",").map(Number).filter(Number.isFinite);
+  const publish=async(position:GeolocationPosition)=>{
+   if(!active||sending)return;
+   sending=true;
+   const coords=position.coords;
+   const payload={
+    latitude:coords.latitude,longitude:coords.longitude,
+    accuracy:Number.isFinite(coords.accuracy)?coords.accuracy:null,
+    heading:Number.isFinite(coords.heading as number)?coords.heading:null,
+    speed:Number.isFinite(coords.speed as number)?coords.speed:null
+   };
+   try{
+    const results=await Promise.all(bookingIds.map(id=>fetch("/api/travel/provider/bookings/"+id+"/live-location",{
+     method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+    })));
+    const rejected=results.find(response=>!response.ok);
+    if(rejected&&rejected.status===401&&active)setTrackingGpsError("Sesi mitra berakhir. Login kembali untuk melanjutkan pelacakan lokasi.");
+   }catch{
+    if(active)setTrackingGpsError("Koneksi lokasi terputus. RIDE akan mencoba mengirim posisi kembali.");
+   }finally{sending=false;}
+  };
+  const watchId=navigator.geolocation.watchPosition(position=>{
+   latest=position;
+   if(!active)return;
+   setDriverLiveLocation({lat:position.coords.latitude,lng:position.coords.longitude,accuracy:Number.isFinite(position.coords.accuracy)?position.coords.accuracy:null,updatedAt:Date.now()});
+   setTrackingGpsError("");
+   if(Date.now()-lastSentAt>=4500){lastSentAt=Date.now();void publish(position);}
+  },error=>{
+   if(!active)return;
+   const message=error.code===error.PERMISSION_DENIED
+    ?"Izin GPS ditolak. Aktifkan izin Lokasi untuk RIDE agar penumpang dapat melacak kendaraan."
+    :error.code===error.TIMEOUT
+    ?"GPS belum mendapatkan posisi. Pastikan GPS aktif dan perangkat memiliki sinyal lokasi."
+    :"Lokasi GPS belum tersedia. Periksa pengaturan lokasi perangkat.";
+   setTrackingGpsError(message);
+  },{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+  const timer=window.setInterval(()=>{
+   if(latest&&Date.now()-lastSentAt>=4500){lastSentAt=Date.now();void publish(latest);}
+  },5000);
+  return()=>{
+   active=false;
+   navigator.geolocation.clearWatch(watchId);
+   window.clearInterval(timer);
+  };
+ },[travelPartner,inTransitTrackingKey]);
+
+ const [chatBookingId,setChatBookingId]=useState<number|null>(null),[travelMessages,setTravelMessages]=useState<any[]>([]),[travelChatDraft,setTravelChatDraft]=useState(""),[chatSending,setChatSending]=useState(false),[mitraProfile,setMitraProfile]=useState<any>(null),[customerHeaderName,setCustomerHeaderName]=useState(""),[previewImage,setPreviewImage]=useState<{src:string;alt:string}|null>(null),[driverLiveLocation,setDriverLiveLocation]=useState<{lat:number;lng:number;accuracy:number|null;updatedAt:number}|null>(null),[trackingGpsError,setTrackingGpsError]=useState("");
  const openTravelChat=async(id:number)=>{setChatBookingId(id);setTab(travelPartner?"chat":"mine");try{const r=await fetch("/api/travel/bookings/"+id+"/messages",{credentials:"include"});const d=await r.json();setTravelMessages(d.messages??[]);}catch{setNotice("Tidak dapat membuka chat pesanan.");}};
  const sendTravelChat=async()=>{if(!chatBookingId||!travelChatDraft.trim()||chatSending)return;setChatSending(true);try{const r=await fetch("/api/travel/bookings/"+chatBookingId+"/messages",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:travelChatDraft.trim()})});const d=await r.json();if(!r.ok){setNotice(d.error||"Pesan gagal dikirim.");return;}setTravelMessages(prev=>[...prev,d.message]);setTravelChatDraft("");}catch{setNotice("Koneksi chat bermasalah.");}finally{setChatSending(false);}};
  useEffect(()=>{if(!chatBookingId)return;const refresh=async()=>{try{const r=await fetch("/api/travel/bookings/"+chatBookingId+"/messages",{credentials:"include"});if(r.ok){const d=await r.json();setTravelMessages(d.messages??[]);}}catch{}};refresh();const timer=setInterval(refresh,4000);return()=>clearInterval(timer);},[chatBookingId]);
@@ -168,7 +234,15 @@ export default function TravelHub(){
  };
  const [creatingListing,setCreatingListing]=useState(false); const create=async(e:React.FormEvent)=>{e.preventDefault();if(creatingListing)return;if(travelPartner&&["schedule","charter"].includes(form.category)&&!form.vehicleSelectionId){setNotice("Pilih kendaraan yang akan digunakan untuk jadwal travel.");return;}setCreatingListing(true);try{const r=await fetch("/api/travel/listings",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,title:form.category==="rental"?(form.city||"Layanan Rental"):`${form.origin} → ${form.destination}`,category:rentalOnly?"rental":form.category,price:Number(form.price),seats:Number(form.seats),driverIds:[]})});const d=await r.json();setNotice(r.ok?"Layanan berhasil dipublikasikan.":d.error||"Tidak dapat menyimpan layanan.");if(r.ok){setForm({...form,title:"",origin:"",destination:"",price:"",vehicleSelectionId:""});if(travelPartner)setTab("home");load();}}catch{setNotice("Publikasi gagal karena koneksi. Periksa daftar layanan sebelum mencoba lagi.");}finally{setCreatingListing(false);}};
  const createDriver=async(e:React.FormEvent)=>{e.preventDefault();const fd=new FormData();Object.entries(driverForm).forEach(([k,v])=>fd.append(k,String(v)));if(driverPhoto)fd.append("photo",driverPhoto);if(vehiclePhoto)fd.append("vehiclePhoto",vehiclePhoto);if(simDocument)fd.append("simDocument",simDocument);if(stnkDocument)fd.append("stnkDocument",stnkDocument);const r=await fetch("/api/travel/provider/drivers",{method:"POST",credentials:"include",body:fd});const d=await r.json();setNotice(r.ok?"Profil driver berhasil disimpan.":d.error||"Gagal menyimpan driver.");if(r.ok){setDriverForm({name:"",vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""});setDriverPhoto(null);setVehiclePhoto(null);setSimDocument(null);setStnkDocument(null);load();}};
-const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/travel/provider/bookings/"+id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({status})});const d=await r.json();setNotice(r.ok?"Status pesanan diperbarui.":d.error||"Gagal memperbarui status.");load();};
+const changeStatus=async(id:number,status:string)=>{
+ const r=await fetch("/api/travel/provider/bookings/"+id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({status})});
+ const d=await r.json();
+ if(r.ok&&status==="in_transit"){
+  setNotice("Perjalanan dimulai. GPS mitra aktif dan navigasi beralih ke lokasi pengantaran.");
+  setTrackingGpsError("");
+ }else setNotice(r.ok?"Status pesanan diperbarui.":d.error||"Gagal memperbarui status.");
+ await load();
+};
  const field=(key:string,label:string,type="text")=><label style={{display:"block",fontSize:12,fontWeight:700,color:"#415466"}}>{label}<input type={type} value={form[key]??""} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>;
  const approvedTravelVehicles=[...(initialTravelVehicle?[{...initialTravelVehicle,selection_key:initialTravelVehicle.id}]:[]),...providerVehicles.filter((v:any)=>v.status==="approved").map((v:any)=>({...v,selection_key:"additional-"+v.id}))];const selectedTravelVehicle=approvedTravelVehicles.find((v:any)=>v.selection_key===form.vehicleSelectionId)||null;
  const travelChart=partnerChartMode==="minggu"?(partnerDashboard?.weeklyChart??[]):(partnerDashboard?.monthlyChart??[]);const travelChartTotal=travelChart.reduce((n:number,x:any)=>n+Number(x.value||0),0);const travelChartBest=Math.max(0,...travelChart.map((x:any)=>Number(x.value)||0));
@@ -422,6 +496,7 @@ const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/tr
  {travelPartner&&tab==="orders"&&<section style={{background:"transparent",border:0,boxShadow:"none",padding:0,margin:0}}>
 <div style={{background:"linear-gradient(115deg,#e4b76f 0%,#a85b28 100%)",color:"#fff",padding:"16px 14px 18px",borderRadius:"0 0 22px 22px",margin:"-6px -6px 12px"}}>
 <div style={{fontSize:12,fontWeight:900,letterSpacing:2,opacity:.9}}>PESANAN MASUK</div><h2 style={{fontSize:29,fontWeight:900,margin:"3px 0 0",lineHeight:1}}>Pesanan</h2></div>
+{inTransitTrackingKey&&<div style={{margin:"0 0 12px",padding:11,borderRadius:12,background:trackingGpsError?"#fff2ef":"#eaf7f3",color:trackingGpsError?"#a43c33":"#176b5e",fontSize:12,fontWeight:700,lineHeight:1.45}}>{trackingGpsError||"GPS aktif. Posisi kendaraan sedang dibagikan kepada penumpang yang sedang Anda antar."}</div>}
 <div style={{display:"flex",background:"#fff",borderRadius:32,padding:4,boxShadow:"0 3px 8px #30231316",border:"1px solid #e9e3d8",marginBottom:13}}>
 <button type="button" onClick={()=>setProviderOrdersView("active")} style={{flex:1,border:0,borderRadius:28,padding:"9px 8px",fontWeight:900,fontSize:14,background:providerOrdersView==="active"?"#a85e29":"transparent",color:providerOrdersView==="active"?"#fff":"#8b8176"}}>Aktif</button>
 <button type="button" onClick={()=>setProviderOrdersView("history")} style={{flex:1,border:0,borderRadius:28,padding:"9px 8px",fontWeight:900,fontSize:14,background:providerOrdersView==="history"?"#a85e29":"transparent",color:providerOrdersView==="history"?"#fff":"#8b8176"}}>Riwayat</button></div>
@@ -447,11 +522,20 @@ const changeStatus=async(id:number,status:string)=>{const r=await fetch("/api/tr
  {providerListings.filter((l:any)=>l.category!=="rental").length===0&&<div style={{fontSize:12,color:"#85796d"}}>Belum ada jadwal aktif atau jadwal yang dapat dikelola.</div>}
 </section>}
 {providerBookings.filter((b:any)=>b.category!=="rental"&&(providerOrdersView==="active"?!["completed","rejected","cancelled"].includes(b.status):["completed","rejected","cancelled"].includes(b.status))).map((b:any)=>{
-const qty=Math.max(1,Number(b.quantity)||1),departure=b.departure_at?new Date(b.departure_at):null,phone=String(b.customer_phone||"").replace(/[^0-9+]/g,""),pickup=pointFromBooking(b,"pickup"),query=pickup?pickup.lat+","+pickup.lng:String(b.pickup_address||"").trim(),mapsUrl=query?"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(query):"",statusLabel=b.status==="accepted"?"MENUNGGU JEMPUT":b.status==="pickup_started"?"MENUJU LOKASI JEMPUT":b.status==="pickup_arrived"?"SUDAH TIBA DI TITIK JEMPUT":b.status==="in_transit"?"DALAM PERJALANAN":b.status==="awaiting_customer_confirmation"?"MENUNGGU KONFIRMASI PENGGUNA":b.status==="issue_reported"?"LAPORAN DITINJAU ADMIN":b.status==="completed"?"SELESAI":b.status==="rejected"?"DITOLAK":b.status==="cancelled"?"DIBATALKAN":b.payment_status==="pending_verification"?"VERIFIKASI PEMBAYARAN":b.payment_status==="paid"?"MENUNGGU KONFIRMASI":"MENUNGGU PEMBAYARAN";
+const qty=Math.max(1,Number(b.quantity)||1),departure=b.departure_at?new Date(b.departure_at):null,phone=String(b.customer_phone||"").replace(/[^0-9+]/g,""),pickup=pointFromBooking(b,"pickup"),destination=pointFromBooking(b,"destination"),query=pickup?pickup.lat+","+pickup.lng:String(b.pickup_address||"").trim(),mapsUrl=query?"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(query):"",destinationQuery=destination?destination.lat+","+destination.lng:String(b.destination_address||b.destination||"").trim(),destinationNavigationUrl=destinationQuery?"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(destinationQuery)+"&travelmode=driving&dir_action=navigate":"",liveDriverPoint=driverLiveLocation??(b.driver_live_lat!=null&&b.driver_live_lng!=null?{lat:Number(b.driver_live_lat),lng:Number(b.driver_live_lng)}:null),statusLabel=b.status==="accepted"?"MENUNGGU JEMPUT":b.status==="pickup_started"?"MENUJU LOKASI JEMPUT":b.status==="pickup_arrived"?"SUDAH TIBA DI TITIK JEMPUT":b.status==="in_transit"?"DALAM PERJALANAN":b.status==="awaiting_customer_confirmation"?"MENUNGGU KONFIRMASI PENGGUNA":b.status==="issue_reported"?"LAPORAN DITINJAU ADMIN":b.status==="completed"?"SELESAI":b.status==="rejected"?"DITOLAK":b.status==="cancelled"?"DIBATALKAN":b.payment_status==="pending_verification"?"VERIFIKASI PEMBAYARAN":b.payment_status==="paid"?"MENUNGGU KONFIRMASI":"MENUNGGU PEMBAYARAN";
 return <section key={b.id} style={{background:"#fff",border:"1px solid #e6e0d5",borderRadius:15,padding:10,marginBottom:9,boxShadow:"0 3px 10px #38220e10",color:"#26221d"}}>
 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><span style={{background:"#fff2c5",color:"#986026",padding:"4px 8px",borderRadius:16,fontWeight:900,fontSize:10}}>{b.category==="charter"?"CARTER":"JADWAL TETAP"}</span><span style={{background:"#fff2c5",color:"#986026",padding:"4px 8px",borderRadius:16,fontWeight:900,fontSize:10}}>{statusLabel}</span></div>
 <div style={{display:"flex",alignItems:"flex-start",gap:5,marginTop:8}}><span style={{fontSize:17,color:"#a45b27",lineHeight:1}}>⌖</span><div style={{fontSize:15,fontWeight:900,lineHeight:1.25,color:"#25221e"}}>{b.origin||"Kota asal"} <span style={{color:"#8b7968"}}>→</span> {b.destination||"Kota tujuan"}</div></div>
 <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"4px 8px",paddingLeft:22,marginTop:5,color:"#8b8176",fontSize:11}}><span>▣ {departure?departure.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):"Jadwal belum ditentukan"}</span><span>◷ {departure?departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"--:--"}</span><span>· {qty} penumpang · {qty} kursi</span></div>
+{b.status==="in_transit"&&<div style={{marginTop:11,padding:10,borderRadius:13,background:"#f4faf8",border:"1px solid #d9ebe4"}}>
+ <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:8,flexWrap:"wrap"}}>
+  <b style={{fontSize:12,color:"#176b5e"}}>Navigasi ke lokasi pengantaran</b>
+  {destinationNavigationUrl&&<a href={destinationNavigationUrl} target="_blank" rel="noopener noreferrer" style={{fontSize:11,fontWeight:900,color:"#fff",background:"#176b5e",padding:"8px 11px",borderRadius:18,textDecoration:"none"}}>Buka Google Maps ↗</a>}
+ </div>
+ <TravelLiveTrackingMap driver={liveDriverPoint} destination={destination} height={210}/>
+ <div style={{fontSize:11,color:"#607487",marginTop:7}}>{liveDriverPoint?"Posisi kendaraan sedang diperbarui melalui GPS.":"Menunggu lokasi GPS mitra pertama kali diterima."}</div>
+ {trackingGpsError&&<div style={{fontSize:11,color:"#a43c33",fontWeight:700,marginTop:5}}>{trackingGpsError}</div>}
+</div>}
 <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/><div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3,marginBottom:7}}>DAFTAR PENUMPANG</div>
 <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"nowrap"}}><div style={{fontSize:12,color:"#8e8174",alignSelf:"flex-start",paddingTop:2}}>1.</div><div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:800,color:"#27231f"}}>{b.customer_name||"Penumpang"}</div><div style={{fontSize:12,color:"#8b8176",marginTop:3}}>{qty===1?"Kursi 1":qty+" kursi"} <span style={{margin:"0 5px"}}>·</span><b style={{color:"#29241f"}}>{money(Number(b.total_amount||0)/qty)}</b></div></div>
 <div style={{display:"flex",alignItems:"center",gap:5}}>
