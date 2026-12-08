@@ -270,6 +270,38 @@ async function ensureTravelTripSafetySchema() {
      AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported','completed')
     GROUP BY l.id,l.provider_id
     ON CONFLICT(listing_id) DO NOTHING
+   `))
+   .then(() => db.execute(sql`
+    UPDATE travel_schedule_trips t
+    SET status=CASE
+      WHEN EXISTS (
+       SELECT 1 FROM travel_bookings b
+       WHERE b.listing_id=t.listing_id
+        AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported','completed')
+      ) THEN CASE WHEN EXISTS (
+       SELECT 1 FROM travel_bookings b
+       WHERE b.listing_id=t.listing_id
+        AND b.payment_status IN ('paid','pending_verification')
+        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit')
+      ) THEN 'in_transit' ELSE 'completed' END
+      WHEN EXISTS (
+       SELECT 1 FROM travel_bookings b
+       WHERE b.listing_id=t.listing_id
+        AND b.payment_status IN ('paid','pending_verification')
+        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up')
+      ) THEN 'boarding'
+      ELSE 'completed'
+     END,
+     started_at=CASE
+      WHEN EXISTS (SELECT 1 FROM travel_bookings b WHERE b.listing_id=t.listing_id AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported','completed'))
+      THEN COALESCE(t.started_at,NOW()) ELSE NULL END,
+     completed_at=CASE
+      WHEN NOT EXISTS (
+       SELECT 1 FROM travel_bookings b WHERE b.listing_id=t.listing_id
+        AND b.payment_status IN ('paid','pending_verification')
+        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit')
+      ) THEN COALESCE(t.completed_at,NOW()) ELSE NULL END,
+     updated_at=NOW()
    `));
  }
  await travelTripSafetySchemaReady;
