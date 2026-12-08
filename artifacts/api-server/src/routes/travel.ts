@@ -225,7 +225,19 @@ async function ensureTravelTripSafetySchema() {
    .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_status_events_booking_idx ON travel_booking_status_events(booking_id, created_at)`))
    .then(() => db.execute(sql`CREATE TABLE IF NOT EXISTS travel_booking_issues (id SERIAL PRIMARY KEY, booking_id INTEGER NOT NULL REFERENCES travel_bookings(id) ON DELETE CASCADE, customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, reason VARCHAR(100) NOT NULL, description TEXT NOT NULL, status VARCHAR(20) NOT NULL, resolution_note TEXT, resolved_by INTEGER REFERENCES users(id), resolved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`))
    .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_issues_booking_idx ON travel_booking_issues(booking_id, created_at)`))
-   .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_issues_status_idx ON travel_booking_issues(status, created_at)`));
+   .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_issues_status_idx ON travel_booking_issues(status, created_at)`))
+   .then(() => db.execute(sql`CREATE TABLE IF NOT EXISTS travel_booking_live_locations (
+    booking_id INTEGER PRIMARY KEY REFERENCES travel_bookings(id) ON DELETE CASCADE,
+    provider_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+    accuracy DOUBLE PRECISION,
+    heading DOUBLE PRECISION,
+    speed DOUBLE PRECISION,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`))
+   .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_live_locations_provider_idx ON travel_booking_live_locations(provider_id, updated_at)`));
  }
  await travelTripSafetySchemaReady;
 }
@@ -425,8 +437,82 @@ router.post("/bookings",async(req,res)=>{
  });
  if("error"in result)return res.status(400).json(result);res.status(201).json(result);
 });
-router.get("/bookings/mine",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS provider_name,u.phone AS provider_phone,COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.customer_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
-router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS customer_name,u.phone AS customer_phone,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
+router.get("/bookings/mine",async(req,res)=>{
+ const id=getId(req,"penggunaId");
+ if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const rows=await db.execute(sql`
+  SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
+   u.name AS provider_name,u.phone AS provider_phone,
+   COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
+   d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
+   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
+   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
+   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.accuracy ELSE NULL END AS driver_live_accuracy,
+   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
+  FROM travel_bookings b
+  JOIN travel_listings l ON l.id=b.listing_id
+  JOIN users u ON u.id=b.provider_id
+  LEFT JOIN travel_drivers d ON d.id=b.driver_id
+  LEFT JOIN travel_booking_live_locations loc ON loc.booking_id=b.id AND loc.provider_id=b.provider_id
+  WHERE b.customer_id=${id}
+  ORDER BY b.created_at DESC
+ `);
+ res.json({bookings:rows.rows});
+});
+router.get("/provider/bookings",async(req,res)=>{
+ const id=getId(req,"mitraId");
+ if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const rows=await db.execute(sql`
+  SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
+   u.name AS customer_name,u.phone AS customer_phone,
+   d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
+   CASE WHEN b.status='in_transit' AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
+   CASE WHEN b.status='in_transit' AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
+   CASE WHEN b.status='in_transit' AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
+  FROM travel_bookings b
+  JOIN travel_listings l ON l.id=b.listing_id
+  JOIN users u ON u.id=b.customer_id
+  LEFT JOIN travel_drivers d ON d.id=b.driver_id
+  LEFT JOIN travel_booking_live_locations loc ON loc.booking_id=b.id AND loc.provider_id=b.provider_id
+  WHERE b.provider_id=${id}
+  ORDER BY b.created_at DESC
+ `);
+ res.json({bookings:rows.rows});
+});
+
+router.post("/provider/bookings/:id/live-location",async(req,res)=>{
+ const providerId=getId(req,"mitraId");
+ if(!providerId)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const bookingId=Number(req.params.id);
+ const latitude=Number(req.body?.latitude),longitude=Number(req.body?.longitude);
+ if(!Number.isInteger(bookingId)||bookingId<=0)return res.status(400).json({error:"Nomor pesanan tidak valid."});
+ if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)
+  return res.status(400).json({error:"Koordinat GPS tidak valid."});
+ const found=await db.execute(sql`
+  SELECT b.id,b.customer_id,b.status,l.category
+  FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id
+  WHERE b.id=${bookingId} AND b.provider_id=${providerId}
+  LIMIT 1
+ `);
+ const booking:any=found.rows[0];
+ if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
+ if(booking.category==="rental")return res.status(400).json({error:"Pelacakan langsung hanya berlaku untuk Travel."});
+ if(booking.status!=="in_transit")return res.status(409).json({error:"Lokasi hanya dapat dibagikan saat perjalanan menuju tujuan."});
+ const optionalNumber=(value:any)=>value===null||value===undefined||value===""?null:(Number.isFinite(Number(value))?Number(value):null);
+ const accuracy=optionalNumber(req.body?.accuracy),heading=optionalNumber(req.body?.heading),speed=optionalNumber(req.body?.speed);
+ const saved=await db.execute(sql`
+  INSERT INTO travel_booking_live_locations(booking_id,provider_id,customer_id,latitude,longitude,accuracy,heading,speed,updated_at)
+  VALUES(${bookingId},${providerId},${Number(booking.customer_id)},${latitude},${longitude},${accuracy},${heading},${speed},NOW())
+  ON CONFLICT(booking_id) DO UPDATE SET
+   provider_id=EXCLUDED.provider_id,customer_id=EXCLUDED.customer_id,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
+   accuracy=EXCLUDED.accuracy,heading=EXCLUDED.heading,speed=EXCLUDED.speed,updated_at=NOW()
+  RETURNING latitude,longitude,accuracy,heading,speed,updated_at
+ `);
+ res.json({ok:true,location:saved.rows[0]});
+});
 
 router.get("/provider/dashboard",async(req,res)=>{
  const id=getId(req,"mitraId");
