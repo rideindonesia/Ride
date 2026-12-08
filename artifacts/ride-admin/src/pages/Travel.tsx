@@ -27,6 +27,12 @@ export default function TravelAdmin() {
   const [tab, setTab] = useState<"bookings" | "listings" | "vehicles">("bookings");
   const [vehicleStatus, setVehicleStatus] = useState("pending");
   const [loading, setLoading] = useState(false);
+  const [tripAuditBookingId, setTripAuditBookingId] = useState<number | null>(null);
+  const [tripAudit, setTripAudit] = useState<any>(null);
+  const [tripAuditLoading, setTripAuditLoading] = useState(false);
+  const [tripDecision, setTripDecision] = useState<"completed" | "cancelled" | "awaiting_customer_confirmation">("completed");
+  const [tripResolutionNote, setTripResolutionNote] = useState("");
+  const [tripResolving, setTripResolving] = useState(false);
   const load = async () => {
     setLoading(true);
     try {
@@ -69,6 +75,44 @@ export default function TravelAdmin() {
       await load();
     } catch (e: any) { setError(e.message); }
   };
+
+  const openTripAudit = async (id: number) => {
+    setTripAuditBookingId(id);
+    setTripAudit(null);
+    setTripAuditLoading(true);
+    setTripResolutionNote("");
+    try {
+      const result = await api.get<any>("/travel/admin/bookings/" + id + "/trip-audit");
+      setTripAudit(result);
+    } catch (e: any) {
+      setError(e.message || "Riwayat perjalanan gagal dimuat.");
+    } finally { setTripAuditLoading(false); }
+  };
+  const resolveTripIssue = async () => {
+    if (tripAuditBookingId === null || tripResolutionNote.trim().length < 8 || tripResolving) return;
+    setTripResolving(true);
+    try {
+      await api.patch("/travel/admin/bookings/" + tripAuditBookingId + "/trip-resolution", { decision: tripDecision, note: tripResolutionNote.trim() });
+      setTripResolutionNote("");
+      const result = await api.get<any>("/travel/admin/bookings/" + tripAuditBookingId + "/trip-audit");
+      setTripAudit(result);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Keputusan admin gagal disimpan.");
+    } finally { setTripResolving(false); }
+  };
+  const tripStatusLabel = (status: string) => ({
+    pending: "Menunggu pembayaran",
+    accepted: "Mitra menerima pesanan",
+    pickup_started: "Mitra menuju lokasi jemput",
+    pickup_arrived: "Mitra tiba di titik jemput",
+    in_transit: "Dalam perjalanan",
+    awaiting_customer_confirmation: "Menunggu konfirmasi pengguna",
+    issue_reported: "Dilaporkan pengguna",
+    completed: "Selesai",
+    rejected: "Ditolak",
+    cancelled: "Dibatalkan",
+  } as Record<string, string>)[status] || status;
   const statusLabel = (status: string) => status === "approved" ? "Disetujui" : status === "rejected" ? "Ditolak" : "Menunggu verifikasi";
   return (
     <div>
@@ -102,6 +146,8 @@ export default function TravelAdmin() {
             <td className="p-3"><div className="flex flex-wrap gap-2">
               {b.payment_status === "pending_verification" && <><button onClick={() => verifyPayment(b.id, true)} className="px-2 py-1 rounded bg-green-100 text-green-800">Verifikasi bayar</button><button onClick={() => verifyPayment(b.id, false)} className="px-2 py-1 rounded bg-red-100 text-red-800">Tolak bukti</button></>}
               {b.status === "pending" && b.payment_status === "paid" && <><button onClick={() => changeBooking(b.id, "accepted")} className="px-2 py-1 rounded bg-green-100 text-green-800">Terima</button><button onClick={() => changeBooking(b.id, "rejected")} className="px-2 py-1 rounded bg-red-100 text-red-800">Tolak</button></>}
+              {b.category !== "rental" && <button onClick={() => openTripAudit(b.id)} className="px-2 py-1 rounded bg-blue-50 text-blue-800">Riwayat perjalanan</button>}
+              {b.status === "issue_reported" && <span className="px-2 py-1 rounded bg-red-100 text-red-800 text-xs font-semibold">Perlu ditinjau</span>}
             </div></td>
           </tr>)}</tbody></table>
         </div> : tab === "listings" ? <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
@@ -141,6 +187,58 @@ export default function TravelAdmin() {
           </div>
         </div>}
       </>}
+
+      {tripAuditBookingId !== null && <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-3" onClick={() => { setTripAuditBookingId(null); setTripAudit(null); }}>
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5" onClick={event => event.stopPropagation()}>
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <div className="text-xs font-bold tracking-widest text-[#1a7a6a]">AUDIT RIDE TRAVEL</div>
+              <h2 className="text-xl font-bold text-gray-800 mt-1">Riwayat Perjalanan</h2>
+              {tripAudit?.booking && <div className="text-xs text-gray-500 mt-1">Kode {tripAudit.booking.booking_code} · {tripAudit.booking.customer_name} · Mitra {tripAudit.booking.provider_name}</div>}
+            </div>
+            <button type="button" onClick={() => { setTripAuditBookingId(null); setTripAudit(null); }} className="rounded-lg bg-gray-100 text-gray-700 px-3 py-2">Tutup</button>
+          </div>
+          {tripAuditLoading && <div className="py-8 text-center text-sm text-gray-500">Memuat riwayat perjalanan...</div>}
+          {!tripAuditLoading && tripAudit?.booking && <>
+            <div className="rounded-xl bg-gray-50 border p-3 mb-4">
+              <div className="font-semibold text-gray-800">{tripAudit.booking.origin} → {tripAudit.booking.destination}</div>
+              <div className="text-xs text-gray-500 mt-1">Status: <b>{tripStatusLabel(tripAudit.booking.status)}</b> · Pembayaran: {tripAudit.booking.payment_status}</div>
+            </div>
+            <h3 className="font-bold text-gray-800 mb-2">Kronologi perubahan status</h3>
+            {tripAudit.events?.length ? <ol className="space-y-3 mb-5">
+              {tripAudit.events.map((event: any) => <li key={event.id} className="border-l-2 border-[#1a7a6a] pl-3 py-1">
+                <div className="text-sm font-semibold text-gray-800">{tripStatusLabel(event.to_status)}</div>
+                <div className="text-xs text-gray-500">{formatDatetime(event.created_at)} · {event.actor_name || event.actor_role}</div>
+                {event.note && <div className="text-sm text-gray-600 mt-1">{event.note}</div>}
+              </li>)}
+            </ol> : <div className="text-sm text-gray-500 mb-5">Belum ada catatan tahapan perjalanan untuk pesanan ini.</div>}
+            <h3 className="font-bold text-gray-800 mb-2">Laporan masalah</h3>
+            {tripAudit.issues?.length ? <div className="space-y-3 mb-5">
+              {tripAudit.issues.map((issue: any) => <div key={issue.id} className="rounded-xl border p-3">
+                <div className="flex justify-between gap-2 flex-wrap"><b className="text-sm text-gray-800">{issue.reason}</b><span className={issue.status === "open" ? "text-xs rounded-full px-2 py-1 bg-red-100 text-red-800" : "text-xs rounded-full px-2 py-1 bg-green-100 text-green-800"}>{issue.status === "open" ? "Belum ditangani" : "Sudah ditinjau"}</span></div>
+                <p className="text-sm text-gray-700 mt-2 whitespace-pre-wrap">{issue.description}</p>
+                <div className="text-xs text-gray-400 mt-2">Dilaporkan {formatDatetime(issue.created_at)}</div>
+                {issue.resolution_note && <div className="mt-2 rounded bg-green-50 p-2 text-sm text-green-800">Keputusan admin: {issue.resolution_note}</div>}
+              </div>)}
+            </div> : <div className="text-sm text-gray-500 mb-5">Tidak ada laporan masalah pada pesanan ini.</div>}
+            {tripAudit.booking.status === "issue_reported" && tripAudit.issues?.some((issue: any) => issue.status === "open") && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <h3 className="font-bold text-amber-900">Keputusan admin</h3>
+              <p className="text-xs text-amber-800 mt-1">Pilih hasil peninjauan dan tulis catatan. Keputusan ini akan dikirim ke akun pengguna dan mitra.</p>
+              <label className="block text-xs font-semibold text-gray-700 mt-3">Hasil peninjauan
+                <select value={tripDecision} onChange={event => setTripDecision(event.target.value as any)} className="block w-full border rounded-lg p-2 mt-1 bg-white">
+                  <option value="completed">Tandai perjalanan selesai</option>
+                  <option value="cancelled">Batalkan pesanan setelah peninjauan</option>
+                  <option value="awaiting_customer_confirmation">Kembalikan ke pengguna untuk konfirmasi</option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-gray-700 mt-3">Catatan keputusan (wajib, minimal 8 karakter)
+                <textarea value={tripResolutionNote} onChange={event => setTripResolutionNote(event.target.value)} rows={3} className="block w-full border rounded-lg p-2 mt-1 bg-white" placeholder="Jelaskan hasil pemeriksaan admin..." />
+              </label>
+              <button type="button" disabled={tripResolutionNote.trim().length < 8 || tripResolving} onClick={resolveTripIssue} className="mt-3 px-4 py-2 rounded-lg bg-[#1a7a6a] text-white text-sm font-bold disabled:opacity-50">{tripResolving ? "Menyimpan keputusan..." : "Simpan Keputusan Admin"}</button>
+            </div>}
+          </>}
+        </div>
+      </div>}
     </div>
   );
 }
