@@ -365,6 +365,7 @@ function startTravelAutoCompletionTimer() {
 }
 startTravelAutoCompletionTimer();
 router.get("/catalog", async (req, res) => {
+ await ensureTravelTripSafetySchema();
  const category = String(req.query.category ?? "");
  // Backfill the registration driver and automatically make registered active
  // drivers selectable on existing and new Travel schedules.
@@ -388,6 +389,7 @@ router.get("/catalog", async (req, res) => {
  COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.name,'photo_url',d.photo_url,'vehicle_photo_url',d.vehicle_photo_url,'vehicle_type',d.vehicle_type,'vehicle_brand',d.vehicle_brand,'vehicle_model',d.vehicle_model,'vehicle_color',d.vehicle_color,'plate_number',d.plate_number) ORDER BY d.name) FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=l.id AND d.is_active=true), '[]'::json) AS drivers
  FROM travel_listings l JOIN users u ON u.id=l.provider_id
  WHERE l.is_active=true AND (${category}='' OR l.category=${category})
+ AND NOT EXISTS (SELECT 1 FROM travel_schedule_trips t WHERE t.listing_id=l.id AND t.status IN ('in_transit','completed'))
  AND (l.departure_at IS NULL OR l.departure_at > now())
  AND (l.category='rental' OR l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)>0)
  ORDER BY l.departure_at ASC NULLS LAST,l.created_at DESC LIMIT 100`);
@@ -452,7 +454,8 @@ router.get("/provider/listings",async(req,res)=>{
 router.post("/bookings",async(req,res)=>{
  const customerId=getId(req,"penggunaId");if(!customerId)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
  await ensureTravelBookingLocationSchema();
- const listingOwner=await db.execute(sql`SELECT provider_id FROM travel_listings WHERE id=${Number(req.body?.listingId)} AND category IN ('schedule','charter') AND is_active=true LIMIT 1`);
+ await ensureTravelTripSafetySchema();
+ const listingOwner=await db.execute(sql`SELECT provider_id FROM travel_listings WHERE id=${Number(req.body?.listingId)} AND category IN ('schedule','charter') AND is_active=true AND NOT EXISTS (SELECT 1 FROM travel_schedule_trips t WHERE t.listing_id=travel_listings.id AND t.status IN ('in_transit','completed')) LIMIT 1`);
  if(listingOwner.rows[0]){
   const providerId=Number((listingOwner.rows[0] as any).provider_id);
   await ensureInitialTravelDriverForProvider(providerId);
@@ -464,7 +467,7 @@ router.post("/bookings",async(req,res)=>{
  const pickupLat=Number(req.body?.pickupLat),pickupLng=Number(req.body?.pickupLng),destinationLat=Number(req.body?.destinationLat),destinationLng=Number(req.body?.destinationLng);
  if(!["qris","transfer","ewallet"].includes(paymentMethod))return res.status(400).json({error:"Pilih metode pembayaran."});
  const result=await db.transaction(async tx=>{
-  const found=await tx.execute(sql`SELECT * FROM travel_listings WHERE id=${listingId} AND is_active=true FOR UPDATE`);const l:any=found.rows[0];if(!l)return{error:"Layanan tidak tersedia."};
+  const found=await tx.execute(sql`SELECT * FROM travel_listings WHERE id=${listingId} AND is_active=true FOR UPDATE`);const l:any=found.rows[0];if(!l)return{error:"Layanan tidak tersedia."};const trip=await tx.execute(sql`SELECT status FROM travel_schedule_trips WHERE listing_id=${listingId} FOR UPDATE`);if(trip.rows[0]&&trip.rows[0].status!=="boarding")return{error:"Perjalanan pada jadwal ini sudah dimulai. Pesanan baru tidak dapat ditambahkan.",status:409};
   if(l.category!=="rental"&&(!pickupAddress||!destinationAddress||!Number.isFinite(pickupLat)||!Number.isFinite(pickupLng)||!Number.isFinite(destinationLat)||!Number.isFinite(destinationLng)||Math.abs(pickupLat)>90||Math.abs(destinationLat)>90||Math.abs(pickupLng)>180||Math.abs(destinationLng)>180))return{error:"Titik jemput dan titik antar wajib dipilih melalui peta."};
   let units=l.category==="charter"?1:quantity; const assigned=await tx.execute(sql`SELECT d.id FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=${listingId} AND d.is_active=true`); if((l.category!=="rental"||l.rental_mode==="with_driver")&&!assigned.rows.length)return{error:"Mitra belum menambahkan driver untuk layanan ini."}; if(assigned.rows.length&&!driverId&&l.rental_mode!=="self_drive")return{error:"Silakan pilih driver sebelum memesan."}; if(driverId){
    const valid=await tx.execute(sql`SELECT d.id FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=${listingId} AND d.id=${driverId} AND d.provider_id=${Number(l.provider_id)} AND d.is_active=true`);
