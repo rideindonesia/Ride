@@ -468,9 +468,9 @@ router.get("/provider/bookings",async(req,res)=>{
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
    u.name AS customer_name,u.phone AS customer_phone,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
-   CASE WHEN b.status='in_transit' AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
-   CASE WHEN b.status='in_transit' AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
-   CASE WHEN b.status='in_transit' AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
   FROM travel_bookings b
   JOIN travel_listings l ON l.id=b.listing_id
   JOIN users u ON u.id=b.customer_id
@@ -500,7 +500,7 @@ router.post("/provider/bookings/:id/live-location",async(req,res)=>{
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
  if(booking.category==="rental")return res.status(400).json({error:"Pelacakan langsung hanya berlaku untuk Travel."});
- if(booking.status!=="in_transit")return res.status(409).json({error:"Lokasi hanya dapat dibagikan saat perjalanan menuju tujuan."});
+ if(!["pickup_started","pickup_arrived","in_transit"].includes(String(booking.status)))return res.status(409).json({error:"Lokasi hanya dapat dibagikan saat mitra menuju titik jemput atau mengantar penumpang ke tujuan."});
  const optionalNumber=(value:any)=>value===null||value===undefined||value===""?null:(Number.isFinite(Number(value))?Number(value):null);
  const accuracy=optionalNumber(req.body?.accuracy),heading=optionalNumber(req.body?.heading),speed=optionalNumber(req.body?.speed);
  const saved=await db.execute(sql`
