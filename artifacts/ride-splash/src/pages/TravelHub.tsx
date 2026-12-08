@@ -46,7 +46,7 @@ export default function TravelHub(){
  },[travelPartner,partnerOnly,tab]);
 
  const inTransitBookingIds=providerBookings
-  .filter((booking:any)=>booking.category!=="rental"&&["pickup_started","pickup_arrived","in_transit"].includes(booking.status))
+  .filter((booking:any)=>booking.category!=="rental"&&["pickup_started","pickup_arrived","picked_up","in_transit"].includes(booking.status))
   .map((booking:any)=>Number(booking.id))
   .filter((id:number)=>Number.isInteger(id)&&id>0);
  const inTransitTrackingKey=inTransitBookingIds.join(",");
@@ -235,51 +235,39 @@ export default function TravelHub(){
  const [creatingListing,setCreatingListing]=useState(false); const create=async(e:React.FormEvent)=>{e.preventDefault();if(creatingListing)return;if(travelPartner&&["schedule","charter"].includes(form.category)&&!form.vehicleSelectionId){setNotice("Pilih kendaraan yang akan digunakan untuk jadwal travel.");return;}setCreatingListing(true);try{const r=await fetch("/api/travel/listings",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,title:form.category==="rental"?(form.city||"Layanan Rental"):`${form.origin} → ${form.destination}`,category:rentalOnly?"rental":form.category,price:Number(form.price),seats:Number(form.seats),driverIds:[]})});const d=await r.json();setNotice(r.ok?"Layanan berhasil dipublikasikan.":d.error||"Tidak dapat menyimpan layanan.");if(r.ok){setForm({...form,title:"",origin:"",destination:"",price:"",vehicleSelectionId:""});if(travelPartner)setTab("home");load();}}catch{setNotice("Publikasi gagal karena koneksi. Periksa daftar layanan sebelum mencoba lagi.");}finally{setCreatingListing(false);}};
  const createDriver=async(e:React.FormEvent)=>{e.preventDefault();const fd=new FormData();Object.entries(driverForm).forEach(([k,v])=>fd.append(k,String(v)));if(driverPhoto)fd.append("photo",driverPhoto);if(vehiclePhoto)fd.append("vehiclePhoto",vehiclePhoto);if(simDocument)fd.append("simDocument",simDocument);if(stnkDocument)fd.append("stnkDocument",stnkDocument);const r=await fetch("/api/travel/provider/drivers",{method:"POST",credentials:"include",body:fd});const d=await r.json();setNotice(r.ok?"Profil driver berhasil disimpan.":d.error||"Gagal menyimpan driver.");if(r.ok){setDriverForm({name:"",vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""});setDriverPhoto(null);setVehiclePhoto(null);setSimDocument(null);setStnkDocument(null);load();}};
 const changeStatus=async(id:number,status:string)=>{
- const r=await fetch("/api/travel/provider/bookings/"+id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({status})});
- const d=await r.json();
- if(r.ok&&status==="in_transit"){
-  setNotice("Perjalanan dimulai. GPS mitra aktif dan navigasi beralih ke lokasi pengantaran.");
-  setTrackingGpsError("");
- }else setNotice(r.ok?"Status pesanan diperbarui.":d.error||"Gagal memperbarui status.");
+ try{
+  const response=await fetch("/api/travel/provider/bookings/"+id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({status})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){setNotice(data.error||"Status pesanan gagal diperbarui.");}
+  else{
+   const messages:Record<string,string>={accepted:"Pesanan diterima. Mitra dapat mulai menuju titik jemput penumpang.",pickup_started:"Mitra mulai menuju titik jemput penumpang.",pickup_arrived:"Mitra tiba di titik jemput. Masa tunggu 15 menit dimulai.",picked_up:"Penumpang ditandai sudah dijemput. Lanjutkan penjemputan penumpang lain.",no_show:"Penumpang ditandai tidak hadir. Kursi kembali tersedia untuk jadwal.",awaiting_customer_confirmation:"Permintaan konfirmasi pengantaran dikirim kepada penumpang."};
+   setNotice(messages[status]||"Status pesanan diperbarui.");
+  }
+ }catch{setNotice("Koneksi bermasalah. Status pesanan belum dapat diperbarui.");}
  await load();
 };
-const changeGroupStatus=async(bookings:any[],status:string)=>{
- if(!bookings.length)return;
- const results=await Promise.all(bookings.map(async booking=>{
-  try{
-   const response=await fetch("/api/travel/provider/bookings/"+booking.id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({status})});
-   const data=await response.json().catch(()=>({}));
-   return {ok:response.ok,error:data.error||""};
-  }catch{
-   return {ok:false,error:"Koneksi terputus."};
-  }
- }));
- const succeeded=results.filter(result=>result.ok).length;
- const failed=results.length-succeeded;
- if(status==="in_transit"&&succeeded>0)setTrackingGpsError("");
- if(failed){
-  const firstError=results.find(result=>!result.ok)?.error;
-  setNotice(succeeded+" dari "+bookings.length+" pesanan diperbarui. "+(firstError||"Sebagian status belum berubah; muat ulang daftar pesanan."));
- }else{
-  const message=status==="in_transit"
-   ?"Perjalanan dimulai untuk seluruh penumpang terkonfirmasi. GPS mitra aktif."
-   :status==="awaiting_customer_confirmation"
-   ?"Permintaan konfirmasi selesai dikirim kepada seluruh penumpang."
-   :"Status perjalanan diperbarui untuk "+bookings.length+" penumpang.";
-  setNotice(message);
- }
+const startScheduledTrip=async(listingId:number)=>{
+ try{
+  const response=await fetch("/api/travel/provider/listings/"+listingId+"/start-trip",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){setNotice(data.error||"Perjalanan belum dapat dimulai.");}
+  else{setTrackingGpsError("");setNotice("Semua penumpang sudah dijemput. Perjalanan menuju tujuan dimulai dan GPS aktif.");}
+ }catch{setNotice("Koneksi bermasalah. Perjalanan belum dapat dimulai.");}
  await load();
 };
  const field=(key:string,label:string,type="text")=><label style={{display:"block",fontSize:12,fontWeight:700,color:"#415466"}}>{label}<input type={type} value={form[key]??""} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>;
- const visibleTravelBookings=providerBookings.filter((b:any)=>b.category!=="rental"&&(providerOrdersView==="active"?!["completed","rejected","cancelled"].includes(b.status):["completed","rejected","cancelled"].includes(b.status)));
- const visibleTravelGroupsMap=new Map<string,any[]>();
- visibleTravelBookings.forEach((booking:any)=>{
+ const isTerminalTravelBooking=(booking:any)=>["completed","rejected","cancelled","no_show"].includes(String(booking.status||""));
+ const allTravelGroupsMap=new Map<string,any[]>();
+ providerBookings.filter((booking:any)=>booking.category!=="rental").forEach((booking:any)=>{
   const key=String(booking.listing_id??booking.id);
-  const group=visibleTravelGroupsMap.get(key)??[];
+  const group=allTravelGroupsMap.get(key)??[];
   group.push(booking);
-  visibleTravelGroupsMap.set(key,group);
+  allTravelGroupsMap.set(key,group);
  });
- const visibleTravelGroups=Array.from(visibleTravelGroupsMap.entries()).map(([key,members])=>({key,members}));
+ const visibleTravelGroups=Array.from(allTravelGroupsMap.entries()).map(([key,members])=>({key,members}))
+  .filter(({members})=>providerOrdersView==="active"
+   ?members.some((booking:any)=>!isTerminalTravelBooking(booking))
+   :members.every((booking:any)=>isTerminalTravelBooking(booking)));
  const passengerMapPickup=passengerMapBooking?pointFromBooking(passengerMapBooking,"pickup"):null;
  const passengerMapDestination=passengerMapBooking?pointFromBooking(passengerMapBooking,"destination"):null;
  const passengerPickupAddress=String(passengerMapBooking?.pickup_address||passengerMapPickup?.address||"").trim();
