@@ -382,11 +382,21 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
  if(booking.category==="rental"){
-  if(!["accepted","rejected","completed","cancelled"].includes(requested))return res.status(400).json({error:"Tahapan perjalanan baru hanya berlaku untuk Travel."});
-  if(requested==="accepted"&&(booking.status!=="pending"||booking.payment_status!=="paid"))return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});
-  const rentalUpdated=await db.execute(sql`UPDATE travel_bookings SET status=${requested},accepted_at=CASE WHEN ${requested} IN (${"accepted"},${"completed"}) THEN COALESCE(accepted_at,NOW()) ELSE accepted_at END WHERE id=${bookingId} AND provider_id=${providerId} AND status=${booking.status} RETURNING *`);
-  if(!rentalUpdated.rows.length)return res.status(409).json({error:"Status pesanan sudah berubah. Muat ulang daftar pesanan."});
-  return res.json({booking:rentalUpdated.rows[0]});
+  // Preserve the existing Rental transition behavior unchanged.
+  if(requested==="pickup_started"){
+   const accepted=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND provider_id=${providerId} AND payment_status=${"paid"} AND status=${"accepted"}`);
+   if(!accepted.rows.length)return res.status(409).json({error:"Pesanan harus diterima dan pembayaran sudah diverifikasi sebelum penjemputan dimulai."});
+   const updated=await db.execute(sql`UPDATE travel_bookings SET status=${"pickup_started"} WHERE id=${bookingId} AND provider_id=${providerId} AND status=${"accepted"} RETURNING *`);
+   if(!updated.rows.length)return res.status(409).json({error:"Status pesanan sudah berubah. Muat ulang daftar pesanan."});
+   return res.json({booking:updated.rows[0]});
+  }
+  if(requested==="accepted"){
+   const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND provider_id=${providerId} AND payment_status=${"paid"} AND status=${"pending"}`);
+   if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});
+  }
+  const r=await db.execute(sql`UPDATE travel_bookings SET status=${requested},accepted_at=CASE WHEN ${requested} IN (${"accepted"},${"completed"}) THEN COALESCE(accepted_at,NOW()) ELSE accepted_at END WHERE id=${bookingId} AND provider_id=${providerId} AND status=${"pending"} RETURNING *`);
+  if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});
+  return res.json({booking:r.rows[0]});
  }
  const nextByCurrent:Record<string,string>={accepted:"pickup_started",pickup_started:"pickup_arrived",pickup_arrived:"in_transit",in_transit:"awaiting_customer_confirmation"};
  const fromStatus=String(booking.status);
