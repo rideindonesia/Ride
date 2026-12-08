@@ -240,7 +240,7 @@ const changeStatus=async(id:number,status:string)=>{
   const data=await response.json().catch(()=>({}));
   if(!response.ok){setNotice(data.error||"Status pesanan gagal diperbarui.");}
   else{
-   const messages:Record<string,string>={accepted:"Pesanan diterima. Mitra dapat mulai menuju titik jemput penumpang.",pickup_started:"Mitra mulai menuju titik jemput penumpang.",pickup_arrived:"Mitra tiba di titik jemput. Masa tunggu 15 menit dimulai.",picked_up:"Penumpang ditandai sudah dijemput. Lanjutkan penjemputan penumpang lain.",no_show:"Penumpang ditandai tidak hadir. Kursi kembali tersedia untuk jadwal.",awaiting_customer_confirmation:"Permintaan konfirmasi pengantaran dikirim kepada penumpang."};
+   const messages:Record<string,string>={accepted:"Pesanan diterima. Mitra dapat mulai menuju titik jemput penumpang.",pickup_started:"Mitra mulai menuju titik jemput penumpang.",pickup_arrived:"Mitra tiba di titik jemput. Masa tunggu 5 menit dimulai.",picked_up:"Penumpang ditandai sudah dijemput. Lanjutkan penjemputan penumpang lain.",no_show:"Penumpang ditandai tidak hadir. Kursi kembali tersedia untuk jadwal.",awaiting_customer_confirmation:"Permintaan konfirmasi pengantaran dikirim kepada penumpang."};
    setNotice(messages[status]||"Status pesanan diperbarui.");
   }
  }catch{setNotice("Koneksi bermasalah. Status pesanan belum dapat diperbarui.");}
@@ -601,8 +601,8 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
  const qty=Math.max(1,Number(b.quantity)||1);
  const phone=String(b.customer_phone||"").replace(/[^0-9+]/g,"");
  const arrivalAt=b.pickup_arrived_at?new Date(b.pickup_arrived_at).getTime():0;
- const waitEndsAt=arrivalAt?arrivalAt+15*60*1000:0;
- const waitRemaining=waitEndsAt?Math.max(0,Math.ceil((waitEndsAt-Date.now())/1000)):900;
+ const waitEndsAt=arrivalAt?arrivalAt+5*60*1000:0;
+ const waitRemaining=waitEndsAt?Math.max(0,Math.ceil((waitEndsAt-Date.now())/1000)):300;
  const waitLabel=Math.floor(waitRemaining/60)+":"+String(waitRemaining%60).padStart(2,"0");
  return <div key={b.id} style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",padding:"7px 0",borderBottom:index===visibleMembers.length-1?"none":"1px solid #eee8df"}}>
   <div style={{fontSize:12,color:"#8e8174",alignSelf:"flex-start",paddingTop:2,minWidth:17}}>{index+1}.</div>
@@ -611,9 +611,9 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
    <div style={{fontSize:12,color:"#8b8176",marginTop:3}}>{qty===1?"Kursi 1":qty+" kursi"} <span style={{margin:"0 5px"}}>·</span><b style={{color:"#29241f"}}>{money(Number(b.total_amount||0)/qty)}</b></div>
    {b.status==="pending"&&b.payment_status!=="paid"&&<div style={{fontSize:10,color:"#927b5b",fontWeight:700,marginTop:4}}>Menunggu verifikasi pembayaran admin.</div>}
    {b.status==="pickup_started"&&<div style={{fontSize:10,color:"#607487",fontWeight:700,marginTop:4}}>Mitra sedang menuju titik jemput penumpang ini.</div>}
-   {b.status==="pickup_arrived"&&<div style={{fontSize:10,color:"#946200",fontWeight:700,marginTop:4}}>{waitRemaining>0?"Mitra tiba. Waktu tunggu 15 menit: "+waitLabel:"Masa tunggu 15 menit selesai. Penumpang dapat ditandai tidak hadir bila belum datang."}</div>}
+   {b.status==="pickup_arrived"&&<div style={{fontSize:10,color:"#946200",fontWeight:700,marginTop:4}}>{waitRemaining>0?"Mitra tiba. Waktu tunggu 5 menit: "+waitLabel:"Masa tunggu 5 menit selesai. Penumpang dapat ditandai tidak hadir bila belum datang."}</div>}
    {b.status==="picked_up"&&<div style={{fontSize:10,color:"#176b5e",fontWeight:700,marginTop:4}}>Sudah dijemput. Menunggu semua penumpang aktif naik kendaraan.</div>}
-   {b.status==="no_show"&&<div style={{fontSize:10,color:"#a43c33",fontWeight:700,marginTop:4}}>Penumpang tidak hadir setelah masa tunggu 15 menit. Kursi sudah dilepas.</div>}
+   {b.status==="no_show"&&<div style={{fontSize:10,color:"#a43c33",fontWeight:700,marginTop:4}}>Penumpang tidak hadir setelah masa tunggu 5 menit. Kursi sudah dilepas.</div>}
    {b.status==="in_transit"&&<div style={{fontSize:10,color:"#176b5e",fontWeight:700,marginTop:4}}>Dalam perjalanan menuju titik antar penumpang ini.</div>}
    {b.status==="awaiting_customer_confirmation"&&<div style={{fontSize:10,color:"#285b8e",fontWeight:700,marginTop:4}}>Menunggu konfirmasi perjalanan selesai dari penumpang.</div>}
    {b.status==="issue_reported"&&<div style={{fontSize:10,color:"#a43c33",fontWeight:700,marginTop:4}}>Penumpang melaporkan masalah. Admin sedang meninjau.</div>}
@@ -629,7 +629,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
   {providerOrdersView==="active"&&b.status==="pickup_started"&&<div style={{width:"100%",display:"flex",justifyContent:"flex-end"}}><button type="button" onClick={()=>changeStatus(Number(b.id),"pickup_arrived")} style={{...btn,background:"linear-gradient(120deg,#b76b30,#96501f)",borderRadius:22,padding:"8px 14px",fontSize:11,boxShadow:"none"}}>Sudah Tiba di Titik Jemput</button></div>}
   {providerOrdersView==="active"&&b.status==="pickup_arrived"&&<div style={{width:"100%",display:"flex",gap:7,flexWrap:"wrap",justifyContent:"flex-end"}}>
    <button type="button" onClick={()=>changeStatus(Number(b.id),"picked_up")} style={{...btn,background:"linear-gradient(120deg,#168b78,#116b62)",borderRadius:22,padding:"8px 14px",fontSize:11,boxShadow:"none"}}>Sudah Dijemput</button>
-   {waitEndsAt>0&&waitRemaining===0&&<button type="button" onClick={()=>{if(window.confirm("Tandai penumpang ini tidak hadir setelah menunggu 15 menit? Kursi akan dilepas dari jadwal."))changeStatus(Number(b.id),"no_show");}} style={{...btn,background:"#a43c33",borderRadius:22,padding:"8px 14px",fontSize:11,boxShadow:"none"}}>Penumpang Tidak Hadir</button>}
+   {waitEndsAt>0&&waitRemaining===0&&<button type="button" onClick={()=>{if(window.confirm("Tandai penumpang ini tidak hadir setelah menunggu 5 menit? Kursi akan dilepas dari jadwal."))changeStatus(Number(b.id),"no_show");}} style={{...btn,background:"#a43c33",borderRadius:22,padding:"8px 14px",fontSize:11,boxShadow:"none"}}>Penumpang Tidak Hadir</button>}
   </div>}
   {providerOrdersView==="active"&&b.status==="in_transit"&&tripStatus==="in_transit"&&<div style={{width:"100%",display:"flex",justifyContent:"flex-end"}}><button type="button" onClick={()=>changeStatus(Number(b.id),"awaiting_customer_confirmation")} style={{...btn,background:"linear-gradient(120deg,#b76b30,#96501f)",borderRadius:22,padding:"8px 14px",fontSize:11,boxShadow:"none"}}>Selesaikan Pengantaran</button></div>}
  </div>;
