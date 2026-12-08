@@ -322,7 +322,7 @@ async function maybeCompleteTravelScheduleTrip(listingId:number) {
     SELECT 1 FROM travel_bookings b
     WHERE b.listing_id=t.listing_id
      AND b.payment_status IN ('paid','pending_verification')
-     AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit')
+     AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation','issue_reported')
    )
   RETURNING listing_id
  `);
@@ -875,6 +875,7 @@ router.patch("/admin/bookings/:id/trip-resolution",async(req,res)=>{
  await db.execute(sql`UPDATE travel_booking_issues SET status=${"resolved"},resolution_note=${note},resolved_by=${adminId},resolved_at=NOW() WHERE id=${Number(issue.id)} AND status=${"open"}`);
  await recordTravelStatusEvent(bookingId,"issue_reported",resolvedStatus,"admin",adminId,"Keputusan admin: "+note);
  if(resolvedStatus==="completed")await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=${Number(booking.listing_id)}`);
+ if(resolvedStatus==="cancelled")await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
  let finalMessage="";
  if(pickupDispute){
   finalMessage=resolvedStatus==="cancelled"
