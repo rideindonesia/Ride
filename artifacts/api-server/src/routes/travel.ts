@@ -337,17 +337,12 @@ async function autoCompleteExpiredTravelBookings() {
    FROM completed
    RETURNING booking_id
   ),
-  closed AS (
-   UPDATE travel_listings l SET is_active=false
-   FROM completed c WHERE l.id=c.listing_id
-   RETURNING l.id
-  )
-  SELECT c.id,c.provider_id,c.customer_id,c.booking_code
+  SELECT c.id,c.provider_id,c.customer_id,c.booking_code,c.listing_id
   FROM completed c
   JOIN logged e ON e.booking_id=c.id
-  JOIN closed l ON l.id=c.listing_id
  `);
  for(const booking of result.rows as any[]) {
+  await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
   await notifyTravelTripUser(Number(booking.customer_id),
    "Perjalanan Travel otomatis diselesaikan",
    "Pesanan "+booking.booking_code+" otomatis masuk ke Riwayat Pesanan setelah 3 jam tanpa konfirmasi atau laporan masalah.",
