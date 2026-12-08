@@ -895,7 +895,6 @@ router.post("/bookings/:id/confirm-completion",async(req,res)=>{
  const changed=await db.execute(sql`UPDATE travel_bookings SET status=${"completed"} WHERE id=${bookingId} AND customer_id=${customerId} AND status=${"awaiting_customer_confirmation"} RETURNING *`);
  if(!changed.rows.length)return res.status(409).json({error:"Status pesanan berubah. Muat ulang daftar pesanan."});
  await recordTravelStatusEvent(bookingId,"awaiting_customer_confirmation","completed","pengguna",customerId,"Pengguna mengonfirmasi perjalanan telah selesai.");
- await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=${Number(booking.listing_id)}`);
  await notifyTravelTripUser(Number(booking.provider_id),"Pengguna mengonfirmasi perjalanan selesai","Pesanan "+booking.booking_code+" telah dikonfirmasi selesai oleh pengguna.","/mitra/travel");
  await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
  res.json({ok:true,booking:changed.rows[0]});
@@ -908,7 +907,7 @@ router.post("/bookings/:id/report-issue",async(req,res)=>{
  const reason=String(req.body?.reason??"").trim().slice(0,100);
  const description=String(req.body?.description??"").trim().slice(0,3000);
  if(!reason||description.length<10)return res.status(400).json({error:"Pilih jenis masalah dan jelaskan minimal 10 karakter."});
- const found=await db.execute(sql`SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId} AND b.customer_id=${customerId}`);
+ const found=await db.execute(sql`SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,b.listing_id,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId} AND b.customer_id=${customerId}`);
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan Travel tidak ditemukan."});
  if(booking.category==="rental")return res.status(400).json({error:"Laporan tahapan perjalanan ini hanya berlaku untuk Travel."});
