@@ -12,6 +12,20 @@ L.Icon.Default.mergeOptions({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, 
 export type TravelGeoPoint = { lat: number; lng: number; address: string };
 const DEFAULT_CENTER: [number, number] = [-1.2654, 116.8312];
 
+const pickupMarkerIcon = L.divIcon({
+  className: "",
+  html: '<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#168b78;border:2px solid #fff;box-shadow:0 2px 7px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font-size:12px;font-weight:900">J</span></div>',
+  iconSize: [34, 34],
+  iconAnchor: [17, 32],
+});
+const destinationMarkerIcon = L.divIcon({
+  className: "",
+  html: '<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#b76b30;border:2px solid #fff;box-shadow:0 2px 7px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font-size:12px;font-weight:900">A</span></div>',
+  iconSize: [34, 34],
+  iconAnchor: [17, 32],
+});
+
+
 async function reverseGeocode(lat: number, lng: number): Promise<string> {
   try {
     const url = "https://nominatim.openstreetmap.org/reverse?lat=" + lat + "&lon=" + lng + "&format=jsonv2&accept-language=id";
@@ -65,8 +79,8 @@ export function TravelRouteMap({
       <MapContainer center={center} zoom={first ? 13 : 10} style={{ height: "100%", width: "100%" }} scrollWheelZoom={false}>
         <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitRoute pickup={pickup} destination={destination} />
-        {pickup && <Marker position={[pickup.lat, pickup.lng]} /> }
-        {destination && <Marker position={[destination.lat, destination.lng]} /> }
+        {pickup && <Marker position={[pickup.lat, pickup.lng]} icon={pickupMarkerIcon} title="Titik jemput" /> }
+        {destination && <Marker position={[destination.lat, destination.lng]} icon={destinationMarkerIcon} title="Titik antar" /> }
         {positions.length === 2 && <Polyline positions={positions} pathOptions={{ color: "#168b78", weight: 4, opacity: 0.85, dashArray: "8 7" }} /> }
       </MapContainer>
     </div>
