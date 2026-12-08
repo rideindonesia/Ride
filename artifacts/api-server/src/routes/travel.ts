@@ -207,7 +207,7 @@ async function ensureTravelBookingLocationSchema() {
  await travelBookingLocationSchemaReady;
 }
 const categories = new Set(["schedule", "charter", "rental"]);
-const statuses = new Set(["accepted", "rejected", "completed", "cancelled"]);
+const statuses = new Set(["accepted", "pickup_started", "rejected", "completed", "cancelled"]);
 let travelAcceptedAtSchemaReady: Promise<unknown> | null = null;
 async function ensureTravelAcceptedAtSchema() {
  if (!travelAcceptedAtSchemaReady) {
@@ -321,7 +321,7 @@ router.post("/bookings",async(req,res)=>{
  if("error"in result)return res.status(400).json(result);res.status(201).json(result);
 });
 router.get("/bookings/mine",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS provider_name,COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.customer_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
-router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS customer_name,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
+router.get("/provider/bookings",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const rows=await db.execute(sql`SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS customer_name,u.phone AS customer_phone,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.customer_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.provider_id=${id} ORDER BY b.created_at DESC`);res.json({bookings:rows.rows});});
 
 router.get("/provider/dashboard",async(req,res)=>{
  const id=getId(req,"mitraId");
@@ -358,6 +358,13 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
  await ensureTravelAcceptedAtSchema();
  const status=String(req.body?.status??"");
  if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});
+ if(status==="pickup_started"){
+  const accepted=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND provider_id=${id} AND payment_status=${"paid"} AND status=${"accepted"}`);
+  if(!accepted.rows.length)return res.status(409).json({error:"Pesanan harus diterima dan pembayaran sudah diverifikasi sebelum penjemputan dimulai."});
+  const updated=await db.execute(sql`UPDATE travel_bookings SET status=${"pickup_started"} WHERE id=${Number(req.params.id)} AND provider_id=${id} AND status=${"accepted"} RETURNING *`);
+  if(!updated.rows.length)return res.status(409).json({error:"Status pesanan sudah berubah. Muat ulang daftar pesanan."});
+  return res.json({booking:updated.rows[0]});
+ }
  if(status==="accepted"){
   const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND provider_id=${id} AND payment_status=${"paid"} AND status=${"pending"}`);
   if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});
