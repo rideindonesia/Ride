@@ -73,6 +73,50 @@ export function TravelRouteMap({
   );
 }
 
+function LiveTrackingViewport({driver,destination}:{driver:{lat:number;lng:number}|null;destination:TravelGeoPoint|null}) {
+  const map=useMap();
+  useEffect(()=>{
+    if(driver&&destination){
+      map.fitBounds(L.latLngBounds([driver.lat,driver.lng],[destination.lat,destination.lng]),{padding:[34,34],maxZoom:14});
+    }else if(driver){
+      map.setView([driver.lat,driver.lng],15,{animate:true});
+    }else if(destination){
+      map.setView([destination.lat,destination.lng],13,{animate:true});
+    }
+  },[map,driver?.lat,driver?.lng,destination?.lat,destination?.lng]);
+  return null;
+}
+
+const travelVehicleIcon=L.divIcon({
+  html:'<div style="width:38px;height:38px;border-radius:50%;background:#173b58;border:3px solid #fff;box-shadow:0 2px 9px rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;font-size:20px">🚐</div>',
+  iconSize:[38,38],iconAnchor:[19,19],className:""
+});
+
+export function TravelLiveTrackingMap({
+  driver,
+  destination,
+  height=235,
+}:{
+  driver:{lat:number;lng:number}|null;
+  destination:TravelGeoPoint|null;
+  height?:number;
+}) {
+  const first=driver||destination;
+  const center:[number,number]=first?[first.lat,first.lng]:DEFAULT_CENTER;
+  const line:[number,number][]=driver&&destination?[[driver.lat,driver.lng],[destination.lat,destination.lng]]:[];
+  return (
+    <div style={{height,width:"100%",overflow:"hidden",borderRadius:14,border:"1px solid #dce7eb",background:"#eef4f5"}}>
+      <MapContainer center={center} zoom={first?13:10} style={{height:"100%",width:"100%"}} scrollWheelZoom={false}>
+        <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+        <LiveTrackingViewport driver={driver} destination={destination}/>
+        {driver&&<Marker position={[driver.lat,driver.lng]} icon={travelVehicleIcon}/>}
+        {destination&&<Marker position={[destination.lat,destination.lng]}/>}
+        {line.length===2&&<Polyline positions={line} pathOptions={{color:"#168b78",weight:4,opacity:.88,dashArray:"8 7"}}/>}
+      </MapContainer>
+    </div>
+  );
+}
+
 export function TravelMapPicker({
   label, focusQuery, initialPoint, otherPoint, onConfirm, onCancel,
 }: {
