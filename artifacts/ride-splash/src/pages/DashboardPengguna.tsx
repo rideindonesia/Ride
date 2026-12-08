@@ -204,6 +204,11 @@ export default function DashboardPengguna() {
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
   const [travelBookings, setTravelBookings] = useState<any[]>([]);
   const [travelProofBusyId, setTravelProofBusyId] = useState<number | null>(null);
+  const [travelChatBookingId,setTravelChatBookingId]=useState<number|null>(null);
+  const [travelChatMessages,setTravelChatMessages]=useState<any[]>([]);
+  const [travelChatInput,setTravelChatInput]=useState("");
+  const [travelChatLoading,setTravelChatLoading]=useState(false);
+  const [travelChatSending,setTravelChatSending]=useState(false);
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
   const activeTravelBookings = travelBookings.filter((booking: any) => !["completed", "rejected", "cancelled"].includes(String(booking.status || "").toLowerCase()));
   const travelHistoryBookings = travelBookings.filter((booking: any) => ["completed", "rejected", "cancelled"].includes(String(booking.status || "").toLowerCase()));
@@ -435,65 +440,45 @@ export default function DashboardPengguna() {
     } catch {}
   };
 
-  const renderTravelBookingCard = (booking: any, allowPaymentUpload = true) => (
-              <div key={"travel-" + booking.id} style={{ background: "#fff", borderRadius: 16, padding: 14, marginBottom: 10, border: "1px solid #e2ecef", boxShadow: "0 2px 10px rgba(16,43,70,.05)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                  <b style={{ fontSize: 13, color: "#163247" }}>{booking.title || "Ride Travel"}</b>
-                  <span style={{ fontSize: 10, fontWeight: 800, padding: "5px 8px", borderRadius: 20, background: booking.payment_status === "paid" ? "#def5e9" : booking.payment_status === "pending_verification" ? "#fff4d8" : "#edf2f5", color: booking.payment_status === "paid" ? "#13734f" : booking.payment_status === "pending_verification" ? "#8a5c0a" : "#5d7080" }}>
-                    {booking.payment_status === "paid" ? "Pembayaran Lunas" : booking.payment_status === "pending_verification" ? "Menunggu Verifikasi" : booking.payment_status === "rejected" ? "Bukti Ditolak" : "Menunggu Pembayaran"}
-                  </span>
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: "#24465b", marginTop: 8 }}>{booking.origin} → {booking.destination}</div>
-                <div style={{ fontSize: 11, color: "#718394", marginTop: 4 }}>{booking.departure_at ? fmtDate(booking.departure_at) : ""} · {booking.quantity} penumpang</div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, gap: 8 }}>
-                  <span style={{ fontSize: 11, color: "#718394" }}>Kode: {booking.booking_code}</span>
-                  <b style={{ fontSize: 15, color: "#b95d19" }}>{fmtRp(Number(booking.total_amount))}</b>
-                </div>
-                {allowPaymentUpload && ["unpaid", "rejected"].includes(booking.payment_status) && <div style={{ marginTop: 11, padding: 12, borderRadius: 12, background: "#f5faf8", border: "1px solid #dcece5" }}>
-                  <b style={{ fontSize: 12, color: "#176b5e" }}>Transfer Bank BNI</b>
-                  <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: 1, color: "#163247", marginTop: 5 }}>1788471839</div>
-                  <div style={{ fontSize: 12, color: "#526b7a" }}>PT. ALVI UTAMA KARYA</div>
-                  <div style={{ fontSize: 12, color: "#607487", marginTop: 8 }}>Transfer sesuai total pesanan, lalu unggah foto bukti transfer.</div>
-                  <label style={{ display: "block", marginTop: 9, fontSize: 12, fontWeight: 800, color: "#315366" }}>
-                    Upload Foto Bukti Transfer
-                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={travelProofBusyId === booking.id} style={{ display: "block", width: "100%", marginTop: 6, fontSize: 12 }} onChange={async event => {
-                      const file = event.target.files?.[0];
-                      if (!file) return;
-                      setTravelProofBusyId(booking.id);
-                      const formData = new FormData();
-                      formData.append("proof", file);
-                      try {
-                        const response = await fetch("/api/travel/bookings/" + booking.id + "/payment-proof", { method: "POST", credentials: "include", body: formData });
-                        const result = await response.json();
-                        if (response.ok) {
-                          showToast({ icon: "✅", title: "Bukti transfer terkirim", body: "Pembayaran Travel menunggu verifikasi admin.", color: "green" });
-                          await refreshTravelBookings();
-                        } else {
-                          showToast({ icon: "❌", title: "Upload gagal", body: result.error || "Bukti transfer gagal diunggah.", color: "red" });
-                        }
-                      } catch {
-                        showToast({ icon: "❌", title: "Upload gagal", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
-                      } finally {
-                        setTravelProofBusyId(null);
-                        event.target.value = "";
-                      }
-                    }} />
-                  </label>
-                  {travelProofBusyId === booking.id && <div style={{ fontSize: 11, color: "#607487", marginTop: 5 }}>Mengunggah bukti transfer...</div>}
-                </div>}
-                {booking.payment_status === "pending_verification" && <div style={{ marginTop: 10, padding: 11, borderRadius: 11, background: "#fff8e8", color: "#875b15", fontSize: 12, fontWeight: 700 }}>⏳ Bukti transfer diterima. Menunggu admin mengonfirmasi pembayaran.</div>}
-                {booking.payment_status === "paid" && <div style={{ marginTop: 11, padding: 13, borderRadius: 13, border: "2px solid #168b78", background: "linear-gradient(145deg,#effaf6,#fff)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                    <b style={{ fontSize: 12, letterSpacing: 1, color: "#176b5e" }}>E-TIKET RIDE TRAVEL</b>
-                    <span style={{ fontSize: 10, fontWeight: 800, color: "#168b78" }}>TERVERIFIKASI</span>
-                  </div>
-                  <div style={{ fontSize: 21, fontWeight: 900, letterSpacing: 1, color: "#163247", marginTop: 10 }}>{booking.booking_code}</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: "#24465b", marginTop: 6 }}>{booking.origin} → {booking.destination}</div>
-                  <div style={{ fontSize: 11, color: "#607487", marginTop: 5 }}>{booking.departure_at ? fmtDate(booking.departure_at) : ""} · {booking.quantity} kursi</div>
-                  <div style={{ fontSize: 11, color: "#176b5e", marginTop: 8 }}>Tunjukkan e-tiket ini kepada mitra saat keberangkatan.</div>
-                </div>}
-              </div>
-  );
+  const renderTravelBookingCard = (booking:any,allowPaymentUpload=true) => {
+    const qty=Math.max(1,Number(booking.quantity)||1),date=booking.departure_at?new Date(booking.departure_at):null;
+    const driver=booking.driver_name||booking.provider_name||"Mitra Travel",provider=booking.provider_name||driver;
+    const vehicle=[booking.driver_vehicle_brand||booking.selected_vehicle_brand,booking.driver_vehicle_model||booking.selected_vehicle_model].filter(Boolean).join(" ")||booking.vehicle_type||"Kendaraan Travel";
+    const plate=booking.driver_plate_number||booking.selected_vehicle_plate||"",phone=String(booking.provider_phone||"").replace(/[^0-9+]/g,"");
+    const pickup=booking.pickup_lat!=null&&booking.pickup_lng!=null?booking.pickup_lat+","+booking.pickup_lng:String(booking.pickup_address||"").trim();
+    const maps=pickup?"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(pickup):"";
+    const status=booking.status==="accepted"?"Menunggu Dijemput Mitra":booking.status==="pickup_started"?"Mitra Sedang Menjemput":booking.status==="completed"?"Perjalanan Selesai":booking.status==="rejected"?"Pesanan Ditolak":booking.status==="cancelled"?"Pesanan Dibatalkan":booking.payment_status==="pending_verification"?"Menunggu Verifikasi Pembayaran":booking.payment_status==="paid"?"Menunggu Konfirmasi Mitra":"Menunggu Pembayaran";
+    return <div key={"travel-"+booking.id} style={{background:"#fff",borderRadius:18,padding:14,marginBottom:12,border:"1px solid #e2e7e6",boxShadow:"0 3px 12px rgba(16,43,70,.06)"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        <span style={{fontSize:11,fontWeight:900,padding:"6px 10px",borderRadius:18,background:"#fff1c7",color:"#956027"}}>{booking.category==="charter"?"CARTER":"JADWAL TETAP"}</span>
+        <span style={{fontSize:11,fontWeight:900,padding:"6px 10px",borderRadius:18,background:booking.payment_status==="paid"?"#def5e9":booking.payment_status==="pending_verification"?"#fff4d8":"#edf2f5",color:booking.payment_status==="paid"?"#13734f":booking.payment_status==="pending_verification"?"#8a5c0a":"#5d7080"}}>{booking.payment_status==="paid"?"PEMBAYARAN LUNAS":booking.payment_status==="pending_verification"?"VERIFIKASI PEMBAYARAN":booking.payment_status==="rejected"?"BUKTI DITOLAK":"MENUNGGU PEMBAYARAN"}</span>
+      </div>
+      <div style={{display:"flex",alignItems:"flex-start",gap:8,marginTop:12}}><span style={{fontSize:22,color:"#a45b27"}}>⌖</span><div style={{fontSize:18,lineHeight:1.32,fontWeight:900,color:"#25221e"}}>{booking.origin} <span style={{color:"#8b7968"}}>→</span> {booking.destination}</div></div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:"5px 12px",paddingLeft:29,marginTop:7,color:"#8b8176",fontSize:12}}>
+        <span>▣ {date?date.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):""}</span><span>◷ {date?date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"--:--"}</span><span>· {qty} penumpang · {qty} kursi</span>
+      </div>
+      <div style={{height:1,background:"#eee8df",margin:"13px 0"}}/><div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.4,marginBottom:10}}>DATA MITRA SERTA KENDARAANNYA</div>
+      <div style={{display:"flex",alignItems:"center",gap:8}}>
+        {booking.driver_photo_url?<img src={booking.driver_photo_url} alt="Foto pengemudi" style={{width:42,height:42,borderRadius:"50%",objectFit:"cover",flexShrink:0}}/>:<div style={{width:42,height:42,borderRadius:"50%",background:"#eaf3f1",color:"#1b7667",display:"grid",placeItems:"center",fontWeight:900,flexShrink:0}}>{String(driver).charAt(0).toUpperCase()}</div>}
+        {booking.driver_vehicle_photo_url?<img src={booking.driver_vehicle_photo_url} alt="Foto kendaraan" style={{width:58,height:42,borderRadius:9,objectFit:"cover",flexShrink:0}}/>:<div style={{width:58,height:42,borderRadius:9,background:"#f0f4f7",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>}
+        <div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:900,color:"#27231f",lineHeight:1.25}}>{provider}</div><div style={{fontSize:11,color:"#77818a",marginTop:2}}>{driver!==provider?"Pengemudi: "+driver:"Mitra Travel"}</div><div style={{fontSize:11,color:"#596a75",marginTop:3,fontWeight:700}}>{vehicle}{plate?" · "+plate:""}</div></div>
+      </div>
+      <div style={{display:"flex",justifyContent:"flex-end",alignItems:"center",gap:7,marginTop:10}}>
+        <button type="button" aria-label="Chat dengan mitra" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:38,height:38,border:0,borderRadius:"50%",background:"#fff5d8",color:"#a45b27",display:"grid",placeItems:"center"}}>☏</button>
+        {phone?<a aria-label="Telepon mitra" href={"tel:"+phone} style={{width:38,height:38,borderRadius:"50%",background:"#e8f8f0",color:"#16836a",display:"grid",placeItems:"center",textDecoration:"none"}}>☎</a>:<span style={{width:38,height:38,borderRadius:"50%",background:"#eef2ef",color:"#a1aaa4",display:"grid",placeItems:"center"}}>☎</span>}
+        {maps?<a aria-label="Lokasi jemput Google Maps" href={maps} target="_blank" rel="noopener noreferrer" style={{width:38,height:38,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",textDecoration:"none"}}>◈</a>:<span style={{width:38,height:38,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center"}}>⌖</span>}
+      </div>
+      {allowPaymentUpload&&["unpaid","rejected"].includes(booking.payment_status)&&<div style={{marginTop:11,padding:12,borderRadius:12,background:"#f5faf8",border:"1px solid #dcece5"}}>
+        <b style={{fontSize:12,color:"#176b5e"}}>Transfer Bank BNI</b><div style={{fontSize:20,fontWeight:900,letterSpacing:1,color:"#163247",marginTop:5}}>1788471839</div><div style={{fontSize:12,color:"#526b7a"}}>PT. ALVI UTAMA KARYA</div><div style={{fontSize:12,color:"#607487",marginTop:8}}>Transfer sesuai total pesanan, lalu unggah foto bukti transfer.</div>
+        <label style={{display:"block",marginTop:9,fontSize:12,fontWeight:800,color:"#315366"}}>Upload Foto Bukti Transfer<input type="file" accept="image/jpeg,image/png,image/webp" disabled={travelProofBusyId===booking.id} style={{display:"block",width:"100%",marginTop:6,fontSize:12}} onChange={async event=>{const file=event.target.files?.[0];if(!file)return;setTravelProofBusyId(booking.id);const formData=new FormData();formData.append("proof",file);try{const response=await fetch("/api/travel/bookings/"+booking.id+"/payment-proof",{method:"POST",credentials:"include",body:formData});const result=await response.json();if(response.ok){showToast({icon:"✅",title:"Bukti transfer terkirim",body:"Pembayaran Travel menunggu verifikasi admin.",color:"green"});await refreshTravelBookings();}else showToast({icon:"❌",title:"Upload gagal",body:result.error||"Bukti transfer gagal diunggah.",color:"red"});}catch{showToast({icon:"❌",title:"Upload gagal",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});}finally{setTravelProofBusyId(null);event.target.value="";}}}/></label>
+        {travelProofBusyId===booking.id&&<div style={{fontSize:11,color:"#607487",marginTop:5}}>Mengunggah bukti transfer...</div>}
+      </div>}
+      {booking.payment_status==="pending_verification"&&<div style={{marginTop:9,padding:10,borderRadius:10,background:"#fff8e8",color:"#875b15",fontSize:11,fontWeight:700}}>⏳ Bukti transfer diterima. Menunggu admin mengonfirmasi pembayaran.</div>}
+      {booking.payment_status==="paid"&&<div style={{marginTop:10,padding:10,borderRadius:11,border:"1.5px solid #168b78",background:"linear-gradient(145deg,#effaf6,#fff)"}}><div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b style={{fontSize:11,letterSpacing:.8,color:"#176b5e"}}>E-TIKET RIDE TRAVEL</b><span style={{fontSize:10,fontWeight:800,color:"#168b78"}}>TERVERIFIKASI</span></div><div style={{fontSize:17,fontWeight:900,letterSpacing:.8,color:"#163247",marginTop:5}}>{booking.booking_code}</div></div>}
+      <div style={{height:1,background:"#eee8df",margin:"12px 0 10px"}}/><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,fontSize:13,color:"#8b8176"}}><span>Total trip</span><b style={{fontSize:19,color:"#27231f"}}>{fmtRp(Number(booking.total_amount))}</b></div>
+      <div style={{width:"100%",marginTop:11,borderRadius:28,background:booking.status==="accepted"?"linear-gradient(120deg,#b76b30,#96501f)":booking.status==="pickup_started"?"linear-gradient(120deg,#168b78,#116d62)":"#edf3f5",color:["accepted","pickup_started"].includes(booking.status)?"#fff":"#526b7a",padding:"12px 10px",fontSize:14,fontWeight:900,textAlign:"center"}}>{booking.status==="accepted"?"◉  Menunggu Dijemput Mitra":status}</div>
+    </div>;
+  };
   useEffect(() => { void refreshTravelBookings(); }, []);
   useEffect(() => {
     if (activeTab !== "pesanan") return;
@@ -501,6 +486,16 @@ export default function DashboardPengguna() {
     const timer = window.setInterval(() => { void refreshTravelBookings(); }, 20000);
     return () => window.clearInterval(timer);
   }, [activeTab]);
+
+  useEffect(() => {
+    if(travelChatBookingId===null){setTravelChatMessages([]);return;}
+    let active=true;
+    const load=async()=>{try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{credentials:"include",cache:"no-store"});if(!r.ok)return;const d=await r.json();if(active)setTravelChatMessages(Array.isArray(d.messages)?d.messages:[]);}catch{}};
+    setTravelChatLoading(true);void load().finally(()=>{if(active)setTravelChatLoading(false);});
+    const timer=window.setInterval(()=>{void load();},3500);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[travelChatBookingId]);
+  const sendTravelChatMessage=async()=>{const message=travelChatInput.trim();if(!message||travelChatBookingId===null||travelChatSending)return;setTravelChatSending(true);try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});const d=await r.json();if(r.ok){setTravelChatInput("");setTravelChatMessages(prev=>[...prev,d.message]);}else showToast({icon:"❌",title:"Pesan gagal dikirim",body:d.error||"Silakan coba lagi.",color:"red"});}catch{showToast({icon:"❌",title:"Pesan gagal dikirim",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});}finally{setTravelChatSending(false);}};
   useEffect(() => { refreshHistory(); }, []);
 
   // Submit rating & ulasan
@@ -2426,6 +2421,18 @@ export default function DashboardPengguna() {
         </div>
       )}
 
+
+      {travelChatBookingId!==null&&<div style={{position:"fixed",inset:0,zIndex:7000,background:"rgba(9,25,39,.58)",display:"flex",alignItems:"flex-end",justifyContent:"center",padding:12}}>
+        <div style={{width:"100%",maxWidth:520,height:"min(76vh,680px)",background:"#fff",borderRadius:"22px 22px 16px 16px",overflow:"hidden",display:"flex",flexDirection:"column"}}>
+          <div style={{background:"linear-gradient(120deg,#0d2137,#1a7a6a)",color:"#fff",padding:"16px 18px",display:"flex",alignItems:"center",justifyContent:"space-between"}}><div><div style={{fontSize:11,opacity:.75,fontWeight:800,letterSpacing:1}}>CHAT RIDE TRAVEL</div><div style={{fontSize:17,fontWeight:900,marginTop:3}}>{travelBookings.find((b:any)=>Number(b.id)===travelChatBookingId)?.provider_name||"Mitra Travel"}</div></div><button type="button" onClick={()=>setTravelChatBookingId(null)} style={{border:0,borderRadius:12,background:"rgba(255,255,255,.16)",color:"#fff",width:38,height:38,fontSize:22}}>×</button></div>
+          <div style={{flex:1,overflowY:"auto",padding:14,background:"#f3f7f8",display:"flex",flexDirection:"column",gap:8}}>
+            {travelChatLoading&&travelChatMessages.length===0&&<div style={{textAlign:"center",color:"#7b8b96",fontSize:12,padding:20}}>Memuat percakapan...</div>}
+            {!travelChatLoading&&travelChatMessages.length===0&&<div style={{textAlign:"center",color:"#7b8b96",fontSize:12,padding:20}}>Belum ada pesan. Mulai percakapan dengan mitra.</div>}
+            {travelChatMessages.map((m:any)=>{const mine=m.sender_role==="pengguna";return <div key={m.id} style={{alignSelf:mine?"flex-end":"flex-start",maxWidth:"84%",background:mine?"#dff5ec":"#fff",color:"#203746",borderRadius:mine?"14px 14px 3px 14px":"14px 14px 14px 3px",padding:"9px 12px"}}><div style={{fontSize:13,lineHeight:1.45}}>{m.message}</div><div style={{fontSize:9,color:"#81909a",marginTop:4,textAlign:"right"}}>{m.created_at?new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):""}</div></div>;})}
+          </div>
+          <div style={{display:"flex",gap:8,padding:12,borderTop:"1px solid #e8eef0"}}><input value={travelChatInput} onChange={e=>setTravelChatInput(e.target.value)} placeholder="Tulis pesan ke mitra..." style={{flex:1,minWidth:0,border:"1px solid #dce5e8",borderRadius:22,padding:"11px 14px",fontSize:13}}/><button type="button" disabled={!travelChatInput.trim()||travelChatSending} onClick={sendTravelChatMessage} style={{border:0,borderRadius:22,padding:"0 16px",background:"#168b78",color:"#fff",fontWeight:800}}>Kirim</button></div>
+        </div>
+      </div>}
       {/* Bottom nav */}
       <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8ecf0", display: "flex", zIndex: 1000 }}>
         {([
