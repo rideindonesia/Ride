@@ -605,7 +605,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
 <div style={{display:"flex",alignItems:"flex-start",gap:5,marginTop:8}}><span style={{fontSize:17,color:"#a45b27",lineHeight:1}}>⌖</span><div style={{fontSize:15,fontWeight:900,lineHeight:1.25,color:"#25221e"}}>{representative?.origin||"Kota asal"} <span style={{color:"#8b7968"}}>→</span> {representative?.destination||"Kota tujuan"}</div></div>
 <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"4px 8px",paddingLeft:22,marginTop:5,color:"#8b8176",fontSize:11}}><span>▣ {departure?departure.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):"Jadwal belum ditentukan"}</span><span>◷ {departure?departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"--:--"}</span><span>· {members.length} pemesan · {totalSeats} kursi</span></div>
 <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/>
-<div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3,marginBottom:7}}>DAFTAR PENUMPANG<div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3,marginBottom:7}}>DAFTAR PENUMPANG ({totalSeats})</div>
+<div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3,marginBottom:7}}>DAFTAR PENUMPANG ({totalSeats})</div>
 <div style={{display:"grid",gap:8}}>
 {visibleMembers.map((b:any,index:number)=>{
  const qty=Math.max(1,Number(b.quantity)||1);
