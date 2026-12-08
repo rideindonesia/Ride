@@ -679,19 +679,19 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
   if(fromStatus!=="pickup_arrived")return res.status(409).json({error:"Penumpang hanya dapat ditandai tidak hadir setelah mitra tiba di titik jemput."});
   const arrived=await db.execute(sql`SELECT created_at FROM travel_booking_status_events WHERE booking_id=${bookingId} AND to_status=${"pickup_arrived"} ORDER BY created_at DESC LIMIT 1`);
   const arrivedAt=arrived.rows[0]?.created_at?new Date(arrived.rows[0].created_at).getTime():0;
-  const waitMs=15*60*1000;
+  const waitMs=5*60*1000;
   const remainingMs=waitMs-(Date.now()-arrivedAt);
   if(!arrivedAt||remainingMs>0){
    const remainingSeconds=Math.max(1,Math.ceil(remainingMs/1000));
-   return res.status(409).json({error:"Mitra wajib menunggu 15 menit sejak tiba. Sisa waktu tunggu "+Math.ceil(remainingSeconds/60)+" menit.",retryAfterSeconds:remainingSeconds});
+   return res.status(409).json({error:"Mitra wajib menunggu 5 menit sejak tiba. Sisa waktu tunggu "+Math.ceil(remainingSeconds/60)+" menit.",retryAfterSeconds:remainingSeconds});
   }
-  note="Penumpang tidak hadir setelah mitra menunggu 15 menit di titik jemput.";
+  note="Penumpang tidak hadir setelah mitra menunggu 5 menit di titik jemput.";
  }else{
   const nextByCurrent:Record<string,string>={accepted:"pickup_started",pickup_started:"pickup_arrived",pickup_arrived:"picked_up",in_transit:"awaiting_customer_confirmation"};
   const expected=nextByCurrent[fromStatus];
   if(expected!==requested)return res.status(409).json({error:"Tahapan perjalanan belum sesuai. Selesaikan penjemputan penumpang ini sesuai urutan."});
   if(requested==="pickup_started")note="Mitra mulai menuju lokasi penjemputan.";
-  if(requested==="pickup_arrived")note="Mitra menyatakan sudah tiba di titik penjemputan. Masa tunggu 15 menit dimulai.";
+  if(requested==="pickup_arrived")note="Mitra menyatakan sudah tiba di titik penjemputan. Masa tunggu 5 menit dimulai.";
   if(requested==="picked_up")note="Mitra mengonfirmasi penumpang sudah naik kendaraan.";
   if(requested==="awaiting_customer_confirmation")note="Mitra menyatakan penumpang ini telah tiba di titik antar dan meminta konfirmasi penyelesaian.";
  }
@@ -703,9 +703,9 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
   rejected:{title:"Pesanan Travel ditolak mitra",body:"Mitra belum dapat menerima pesanan "+booking.booking_code+"."},
   cancelled:{title:"Pesanan Travel dibatalkan",body:"Pesanan "+booking.booking_code+" dibatalkan sebelum penjemputan."},
   pickup_started:{title:"Mitra sedang menuju lokasi jemput",body:"Mitra sedang menuju titik penjemputan Anda untuk pesanan "+booking.booking_code+"."},
-  pickup_arrived:{title:"Mitra sudah tiba di titik jemput",body:"Mitra telah tiba di lokasi penjemputan Anda. Masa tunggu 15 menit dimulai."},
-  picked_up:{title:"Anda sudah dijemput mitra",body:"Mitra mengonfirmasi Anda sudah naik. Mitra akan menyelesaikan penjemputan penumpang lain sebelum berangkat ke tujuan."},
-  no_show:{title:"Penumpang ditandai tidak hadir",body:"Mitra menyatakan Anda tidak hadir setelah menunggu 15 menit di titik jemput. Hubungi mitra atau admin RIDE bila informasi ini tidak tepat."},
+  pickup_arrived:{title:"Mitra sudah tiba di titik jemput",body:"Mitra telah tiba di lokasi penjemputan Anda. Masa tunggu 5 menit dimulai."},
+  picked_up:{title:"Mitra menyatakan Anda sudah dijemput",body:"Mitra menandai Anda sudah naik kendaraan. Jika Anda belum dijemput, buka menu Pesanan dan pilih “Saya Belum Dijemput — Laporkan ke RIDE” agar keberangkatan ditahan untuk pemeriksaan."},
+  no_show:{title:"Penumpang ditandai tidak hadir",body:"Mitra menyatakan Anda tidak hadir setelah menunggu 5 menit di titik jemput. Hubungi mitra atau admin RIDE bila informasi ini tidak tepat."},
   awaiting_customer_confirmation:{title:"Konfirmasi pengantaran diperlukan",body:"Mitra menyatakan Anda telah tiba di titik antar. Periksa perjalanan lalu konfirmasi atau laporkan masalah."}
  };
  const notice=messages[requested];
@@ -849,22 +849,40 @@ router.patch("/admin/bookings/:id/trip-resolution",async(req,res)=>{
  const bookingId=Number(req.params.id);
  const decision=String(req.body?.decision??"");
  const note=String(req.body?.note??"").trim().slice(0,2000);
- if(!["completed","cancelled","awaiting_customer_confirmation"].includes(decision))return res.status(400).json({error:"Keputusan admin tidak valid."});
+ if(!["completed","cancelled","awaiting_customer_confirmation","resume_trip"].includes(decision))return res.status(400).json({error:"Keputusan admin tidak valid."});
  if(note.length<8)return res.status(400).json({error:"Catatan keputusan minimal 8 karakter."});
  const bookingResult=await db.execute(sql`SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,b.listing_id,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId}`);
  const booking:any=bookingResult.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
  if(booking.category==="rental")return res.status(400).json({error:"Penyelesaian sengketa bertahap ini hanya berlaku untuk Travel."});
  if(booking.status!=="issue_reported")return res.status(409).json({error:"Pesanan ini tidak sedang menunggu tinjauan masalah admin."});
- const issueResult=await db.execute(sql`SELECT id FROM travel_booking_issues WHERE booking_id=${bookingId} AND status=${"open"} ORDER BY created_at DESC LIMIT 1`);
+ const issueResult=await db.execute(sql`SELECT id,reason FROM travel_booking_issues WHERE booking_id=${bookingId} AND status=${"open"} ORDER BY created_at DESC LIMIT 1`);
  const issue:any=issueResult.rows[0];
  if(!issue)return res.status(409).json({error:"Laporan masalah aktif tidak ditemukan."});
- const changed=await db.execute(sql`UPDATE travel_bookings SET status=${decision} WHERE id=${bookingId} AND status=${"issue_reported"} RETURNING *`);
+ const pickupDispute=issue.reason==="pickup_not_received";
+ if(pickupDispute&&!["resume_trip","cancelled"].includes(decision))return res.status(400).json({error:"Laporan belum dijemput hanya dapat dilanjutkan setelah peninjauan atau dibatalkan."});
+ if(!pickupDispute&&decision==="resume_trip")return res.status(400).json({error:"Keputusan lanjutkan penjemputan hanya berlaku untuk laporan belum dijemput."});
+ let resolvedStatus=decision;
+ if(decision==="resume_trip"){
+  const trip=await db.execute(sql`SELECT status FROM travel_schedule_trips WHERE listing_id=${Number(booking.listing_id)} LIMIT 1`);
+  resolvedStatus=trip.rows[0]?.status==="in_transit"?"in_transit":"picked_up";
+ }
+ if(resolvedStatus==="awaiting_customer_confirmation"&&!pickupDispute){
+  // Existing customer-confirmation issue flow remains unchanged.
+ }
+ const changed=await db.execute(sql`UPDATE travel_bookings SET status=${resolvedStatus} WHERE id=${bookingId} AND status=${"issue_reported"} RETURNING *`);
  if(!changed.rows.length)return res.status(409).json({error:"Status pesanan berubah. Muat ulang halaman."});
  await db.execute(sql`UPDATE travel_booking_issues SET status=${"resolved"},resolution_note=${note},resolved_by=${adminId},resolved_at=NOW() WHERE id=${Number(issue.id)} AND status=${"open"}`);
- await recordTravelStatusEvent(bookingId,"issue_reported",decision,"admin",adminId,"Keputusan admin: "+note);
- if(decision==="completed")await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=${Number(booking.listing_id)}`);
- const finalMessage=decision==="completed"?"Admin menetapkan perjalanan selesai setelah meninjau laporan.":decision==="cancelled"?"Admin menyelesaikan laporan dengan membatalkan pesanan.":"Admin mengembalikan pesanan agar pengguna dapat mengonfirmasi penyelesaian."; 
+ await recordTravelStatusEvent(bookingId,"issue_reported",resolvedStatus,"admin",adminId,"Keputusan admin: "+note);
+ if(resolvedStatus==="completed")await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=${Number(booking.listing_id)}`);
+ let finalMessage="";
+ if(pickupDispute){
+  finalMessage=resolvedStatus==="cancelled"
+   ?"Admin RIDE meninjau laporan penjemputan dan memutuskan pesanan dibatalkan. Periksa catatan keputusan di aplikasi."
+   :"Admin RIDE telah meninjau laporan penjemputan dan mengizinkan status penjemputan dilanjutkan. Periksa catatan keputusan di aplikasi.";
+ }else{
+  finalMessage=decision==="completed"?"Admin menetapkan perjalanan selesai setelah meninjau laporan.":decision==="cancelled"?"Admin menyelesaikan laporan dengan membatalkan pesanan.":"Admin mengembalikan pesanan agar pengguna dapat mengonfirmasi penyelesaian.";
+ }
  await notifyTravelTripUser(Number(booking.customer_id),"Hasil peninjauan masalah Travel",finalMessage,"/travel");
  await notifyTravelTripUser(Number(booking.provider_id),"Hasil peninjauan masalah Travel",finalMessage,"/mitra/travel");
  res.json({ok:true,booking:changed.rows[0]});
@@ -929,6 +947,27 @@ router.post("/bookings/:id/confirm-completion",async(req,res)=>{
  await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
  res.json({ok:true,booking:changed.rows[0]});
 });
+router.post("/bookings/:id/report-not-picked-up",async(req,res)=>{
+ const customerId=getId(req,"penggunaId");
+ if(!customerId)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const bookingId=Number(req.params.id);
+ const found=await db.execute(sql@@SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,b.listing_id,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=§{bookingId} AND b.customer_id=§{customerId}@@);
+ const booking:any=found.rows[0];
+ if(!booking)return res.status(404).json({error:"Pesanan Travel tidak ditemukan."});
+ if(booking.category==="rental")return res.status(400).json({error:"Laporan penjemputan ini hanya berlaku untuk Travel."});
+ if(!["picked_up","in_transit"].includes(String(booking.status)))return res.status(409).json({error:"Laporan hanya tersedia setelah mitra menandai Anda sudah dijemput."});
+ const existing=await db.execute(sql@@SELECT id FROM travel_booking_issues WHERE booking_id=§{bookingId} AND status=§{"open"} ORDER BY created_at DESC LIMIT 1@@);
+ if(existing.rows.length)return res.status(409).json({error:"Laporan untuk pesanan ini sudah diterima dan sedang ditinjau admin RIDE."});
+ const changed=await db.execute(sql@@UPDATE travel_bookings SET status=§{"issue_reported"} WHERE id=§{bookingId} AND customer_id=§{customerId} AND status=§{String(booking.status)} RETURNING *@@);
+ if(!changed.rows.length)return res.status(409).json({error:"Status pesanan berubah. Muat ulang daftar pesanan."});
+ const description="Pengguna menyatakan belum dijemput meskipun mitra telah menandai pesanan sebagai sudah dijemput. Mohon periksa kronologi GPS, waktu, dan konfirmasi para pihak sebelum perjalanan dilanjutkan.";
+ await db.execute(sql@@INSERT INTO travel_booking_issues(booking_id,customer_id,reason,description,status) VALUES(§{bookingId},§{customerId},§{"pickup_not_received"},§{description},§{"open"})@@);
+ await recordTravelStatusEvent(bookingId,String(booking.status),"issue_reported","pengguna",customerId,"Pengguna melaporkan belum dijemput meskipun mitra menandai sudah dijemput. Keberangkatan jadwal ditahan sampai admin meninjau.");
+ await notifyTravelTripUser(Number(booking.provider_id),"Laporan penjemputan diterima RIDE","Penumpang menyatakan belum dijemput meskipun status sudah dijemput. Pesanan ditahan untuk pemeriksaan admin RIDE.","/mitra/travel");
+ res.status(201).json({ok:true,booking:changed.rows[0]});
+});
+
 router.post("/bookings/:id/report-issue",async(req,res)=>{
  const customerId=getId(req,"penggunaId");
  if(!customerId)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
