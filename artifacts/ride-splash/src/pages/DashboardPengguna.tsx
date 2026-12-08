@@ -496,7 +496,10 @@ export default function DashboardPengguna() {
     const vehicle=[booking.driver_vehicle_brand||booking.selected_vehicle_brand,booking.driver_vehicle_model||booking.selected_vehicle_model].filter(Boolean).join(" ")||booking.vehicle_type||"Kendaraan Travel";
     const plate=booking.driver_plate_number||booking.selected_vehicle_plate||"",phone=String(booking.provider_phone||"").replace(/[^0-9+]/g,"");
     const pickup=booking.pickup_lat!=null&&booking.pickup_lng!=null?booking.pickup_lat+","+booking.pickup_lng:String(booking.pickup_address||"").trim();
+    const pickupPoint=booking.pickup_lat!=null&&booking.pickup_lng!=null?{lat:Number(booking.pickup_lat),lng:Number(booking.pickup_lng),address:String(booking.pickup_address||"Titik penjemputan")}:null;
     const destinationPoint=booking.destination_lat!=null&&booking.destination_lng!=null?{lat:Number(booking.destination_lat),lng:Number(booking.destination_lng),address:String(booking.destination_address||booking.destination||"Tujuan pengantaran")}:null;
+    const tripStarted=["in_transit","awaiting_customer_confirmation"].includes(booking.status);
+    const liveTrackingTarget=tripStarted?destinationPoint:pickupPoint;
     const liveDriverPoint=booking.driver_live_lat!=null&&booking.driver_live_lng!=null?{lat:Number(booking.driver_live_lat),lng:Number(booking.driver_live_lng)}:null;
     const liveLocationUpdatedAt=booking.driver_live_updated_at?new Date(booking.driver_live_updated_at):null;
     const maps=pickup?"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(pickup):"";
@@ -552,17 +555,17 @@ export default function DashboardPengguna() {
       {booking.status==="pickup_started"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang menuju titik jemput Anda.</div>}
       {booking.status==="pickup_arrived"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sudah berada di lokasi. Silakan bersiap naik kendaraan.</div>}
       {booking.status==="in_transit"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang mengantarkan Anda menuju kota tujuan.</div>}
-      {["in_transit","awaiting_customer_confirmation"].includes(booking.status)&&<section style={{marginTop:11,padding:10,borderRadius:13,background:"#f4faf8",border:"1px solid #d9ebe4"}}>
+      {["pickup_started","pickup_arrived","in_transit","awaiting_customer_confirmation"].includes(booking.status)&&<section style={{marginTop:11,padding:10,borderRadius:13,background:"#f4faf8",border:"1px solid #d9ebe4"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:8}}>
-          <b style={{fontSize:12,color:"#176b5e"}}>Lokasi Kendaraan Mitra</b>
+          <b style={{fontSize:12,color:"#176b5e"}}>{tripStarted?"Lokasi Kendaraan Mitra menuju Tujuan":"Lokasi Mitra menuju Titik Jemput"}</b>
           <span style={{fontSize:10,fontWeight:900,color:liveDriverPoint?"#13734f":"#946200",background:liveDriverPoint?"#def5e9":"#fff4d8",padding:"5px 8px",borderRadius:20}}>{liveDriverPoint?"LIVE GPS":"MENUNGGU GPS"}</span>
         </div>
-        <TravelLiveTrackingMap driver={liveDriverPoint} destination={destinationPoint} height={220}/>
+        <TravelLiveTrackingMap driver={liveDriverPoint} destination={liveTrackingTarget} height={220}/>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginTop:7,flexWrap:"wrap"}}>
-          <span style={{fontSize:11,color:"#607487"}}>{liveDriverPoint?"Posisi kendaraan ditampilkan dari GPS mitra.":"Menunggu mitra mengirim posisi GPS pertama."}</span>
+          <span style={{fontSize:11,color:"#607487"}}>{liveDriverPoint?(tripStarted?"Posisi kendaraan ditampilkan dari GPS mitra menuju kota tujuan.":"Posisi kendaraan ditampilkan dari GPS mitra menuju titik jemput."):"Menunggu mitra mengirim posisi GPS pertama."}</span>
           {liveLocationUpdatedAt&&<span style={{fontSize:10,color:"#718394"}}>Diperbarui {liveLocationUpdatedAt.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</span>}
         </div>
-        <div style={{fontSize:10,color:"#8b8176",marginTop:5}}>Peta mengikuti posisi GPS terakhir dan lokasi pengantaran Anda.</div>
+        <div style={{fontSize:10,color:"#8b8176",marginTop:5}}>{tripStarted?"Peta mengikuti posisi GPS terakhir dan lokasi pengantaran Anda.":"Peta mengikuti posisi GPS terakhir menuju titik jemput Anda."}</div>
       </section>}
       {booking.status==="awaiting_customer_confirmation"&&<div style={{marginTop:8,display:"grid",gap:7}}>
         <div style={{fontSize:11,color:"#607487",lineHeight:1.45}}>Mitra menyatakan Anda sudah tiba. Pastikan perjalanan benar-benar selesai sebelum mengonfirmasi.</div>
