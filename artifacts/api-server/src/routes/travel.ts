@@ -277,7 +277,7 @@ async function ensureTravelTripSafetySchema() {
       WHEN EXISTS (
        SELECT 1 FROM travel_bookings b
        WHERE b.listing_id=t.listing_id
-        AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported','completed')
+        AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported')
       ) THEN CASE WHEN EXISTS (
        SELECT 1 FROM travel_bookings b
        WHERE b.listing_id=t.listing_id
@@ -293,7 +293,7 @@ async function ensureTravelTripSafetySchema() {
       ELSE 'completed'
      END,
      started_at=CASE
-      WHEN EXISTS (SELECT 1 FROM travel_bookings b WHERE b.listing_id=t.listing_id AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported','completed'))
+      WHEN EXISTS (SELECT 1 FROM travel_bookings b WHERE b.listing_id=t.listing_id AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported'))
       THEN COALESCE(t.started_at,NOW()) ELSE NULL END,
      completed_at=CASE
       WHEN NOT EXISTS (
