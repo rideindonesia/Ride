@@ -207,7 +207,7 @@ async function ensureTravelBookingLocationSchema() {
  await travelBookingLocationSchemaReady;
 }
 const categories = new Set(["schedule", "charter", "rental"]);
-const statuses = new Set(["accepted", "pickup_started", "pickup_arrived", "in_transit", "awaiting_customer_confirmation", "issue_reported", "rejected", "completed", "cancelled"]);
+const statuses = new Set(["accepted", "pickup_started", "pickup_arrived", "picked_up", "in_transit", "awaiting_customer_confirmation", "issue_reported", "no_show", "rejected", "completed", "cancelled"]);
 let travelAcceptedAtSchemaReady: Promise<unknown> | null = null;
 async function ensureTravelAcceptedAtSchema() {
  if (!travelAcceptedAtSchemaReady) {
@@ -237,7 +237,40 @@ async function ensureTravelTripSafetySchema() {
     speed DOUBLE PRECISION,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`))
-   .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_live_locations_provider_idx ON travel_booking_live_locations(provider_id, updated_at)`));
+   .then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_live_locations_provider_idx ON travel_booking_live_locations(provider_id, updated_at)`)
+   )
+   .then(() => db.execute(sql`CREATE TABLE IF NOT EXISTS travel_schedule_trips (
+    listing_id INTEGER PRIMARY KEY REFERENCES travel_listings(id) ON DELETE CASCADE,
+    provider_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(24) NOT NULL DEFAULT 'boarding',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`))
+   .then(() => db.execute(sql`
+    INSERT INTO travel_schedule_trips(listing_id,provider_id,status,started_at,completed_at)
+    SELECT l.id,l.provider_id,
+     CASE WHEN NOT EXISTS (
+      SELECT 1 FROM travel_bookings active
+      WHERE active.listing_id=l.id
+       AND active.payment_status IN ('paid','pending_verification')
+       AND active.status IN ('accepted','pickup_started','pickup_arrived','in_transit','picked_up')
+     ) THEN 'completed' ELSE 'in_transit' END,
+     COALESCE(MIN(b.created_at),NOW()),
+     CASE WHEN NOT EXISTS (
+      SELECT 1 FROM travel_bookings active
+      WHERE active.listing_id=l.id
+       AND active.payment_status IN ('paid','pending_verification')
+       AND active.status IN ('accepted','pickup_started','pickup_arrived','in_transit','picked_up')
+     ) THEN NOW() ELSE NULL END
+    FROM travel_listings l
+    JOIN travel_bookings b ON b.listing_id=l.id
+    WHERE l.category IN ('schedule','charter')
+     AND b.status IN ('in_transit','awaiting_customer_confirmation','issue_reported','completed')
+    GROUP BY l.id,l.provider_id
+    ON CONFLICT(listing_id) DO NOTHING
+   `));
  }
  await travelTripSafetySchemaReady;
 }
@@ -246,6 +279,27 @@ async function recordTravelStatusEvent(bookingId:number,fromStatus:string|null,t
 }
 async function notifyTravelTripUser(userId:number,title:string,body:string,url:string) {
  try { await sendPushToUsers([userId],{title,body,url}); } catch {}
+}
+async function maybeCompleteTravelScheduleTrip(listingId:number) {
+ await db.execute(sql`
+  UPDATE travel_schedule_trips t
+  SET status='completed',completed_at=COALESCE(t.completed_at,NOW()),updated_at=NOW()
+  WHERE t.listing_id=${listingId}
+   AND t.status='in_transit'
+   AND NOT EXISTS (
+    SELECT 1 FROM travel_bookings b
+    WHERE b.listing_id=t.listing_id
+     AND b.payment_status IN ('paid','pending_verification')
+     AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit')
+   )
+  RETURNING listing_id
+ `);
+ await db.execute(sql`
+  UPDATE travel_listings l SET is_active=false
+  WHERE l.id=${listingId}
+   AND l.category IN ('schedule','charter')
+   AND EXISTS(SELECT 1 FROM travel_schedule_trips t WHERE t.listing_id=l.id AND t.status='completed')
+ `);
 }
 async function deactivateTravelListingForBooking(bookingId:number) {
  await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=(SELECT listing_id FROM travel_bookings WHERE id=${bookingId})`);
@@ -335,12 +389,12 @@ router.get("/catalog", async (req, res) => {
  const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name, COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
  COALESCE((SELECT ROUND(AVG(o.rating)::numeric,1) FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL),0)::numeric(3,1) AS provider_rating,
  (SELECT COUNT(*)::int FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL) AS provider_rating_count,
- GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0),0)::int AS available_seats,
+ GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0),0)::int AS available_seats,
  COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.name,'photo_url',d.photo_url,'vehicle_photo_url',d.vehicle_photo_url,'vehicle_type',d.vehicle_type,'vehicle_brand',d.vehicle_brand,'vehicle_model',d.vehicle_model,'vehicle_color',d.vehicle_color,'plate_number',d.plate_number) ORDER BY d.name) FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=l.id AND d.is_active=true), '[]'::json) AS drivers
  FROM travel_listings l JOIN users u ON u.id=l.provider_id
  WHERE l.is_active=true AND (${category}='' OR l.category=${category})
  AND (l.departure_at IS NULL OR l.departure_at > now())
- AND (l.category='rental' OR l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0)>0)
+ AND (l.category='rental' OR l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)>0)
  ORDER BY l.departure_at ASC NULLS LAST,l.created_at DESC LIMIT 100`);
  res.json({listings:rows.rows});
 });
@@ -382,19 +436,20 @@ router.post("/listings", async (req,res) => {
 router.get("/provider/listings",async(req,res)=>{
  const id=getId(req,"mitraId");
  if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelTripSafetySchema();
  const rows=await db.execute(sql`
   SELECT l.*,
-   COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0)::int AS online_seats,
-   GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0),0)::int AS available_seats,
+   COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)::int AS online_seats,
+   GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0),0)::int AS available_seats,
    CASE
     WHEN l.departure_at IS NOT NULL AND l.departure_at<=now() THEN 'departed'
-    WHEN l.category<>'rental' AND l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled')),0)<=0 THEN 'full'
+    WHEN l.category<>'rental' AND l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)<=0 THEN 'full'
     WHEN NOT l.is_active THEN 'closed'
     ELSE 'open'
    END AS schedule_status
   FROM travel_listings l
   WHERE l.provider_id=${id}
-   AND NOT EXISTS(SELECT 1 FROM travel_bookings b WHERE b.listing_id=l.id AND b.status='completed')
+   AND NOT EXISTS(SELECT 1 FROM travel_schedule_trips t WHERE t.listing_id=l.id AND t.status='completed')
   ORDER BY l.departure_at DESC NULLS LAST,l.created_at DESC
  `);
  res.json({listings:rows.rows});
@@ -421,10 +476,10 @@ router.post("/bookings",async(req,res)=>{
    if(!valid.rows.length)return{error:"Driver tidak tersedia untuk layanan ini."};
    if(l.category==="rental"){
     if(!startDate||!endDate)return{error:"Tanggal rental wajib diisi."};
-    const rentalConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b WHERE b.driver_id=${driverId} AND b.status NOT IN ('rejected','cancelled') AND b.start_date < ${new Date(endDate)} AND b.end_date > ${new Date(startDate)}`);
+    const rentalConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b WHERE b.driver_id=${driverId} AND b.status NOT IN ('rejected','cancelled','no_show') AND b.start_date < ${new Date(endDate)} AND b.end_date > ${new Date(startDate)}`);
     if(Number(rentalConflict.rows[0]?.total??0)>0)return{error:"Driver sudah memiliki jadwal pada tanggal tersebut. Silakan pilih driver lain."};
    }else{
-    const travelConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b JOIN travel_listings other ON other.id=b.listing_id WHERE b.driver_id=${driverId} AND b.listing_id<>${listingId} AND b.status NOT IN ('rejected','cancelled') AND other.departure_at IS NOT NULL AND other.departure_at=${l.departure_at}`);
+    const travelConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b JOIN travel_listings other ON other.id=b.listing_id WHERE b.driver_id=${driverId} AND b.listing_id<>${listingId} AND b.status NOT IN ('rejected','cancelled','no_show') AND other.departure_at IS NOT NULL AND other.departure_at=${l.departure_at}`);
     if(Number(travelConflict.rows[0]?.total??0)>0)return{error:"Driver sudah memiliki jadwal pada waktu tersebut. Silakan pilih jadwal lain."};
    }
   }
@@ -443,13 +498,14 @@ router.get("/bookings/mine",async(req,res)=>{
  await ensureTravelTripSafetySchema();
  const rows=await db.execute(sql`
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
+   COALESCE((SELECT t.status FROM travel_schedule_trips t WHERE t.listing_id=l.id),'boarding') AS schedule_trip_status,
    u.name AS provider_name,u.phone AS provider_phone,
    COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
-   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
-   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
-   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.accuracy ELSE NULL END AS driver_live_accuracy,
-   CASE WHEN b.status IN ('in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
+   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
+   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
+   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.accuracy ELSE NULL END AS driver_live_accuracy,
+   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
   FROM travel_bookings b
   JOIN travel_listings l ON l.id=b.listing_id
   JOIN users u ON u.id=b.provider_id
@@ -466,11 +522,13 @@ router.get("/provider/bookings",async(req,res)=>{
  await ensureTravelTripSafetySchema();
  const rows=await db.execute(sql`
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
+   COALESCE((SELECT t.status FROM travel_schedule_trips t WHERE t.listing_id=l.id),'boarding') AS schedule_trip_status,
+   (SELECT e.created_at FROM travel_booking_status_events e WHERE e.booking_id=b.id AND e.to_status='pickup_arrived' ORDER BY e.created_at DESC LIMIT 1) AS pickup_arrived_at,
    u.name AS customer_name,u.phone AS customer_phone,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
-   CASE WHEN b.status IN ('pickup_started','pickup_arrived','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
-   CASE WHEN b.status IN ('pickup_started','pickup_arrived','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
-   CASE WHEN b.status IN ('pickup_started','pickup_arrived','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
   FROM travel_bookings b
   JOIN travel_listings l ON l.id=b.listing_id
   JOIN users u ON u.id=b.customer_id
@@ -500,7 +558,7 @@ router.post("/provider/bookings/:id/live-location",async(req,res)=>{
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
  if(booking.category==="rental")return res.status(400).json({error:"Pelacakan langsung hanya berlaku untuk Travel."});
- if(!["pickup_started","pickup_arrived","in_transit"].includes(String(booking.status)))return res.status(409).json({error:"Lokasi hanya dapat dibagikan saat mitra menuju titik jemput atau mengantar penumpang ke tujuan."});
+ if(!["pickup_started","pickup_arrived","picked_up","in_transit"].includes(String(booking.status)))return res.status(409).json({error:"Lokasi hanya dapat dibagikan saat mitra menuju titik jemput atau mengantar penumpang ke tujuan."});
  const optionalNumber=(value:any)=>value===null||value===undefined||value===""?null:(Number.isFinite(Number(value))?Number(value):null);
  const accuracy=optionalNumber(req.body?.accuracy),heading=optionalNumber(req.body?.heading),speed=optionalNumber(req.body?.speed);
  const saved=await db.execute(sql`
@@ -547,20 +605,22 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
  const providerId=getId(req,"mitraId");
  if(!providerId)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
  await ensureTravelAcceptedAtSchema();
+ await ensureTravelTripSafetySchema();
  const bookingId=Number(req.params.id);
  if(!Number.isInteger(bookingId)||bookingId<=0)return res.status(400).json({error:"Nomor pesanan tidak valid."});
  const requested=String(req.body?.status??"");
  if(!statuses.has(requested))return res.status(400).json({error:"Status tidak valid."});
- const found=await db.execute(sql`SELECT b.id,b.provider_id,b.customer_id,b.status,b.payment_status,b.booking_code,l.category,l.title FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId} AND b.provider_id=${providerId}`);
+ const found=await db.execute(sql`SELECT b.id,b.provider_id,b.customer_id,b.status,b.payment_status,b.booking_code,b.listing_id,l.category,l.title FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId} AND b.provider_id=${providerId}`);
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
  if(booking.category==="rental"){
   // Preserve the existing Rental transition behavior unchanged.
+  if(["picked_up","no_show"].includes(requested))return res.status(400).json({error:"Tahapan ini hanya berlaku untuk Travel."});
   if(requested==="pickup_started"){
    const accepted=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND provider_id=${providerId} AND payment_status=${"paid"} AND status=${"accepted"}`);
    if(!accepted.rows.length)return res.status(409).json({error:"Pesanan harus diterima dan pembayaran sudah diverifikasi sebelum penjemputan dimulai."});
    const updated=await db.execute(sql`UPDATE travel_bookings SET status=${"pickup_started"} WHERE id=${bookingId} AND provider_id=${providerId} AND status=${"accepted"} RETURNING *`);
-   if(!updated.rows.length)return res.status(409).json({error:"Status pesanan sudah berubah. Muat ulang daftar pesanan."});
+   if(!updated.rows.length)return res.status(409).json({error:"Status pesanan sudah berubah. Muat ulang pesanan."});
    return res.json({booking:updated.rows[0]});
   }
   if(requested==="accepted"){
@@ -571,9 +631,11 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
   if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan atau sudah diproses."});
   return res.json({booking:r.rows[0]});
  }
- const nextByCurrent:Record<string,string>={accepted:"pickup_started",pickup_started:"pickup_arrived",pickup_arrived:"in_transit",in_transit:"awaiting_customer_confirmation"};
  const fromStatus=String(booking.status);
  let note="";
+ if(requested==="in_transit"){
+  return res.status(409).json({error:"Mulai perjalanan dilakukan satu kali dari kartu jadwal, setelah seluruh penumpang aktif sudah dijemput."});
+ }
  if(requested==="accepted"){
   if(fromStatus!=="pending"||booking.payment_status!=="paid")return res.status(409).json({error:"Pesanan hanya dapat diterima setelah pembayaran diverifikasi admin."});
   note="Mitra menerima pesanan Travel.";
@@ -583,15 +645,26 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
  }else if(requested==="cancelled"){
   if(fromStatus!=="pending")return res.status(409).json({error:"Pesanan yang sudah diterima tidak dapat dibatalkan dari tindakan ini."});
   note="Mitra membatalkan pesanan sebelum penjemputan.";
+ }else if(requested==="no_show"){
+  if(fromStatus!=="pickup_arrived")return res.status(409).json({error:"Penumpang hanya dapat ditandai tidak hadir setelah mitra tiba di titik jemput."});
+  const arrived=await db.execute(sql`SELECT created_at FROM travel_booking_status_events WHERE booking_id=${bookingId} AND to_status=${"pickup_arrived"} ORDER BY created_at DESC LIMIT 1`);
+  const arrivedAt=arrived.rows[0]?.created_at?new Date(arrived.rows[0].created_at).getTime():0;
+  const waitMs=15*60*1000;
+  const remainingMs=waitMs-(Date.now()-arrivedAt);
+  if(!arrivedAt||remainingMs>0){
+   const remainingSeconds=Math.max(1,Math.ceil(remainingMs/1000));
+   return res.status(409).json({error:"Mitra wajib menunggu 15 menit sejak tiba. Sisa waktu tunggu "+Math.ceil(remainingSeconds/60)+" menit.",retryAfterSeconds:remainingSeconds});
+  }
+  note="Penumpang tidak hadir setelah mitra menunggu 15 menit di titik jemput.";
  }else{
+  const nextByCurrent:Record<string,string>={accepted:"pickup_started",pickup_started:"pickup_arrived",pickup_arrived:"picked_up",in_transit:"awaiting_customer_confirmation"};
   const expected=nextByCurrent[fromStatus];
-  if(expected!==requested)return res.status(409).json({error:"Tahapan perjalanan tidak sesuai. Muat ulang pesanan dan lanjutkan sesuai urutan."});
+  if(expected!==requested)return res.status(409).json({error:"Tahapan perjalanan belum sesuai. Selesaikan penjemputan penumpang ini sesuai urutan."});
   if(requested==="pickup_started")note="Mitra mulai menuju lokasi penjemputan.";
-  if(requested==="pickup_arrived")note="Mitra menyatakan sudah tiba di titik penjemputan.";
-  if(requested==="in_transit")note="Mitra memulai perjalanan menuju kota tujuan.";
-  if(requested==="awaiting_customer_confirmation")note="Mitra menyatakan telah tiba dan meminta konfirmasi penyelesaian dari pengguna.";
+  if(requested==="pickup_arrived")note="Mitra menyatakan sudah tiba di titik penjemputan. Masa tunggu 15 menit dimulai.";
+  if(requested==="picked_up")note="Mitra mengonfirmasi penumpang sudah naik kendaraan.";
+  if(requested==="awaiting_customer_confirmation")note="Mitra menyatakan penumpang ini telah tiba di titik antar dan meminta konfirmasi penyelesaian.";
  }
- await ensureTravelTripSafetySchema();
  const updated=await db.execute(sql`UPDATE travel_bookings SET status=${requested},accepted_at=CASE WHEN ${requested}=${"accepted"} THEN COALESCE(accepted_at,NOW()) ELSE accepted_at END WHERE id=${bookingId} AND provider_id=${providerId} AND status=${fromStatus} RETURNING *`);
  if(!updated.rows.length)return res.status(409).json({error:"Status pesanan sudah berubah. Muat ulang pesanan."});
  await recordTravelStatusEvent(bookingId,fromStatus,requested,"mitra",providerId,note);
@@ -600,13 +673,70 @@ router.patch("/provider/bookings/:id",async(req,res)=>{
   rejected:{title:"Pesanan Travel ditolak mitra",body:"Mitra belum dapat menerima pesanan "+booking.booking_code+"."},
   cancelled:{title:"Pesanan Travel dibatalkan",body:"Pesanan "+booking.booking_code+" dibatalkan sebelum penjemputan."},
   pickup_started:{title:"Mitra sedang menuju lokasi jemput",body:"Mitra sedang menuju titik penjemputan Anda untuk pesanan "+booking.booking_code+"."},
-  pickup_arrived:{title:"Mitra sudah tiba di titik jemput",body:"Mitra menyatakan sudah tiba. Silakan bersiap untuk naik kendaraan."},
-  in_transit:{title:"Perjalanan Travel dimulai",body:"Perjalanan Anda menuju "+booking.title+" sedang berlangsung."},
-  awaiting_customer_confirmation:{title:"Konfirmasi perjalanan diperlukan",body:"Mitra menyatakan perjalanan telah selesai. Periksa perjalanan lalu konfirmasi atau laporkan masalah."}
+  pickup_arrived:{title:"Mitra sudah tiba di titik jemput",body:"Mitra telah tiba di lokasi penjemputan Anda. Masa tunggu 15 menit dimulai."},
+  picked_up:{title:"Anda sudah dijemput mitra",body:"Mitra mengonfirmasi Anda sudah naik. Mitra akan menyelesaikan penjemputan penumpang lain sebelum berangkat ke tujuan."},
+  no_show:{title:"Penumpang ditandai tidak hadir",body:"Mitra menyatakan Anda tidak hadir setelah menunggu 15 menit di titik jemput. Hubungi mitra atau admin RIDE bila informasi ini tidak tepat."},
+  awaiting_customer_confirmation:{title:"Konfirmasi pengantaran diperlukan",body:"Mitra menyatakan Anda telah tiba di titik antar. Periksa perjalanan lalu konfirmasi atau laporkan masalah."}
  };
  const notice=messages[requested];
  if(notice)await notifyTravelTripUser(Number(booking.customer_id),notice.title,notice.body,"/travel");
+ if(requested==="awaiting_customer_confirmation")await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
  res.json({booking:updated.rows[0]});
+});
+
+router.post("/provider/listings/:id/start-trip",async(req,res)=>{
+ const providerId=getId(req,"mitraId");
+ if(!providerId)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const listingId=Number(req.params.id);
+ if(!Number.isInteger(listingId)||listingId<=0)return res.status(400).json({error:"Nomor jadwal tidak valid."});
+ const result=await db.transaction(async(tx:any)=>{
+  const listingRows=await tx.execute(sql`SELECT id,category FROM travel_listings WHERE id=${listingId} AND provider_id=${providerId} FOR UPDATE`);
+  const listing:any=listingRows.rows[0];
+  if(!listing)return {error:"Jadwal tidak ditemukan.",status:404};
+  if(!["schedule","charter"].includes(String(listing.category)))return {error:"Mulai perjalanan bersama hanya berlaku untuk Travel.",status:400};
+  const currentTrip=await tx.execute(sql`SELECT status FROM travel_schedule_trips WHERE listing_id=${listingId} FOR UPDATE`);
+  if(currentTrip.rows[0]&&currentTrip.rows[0].status!=="boarding")return {error:"Perjalanan untuk jadwal ini sudah dimulai atau sudah selesai.",status:409};
+  const bookings=await tx.execute(sql`
+   SELECT id,status,payment_status
+   FROM travel_bookings
+   WHERE listing_id=${listingId}
+    AND payment_status IN ('paid','pending_verification')
+    AND status NOT IN ('rejected','cancelled','no_show','completed')
+   ORDER BY created_at ASC
+   FOR UPDATE
+  `);
+  const passengers=bookings.rows as any[];
+  if(!passengers.length)return {error:"Belum ada penumpang dengan pembayaran terverifikasi untuk diberangkatkan.",status:409};
+  const notBoarded=passengers.filter((passenger:any)=>passenger.status!=="picked_up");
+  if(notBoarded.length){
+   return {error:notBoarded.length+" pesanan belum dijemput atau belum siap. Jemput semua penumpang aktif terlebih dahulu.",status:409,notBoarded:notBoarded.length};
+  }
+  await tx.execute(sql`
+   INSERT INTO travel_schedule_trips(listing_id,provider_id,status)
+   VALUES(${listingId},${providerId},'boarding')
+   ON CONFLICT(listing_id) DO NOTHING
+  `);
+  const updated=await tx.execute(sql`
+   UPDATE travel_bookings SET status='in_transit'
+   WHERE listing_id=${listingId}
+    AND payment_status IN ('paid','pending_verification')
+    AND status='picked_up'
+   RETURNING id,customer_id,booking_code
+  `);
+  if(!updated.rows.length)return {error:"Tidak ada penumpang yang siap diberangkatkan. Muat ulang daftar pesanan.",status:409};
+  for(const passenger of updated.rows as any[]){
+   await tx.execute(sql`INSERT INTO travel_booking_status_events(booking_id,from_status,to_status,actor_role,actor_id,note) VALUES(${Number(passenger.id)},'picked_up','in_transit','mitra',${providerId},'Mitra memulai perjalanan bersama setelah seluruh penumpang aktif dijemput.')`);
+  }
+  const started=await tx.execute(sql`UPDATE travel_schedule_trips SET status='in_transit',started_at=COALESCE(started_at,NOW()),updated_at=NOW() WHERE listing_id=${listingId} AND status='boarding' RETURNING status`);
+  if(!started.rows.length)return {error:"Status jadwal sudah berubah. Muat ulang daftar pesanan.",status:409};
+  return {passengers:updated.rows};
+ });
+ if(result.error)return res.status(Number(result.status)||409).json({error:result.error,notBoarded:result.notBoarded||0});
+ for(const passenger of result.passengers as any[]){
+  await notifyTravelTripUser(Number(passenger.customer_id),"Perjalanan Travel dimulai","Semua penumpang sudah dijemput. Kendaraan mulai berangkat menuju tujuan.","/travel");
+ }
+ res.json({ok:true,startedPassengers:(result.passengers as any[]).length});
 });
 let travelChatSchemaReady: Promise<unknown> | null = null;
 async function ensureTravelChatSchema() {
@@ -728,9 +858,9 @@ router.patch("/provider/listings/:id",async(req,res)=>{
  if(!existing.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});
  const current:any=existing.rows[0];
  if(current.departure_at&&new Date(current.departure_at).getTime()<=Date.now())return res.status(409).json({error:"Jadwal sudah melewati waktu keberangkatan dan tidak dapat diubah."});
- const booked=await db.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS online_seats FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN ('rejected','cancelled')`);
+ const booked=await db.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS online_seats FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN ('rejected','cancelled','no_show')`);
  if(Number((booked.rows[0] as any)?.online_seats||0)>0)return res.status(409).json({error:"Jadwal tidak dapat ditutup atau dibuka kembali karena sudah ada penumpang yang memesan."});
- const r=await db.execute(sql`UPDATE travel_listings SET is_active=${req.body.isActive} WHERE id=${listingId} AND provider_id=${id} AND (departure_at IS NULL OR departure_at>now()) AND NOT EXISTS(SELECT 1 FROM travel_bookings b WHERE b.listing_id=${listingId} AND b.status NOT IN ('rejected','cancelled')) RETURNING *`);
+ const r=await db.execute(sql`UPDATE travel_listings SET is_active=${req.body.isActive} WHERE id=${listingId} AND provider_id=${id} AND (departure_at IS NULL OR departure_at>now()) AND NOT EXISTS(SELECT 1 FROM travel_bookings b WHERE b.listing_id=${listingId} AND b.status NOT IN ('rejected','cancelled','no_show')) RETURNING *`);
  if(!r.rows.length)return res.status(409).json({error:"Jadwal tidak dapat diubah. Muat ulang daftar jadwal."});
  res.json({listing:r.rows[0]});
 });
@@ -767,6 +897,7 @@ router.post("/bookings/:id/confirm-completion",async(req,res)=>{
  await recordTravelStatusEvent(bookingId,"awaiting_customer_confirmation","completed","pengguna",customerId,"Pengguna mengonfirmasi perjalanan telah selesai.");
  await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=${Number(booking.listing_id)}`);
  await notifyTravelTripUser(Number(booking.provider_id),"Pengguna mengonfirmasi perjalanan selesai","Pesanan "+booking.booking_code+" telah dikonfirmasi selesai oleh pengguna.","/mitra/travel");
+ await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
  res.json({ok:true,booking:changed.rows[0]});
 });
 router.post("/bookings/:id/report-issue",async(req,res)=>{
@@ -789,6 +920,7 @@ router.post("/bookings/:id/report-issue",async(req,res)=>{
  await db.execute(sql`INSERT INTO travel_booking_issues(booking_id,customer_id,reason,description,status) VALUES(${bookingId},${customerId},${reason},${description},${"open"})`);
  await recordTravelStatusEvent(bookingId,"awaiting_customer_confirmation","issue_reported","pengguna",customerId,"Pengguna melaporkan masalah: "+reason+". "+description);
  await notifyTravelTripUser(Number(booking.provider_id),"Pengguna melaporkan masalah perjalanan","Pesanan "+booking.booking_code+" dilaporkan bermasalah dan sedang menunggu tinjauan admin.","/mitra/travel");
+ await maybeCompleteTravelScheduleTrip(Number(booking.listing_id));
  res.status(201).json({ok:true,booking:changed.rows[0]});
 });
 router.patch("/bookings/:id/cancel",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const r=await db.execute(sql`UPDATE travel_bookings SET status=${"cancelled"} WHERE id=${Number(req.params.id)} AND customer_id=${id} AND status=${"pending"} RETURNING *`);if(!r.rows.length)return res.status(409).json({error:"Pesanan tidak dapat dibatalkan dari status saat ini."});res.json({booking:r.rows[0]});});
