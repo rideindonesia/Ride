@@ -336,7 +336,7 @@ async function autoCompleteExpiredTravelBookings() {
     'Otomatis selesai setelah 3 jam tanpa konfirmasi atau laporan masalah.'
    FROM completed
    RETURNING booking_id
-  ),
+  )
   SELECT c.id,c.provider_id,c.customer_id,c.booking_code,c.listing_id
   FROM completed c
   JOIN logged e ON e.booking_id=c.id
