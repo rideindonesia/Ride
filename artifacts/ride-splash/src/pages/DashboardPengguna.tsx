@@ -204,6 +204,7 @@ export default function DashboardPengguna() {
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
   const [travelBookings, setTravelBookings] = useState<any[]>([]);
   const [travelProofBusyId, setTravelProofBusyId] = useState<number | null>(null);
+  const [expandedTravelTicketId, setExpandedTravelTicketId] = useState<number | null>(null);
   const [travelChatBookingId,setTravelChatBookingId]=useState<number|null>(null);
   const [travelChatMessages,setTravelChatMessages]=useState<any[]>([]);
   const [travelChatInput,setTravelChatInput]=useState("");
@@ -457,7 +458,11 @@ export default function DashboardPengguna() {
       <div style={{display:"flex",flexWrap:"wrap",gap:"4px 8px",paddingLeft:22,marginTop:5,color:"#8b8176",fontSize:11}}>
         <span>▣ {date?date.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):""}</span><span>◷ {date?date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"--:--"}</span><span>· {qty} penumpang · {qty} kursi</span>
       </div>
-      <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/><div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3,marginBottom:7}}>DATA MITRA SERTA KENDARAANNYA</div>
+      <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:7}}>
+        <div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3}}>DATA MITRA</div>
+        {booking.payment_status==="paid"&&booking.booking_code&&<button type="button" onClick={()=>setExpandedTravelTicketId(current=>current===Number(booking.id)?null:Number(booking.id))} aria-expanded={expandedTravelTicketId===Number(booking.id)} style={{border:0,borderRadius:18,padding:"6px 12px",background:expandedTravelTicketId===Number(booking.id)?"#dcefe9":"#fff1c7",color:expandedTravelTicketId===Number(booking.id)?"#176b5e":"#956027",fontSize:11,fontWeight:900,whiteSpace:"nowrap",cursor:"pointer"}}>🎟 {expandedTravelTicketId===Number(booking.id)?"Tutup E-Tiket":"Lihat E-Tiket"}</button>}
+      </div>
       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"nowrap"}}>
         {booking.driver_photo_url?<img src={booking.driver_photo_url} alt="Foto pengemudi" style={{width:42,height:42,borderRadius:"50%",objectFit:"cover",flexShrink:0}}/>:<div style={{width:42,height:42,borderRadius:"50%",background:"#eaf3f1",color:"#1b7667",display:"grid",placeItems:"center",fontWeight:900,flexShrink:0}}>{String(driver).charAt(0).toUpperCase()}</div>}
         {booking.driver_vehicle_photo_url?<img src={booking.driver_vehicle_photo_url} alt="Foto kendaraan" style={{width:58,height:42,borderRadius:9,objectFit:"cover",flexShrink:0}}/>:<div style={{width:58,height:42,borderRadius:9,background:"#f0f4f7",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>}
@@ -480,7 +485,16 @@ export default function DashboardPengguna() {
         {travelProofBusyId===booking.id&&<div style={{fontSize:11,color:"#607487",marginTop:5}}>Mengunggah bukti transfer...</div>}
       </div>}
       {booking.payment_status==="pending_verification"&&<div style={{marginTop:9,padding:10,borderRadius:10,background:"#fff8e8",color:"#875b15",fontSize:11,fontWeight:700}}>⏳ Bukti transfer diterima. Menunggu admin mengonfirmasi pembayaran.</div>}
-      {booking.payment_status==="paid"&&<div style={{marginTop:10,padding:10,borderRadius:11,border:"1.5px solid #168b78",background:"linear-gradient(145deg,#effaf6,#fff)"}}><div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b style={{fontSize:11,letterSpacing:.8,color:"#176b5e"}}>E-TIKET RIDE TRAVEL</b><span style={{fontSize:10,fontWeight:800,color:"#168b78"}}>TERVERIFIKASI</span></div><div style={{fontSize:17,fontWeight:900,letterSpacing:.8,color:"#163247",marginTop:5}}>{booking.booking_code}</div></div>}
+      {booking.payment_status==="paid"&&booking.booking_code&&expandedTravelTicketId===Number(booking.id)&&<div style={{marginTop:10,padding:13,borderRadius:13,border:"1.5px solid #168b78",background:"linear-gradient(145deg,#effaf6,#fff)"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+          <b style={{fontSize:11,letterSpacing:.8,color:"#176b5e"}}>E-TIKET RIDE TRAVEL</b>
+          <span style={{fontSize:10,fontWeight:900,color:"#168b78"}}>TERVERIFIKASI</span>
+        </div>
+        <div style={{fontSize:19,fontWeight:900,letterSpacing:1,color:"#163247",marginTop:7,overflowWrap:"anywhere"}}>{booking.booking_code}</div>
+        <div style={{fontSize:13,fontWeight:800,color:"#294c5b",lineHeight:1.4,marginTop:8}}>{booking.origin} → {booking.destination}</div>
+        <div style={{fontSize:11,color:"#70818a",marginTop:6}}>{date?date.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):""} · {date?date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":""} · {qty} kursi</div>
+        <div style={{fontSize:11,color:"#28715f",marginTop:9}}>Tunjukkan e-tiket ini kepada mitra saat keberangkatan.</div>
+      </div>}
       <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,fontSize:13,color:"#8b8176"}}><span>Total trip</span><b style={{fontSize:16,color:"#27231f"}}>{fmtRp(Number(booking.total_amount))}</b></div>
       <div style={{width:"100%",marginTop:11,borderRadius:28,background:booking.status==="accepted"?"linear-gradient(120deg,#b76b30,#96501f)":booking.status==="pickup_started"?"linear-gradient(120deg,#168b78,#116d62)":"#edf3f5",color:["accepted","pickup_started"].includes(booking.status)?"#fff":"#526b7a",padding:"10px 9px",fontSize:13,fontWeight:900,textAlign:"center"}}>{booking.status==="accepted"?"⊙  Menunggu Dijemput Mitra":status}</div>
     </div>;
