@@ -613,13 +613,11 @@ export default function DashboardPengguna() {
       {booking.status==="issue_reported"&&<div style={{marginTop:8,padding:10,borderRadius:10,background:"#fff7f6",color:"#a43c33",fontSize:11,fontWeight:700,lineHeight:1.45}}>Laporan Anda sudah diterima. Pesanan ditahan dan sedang ditinjau admin. Anda tidak perlu mengonfirmasi sampai admin memberikan keputusan.</div>}
     </div>;
   };
-  useEffect(() => { void refreshTravelBookings(); }, []);
   useEffect(() => {
-    if (activeTab !== "pesanan") return;
     void refreshTravelBookings();
     const timer = window.setInterval(() => { void refreshTravelBookings(); }, 5000);
     return () => window.clearInterval(timer);
-  }, [activeTab]);
+  }, []);
 
   useEffect(() => {
     if(travelChatBookingId===null){setTravelChatMessages([]);return;}
