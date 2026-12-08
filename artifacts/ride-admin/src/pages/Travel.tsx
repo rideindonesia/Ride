@@ -30,7 +30,7 @@ export default function TravelAdmin() {
   const [tripAuditBookingId, setTripAuditBookingId] = useState<number | null>(null);
   const [tripAudit, setTripAudit] = useState<any>(null);
   const [tripAuditLoading, setTripAuditLoading] = useState(false);
-  const [tripDecision, setTripDecision] = useState<"completed" | "cancelled" | "awaiting_customer_confirmation">("completed");
+  const [tripDecision, setTripDecision] = useState<"completed" | "cancelled" | "awaiting_customer_confirmation" | "resume_trip">("completed");
   const [tripResolutionNote, setTripResolutionNote] = useState("");
   const [tripResolving, setTripResolving] = useState(false);
   const load = async () => {
@@ -84,6 +84,7 @@ export default function TravelAdmin() {
     try {
       const result = await api.get<any>("/travel/admin/bookings/" + id + "/trip-audit");
       setTripAudit(result);
+      setTripDecision(result.issues?.some((issue:any)=>issue.reason==="pickup_not_received"&&issue.status==="open")?"resume_trip":"completed");
     } catch (e: any) {
       setError(e.message || "Riwayat perjalanan gagal dimuat.");
     } finally { setTripAuditLoading(false); }
@@ -106,6 +107,8 @@ export default function TravelAdmin() {
     accepted: "Mitra menerima pesanan",
     pickup_started: "Mitra menuju lokasi jemput",
     pickup_arrived: "Mitra tiba di titik jemput",
+    picked_up: "Sudah dijemput — menunggu penumpang lain",
+    no_show: "Penumpang tidak hadir",
     in_transit: "Dalam perjalanan",
     awaiting_customer_confirmation: "Menunggu konfirmasi pengguna",
     issue_reported: "Dilaporkan pengguna",
@@ -215,7 +218,7 @@ export default function TravelAdmin() {
             <h3 className="font-bold text-gray-800 mb-2">Laporan masalah</h3>
             {tripAudit.issues?.length ? <div className="space-y-3 mb-5">
               {tripAudit.issues.map((issue: any) => <div key={issue.id} className="rounded-xl border p-3">
-                <div className="flex justify-between gap-2 flex-wrap"><b className="text-sm text-gray-800">{issue.reason}</b><span className={issue.status === "open" ? "text-xs rounded-full px-2 py-1 bg-red-100 text-red-800" : "text-xs rounded-full px-2 py-1 bg-green-100 text-green-800"}>{issue.status === "open" ? "Belum ditangani" : "Sudah ditinjau"}</span></div>
+                <div className="flex justify-between gap-2 flex-wrap"><b className="text-sm text-gray-800">{issue.reason === "pickup_not_received" ? "Penumpang menyatakan belum dijemput" : issue.reason}</b><span className={issue.status === "open" ? "text-xs rounded-full px-2 py-1 bg-red-100 text-red-800" : "text-xs rounded-full px-2 py-1 bg-green-100 text-green-800"}>{issue.status === "open" ? "Belum ditangani" : "Sudah ditinjau"}</span></div>
                 <p className="text-sm text-gray-700 mt-2 whitespace-pre-wrap">{issue.description}</p>
                 <div className="text-xs text-gray-400 mt-2">Dilaporkan {formatDatetime(issue.created_at)}</div>
                 {issue.resolution_note && <div className="mt-2 rounded bg-green-50 p-2 text-sm text-green-800">Keputusan admin: {issue.resolution_note}</div>}
@@ -224,11 +227,17 @@ export default function TravelAdmin() {
             {tripAudit.booking.status === "issue_reported" && tripAudit.issues?.some((issue: any) => issue.status === "open") && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
               <h3 className="font-bold text-amber-900">Keputusan admin</h3>
               <p className="text-xs text-amber-800 mt-1">Pilih hasil peninjauan dan tulis catatan. Keputusan ini akan dikirim ke akun pengguna dan mitra.</p>
+              {tripAudit.issues?.some((issue:any)=>issue.reason==="pickup_not_received"&&issue.status==="open")&&<p className="text-xs text-amber-900 mt-2">Penumpang menyangkal konfirmasi sudah dijemput. Periksa kronologi waktu, catatan GPS yang tersedia, dan keterangan kedua pihak sebelum menentukan hasil.</p>}
               <label className="block text-xs font-semibold text-gray-700 mt-3">Hasil peninjauan
                 <select value={tripDecision} onChange={event => setTripDecision(event.target.value as any)} className="block w-full border rounded-lg p-2 mt-1 bg-white">
-                  <option value="completed">Tandai perjalanan selesai</option>
-                  <option value="cancelled">Batalkan pesanan setelah peninjauan</option>
-                  <option value="awaiting_customer_confirmation">Kembalikan ke pengguna untuk konfirmasi</option>
+                  {tripAudit.issues?.some((issue: any) => issue.reason === "pickup_not_received" && issue.status === "open") ? <>
+                    <option value="resume_trip">Admin memastikan penumpang sudah dijemput — lanjutkan perjalanan</option>
+                    <option value="cancelled">Admin memastikan penumpang belum dijemput — batalkan pesanan</option>
+                  </> : <>
+                    <option value="completed">Tandai perjalanan selesai</option>
+                    <option value="cancelled">Batalkan pesanan setelah peninjauan</option>
+                    <option value="awaiting_customer_confirmation">Kembalikan ke pengguna untuk konfirmasi</option>
+                  </>}
                 </select>
               </label>
               <label className="block text-xs font-semibold text-gray-700 mt-3">Catatan keputusan (wajib, minimal 8 karakter)
