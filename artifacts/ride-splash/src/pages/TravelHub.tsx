@@ -579,7 +579,7 @@ const startScheduledTrip=async(listingId:number)=>{
 </section>}
 {visibleTravelGroups.map(({key,members}:any)=>{
 const isTerminal=(booking:any)=>["completed","rejected","cancelled","no_show"].includes(String(booking.status||""));
-const totalSeats=members.filter((booking:any)=>!["rejected","cancelled","no_show"].includes(booking.status)).reduce((sum:number,booking:any)=>sum+Math.max(1,Number(booking.quantity)||1),0);
+const totalSeats=members.reduce((sum:number,booking:any)=>sum+Math.max(1,Number(booking.quantity)||1),0);
 const totalTrip=members.reduce((sum:number,booking:any)=>sum+Number(booking.total_amount||0),0);
 const representative=members.find((booking:any)=>booking.payment_status==="paid")??members[0];
 const departure=representative?.departure_at?new Date(representative.departure_at):null;
