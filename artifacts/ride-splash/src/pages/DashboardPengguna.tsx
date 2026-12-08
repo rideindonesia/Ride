@@ -204,6 +204,7 @@ export default function DashboardPengguna() {
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
   const [travelBookings, setTravelBookings] = useState<any[]>([]);
+  const lastTravelBookingStatusesRef = useRef<Record<number,string>>({});
   const [travelProofBusyId, setTravelProofBusyId] = useState<number | null>(null);
   const [travelConfirmBusyId, setTravelConfirmBusyId] = useState<number | null>(null);
   const [travelPickupReportBusyId, setTravelPickupReportBusyId] = useState<number | null>(null);
@@ -444,7 +445,18 @@ export default function DashboardPengguna() {
       const response = await fetch("/api/travel/bookings/mine", { credentials: "include", cache: "no-store" });
       if (!response.ok) return;
       const data = await response.json();
-      setTravelBookings((Array.isArray(data.bookings) ? data.bookings : []).filter((booking: any) => booking.category !== "rental"));
+      const bookings=(Array.isArray(data.bookings) ? data.bookings : []).filter((booking: any) => booking.category !== "rental");
+      const nextStatuses:Record<number,string>={};
+      for(const booking of bookings){
+        const bookingId=Number(booking.id);
+        const currentStatus=String(booking.status||"");
+        if(currentStatus==="picked_up"&&lastTravelBookingStatusesRef.current[bookingId]!=="picked_up"){
+          showToast({icon:"🚐",title:"Mitra menyatakan Anda sudah dijemput",body:"Periksa status pesanan. Jika Anda belum dijemput, pilih “Saya Belum Dijemput — Laporkan ke RIDE”.",color:"green"});
+        }
+        if(Number.isInteger(bookingId)&&bookingId>0)nextStatuses[bookingId]=currentStatus;
+      }
+      lastTravelBookingStatusesRef.current=nextStatuses;
+      setTravelBookings(bookings);
     } catch {}
   };
 
