@@ -486,6 +486,45 @@ router.patch("/admin/vehicles/:id/status",async(req,res)=>{
  if(!updated.rows.length)return res.status(404).json({error:"Pengajuan kendaraan tidak ditemukan atau sudah diproses."});
  res.json({ok:true,vehicle:updated.rows[0]});
 });
+router.get("/admin/bookings/:id/trip-audit",async(req,res)=>{
+ const adminId=getAdminId(req);
+ if(!adminId)return res.status(401).json({error:"Akses admin diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const bookingId=Number(req.params.id);
+ const booking=await db.execute(sql`SELECT b.id,b.booking_code,b.status,b.payment_status,b.total_amount,b.quantity,b.pickup_address,b.destination_address,l.category,l.origin,l.destination,l.departure_at,c.name AS customer_name,p.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users c ON c.id=b.customer_id JOIN users p ON p.id=b.provider_id WHERE b.id=${bookingId}`);
+ if(!booking.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan."});
+ const [events,issues]=await Promise.all([
+  db.execute(sql`SELECT e.id,e.from_status,e.to_status,e.actor_role,e.actor_id,e.note,e.created_at,u.name AS actor_name FROM travel_booking_status_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.booking_id=${bookingId} ORDER BY e.created_at ASC`),
+  db.execute(sql`SELECT i.id,i.reason,i.description,i.status,i.resolution_note,i.created_at,i.resolved_at,u.name AS customer_name FROM travel_booking_issues i LEFT JOIN users u ON u.id=i.customer_id WHERE i.booking_id=${bookingId} ORDER BY i.created_at DESC`)
+ ]);
+ res.json({booking:booking.rows[0],events:events.rows,issues:issues.rows});
+});
+router.patch("/admin/bookings/:id/trip-resolution",async(req,res)=>{
+ const adminId=getAdminId(req);
+ if(!adminId)return res.status(401).json({error:"Akses admin diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const bookingId=Number(req.params.id);
+ const decision=String(req.body?.decision??"");
+ const note=String(req.body?.note??"").trim().slice(0,2000);
+ if(!["completed","cancelled","awaiting_customer_confirmation"].includes(decision))return res.status(400).json({error:"Keputusan admin tidak valid."});
+ if(note.length<8)return res.status(400).json({error:"Catatan keputusan minimal 8 karakter."});
+ const bookingResult=await db.execute(sql`SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId}`);
+ const booking:any=bookingResult.rows[0];
+ if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
+ if(booking.category==="rental")return res.status(400).json({error:"Penyelesaian sengketa bertahap ini hanya berlaku untuk Travel."});
+ if(booking.status!=="issue_reported")return res.status(409).json({error:"Pesanan ini tidak sedang menunggu tinjauan masalah admin."});
+ const issueResult=await db.execute(sql`SELECT id FROM travel_booking_issues WHERE booking_id=${bookingId} AND status=${"open"} ORDER BY created_at DESC LIMIT 1`);
+ const issue:any=issueResult.rows[0];
+ if(!issue)return res.status(409).json({error:"Laporan masalah aktif tidak ditemukan."});
+ const changed=await db.execute(sql`UPDATE travel_bookings SET status=${decision} WHERE id=${bookingId} AND status=${"issue_reported"} RETURNING *`);
+ if(!changed.rows.length)return res.status(409).json({error:"Status pesanan berubah. Muat ulang halaman."});
+ await db.execute(sql`UPDATE travel_booking_issues SET status=${"resolved"},resolution_note=${note},resolved_by=${adminId},resolved_at=NOW() WHERE id=${Number(issue.id)} AND status=${"open"}`);
+ await recordTravelStatusEvent(bookingId,"issue_reported",decision,"admin",adminId,"Keputusan admin: "+note);
+ const finalMessage=decision==="completed"?"Admin menetapkan perjalanan selesai setelah meninjau laporan.":decision==="cancelled"?"Admin menyelesaikan laporan dengan membatalkan pesanan.":"Admin mengembalikan pesanan agar pengguna dapat mengonfirmasi penyelesaian."; 
+ await notifyTravelTripUser(Number(booking.customer_id),"Hasil peninjauan masalah Travel",finalMessage,"/travel");
+ await notifyTravelTripUser(Number(booking.provider_id),"Hasil peninjauan masalah Travel",finalMessage,"/mitra/travel");
+ res.json({ok:true,booking:changed.rows[0]});
+});
 router.get("/admin/overview",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const [l,b]=await Promise.all([db.execute(sql`SELECT COUNT(*)::int AS total FROM travel_listings`),db.execute(sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='pending')::int AS pending FROM travel_bookings`)]);const recent=await db.execute(sql`SELECT b.*,l.title,l.category,c.name AS customer_name,p.name AS provider_name FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users c ON c.id=b.customer_id JOIN users p ON p.id=b.provider_id ORDER BY b.created_at DESC LIMIT 100`);res.json({totalListings:l.rows[0]?.total??0,totalBookings:b.rows[0]?.total??0,pendingBookings:b.rows[0]?.pending??0,bookings:recent.rows});});
 
 router.patch("/provider/listings/:id",async(req,res)=>{const id=getId(req,"mitraId");if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});const listingId=Number(req.params.id);if(typeof req.body?.offlineSeats==="number"){const row=await db.execute(sql`SELECT seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id}`);if(!row.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});const seats=Math.max(0,Math.min(Number(row.rows[0].seats),Math.floor(req.body.offlineSeats)));const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=seats THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);return res.json({listing:r.rows[0]});}if(typeof req.body?.isActive!=="boolean")return res.status(400).json({error:"Pilih tindakan jadwal."});const r=await db.execute(sql`UPDATE travel_listings SET is_active=${req.body.isActive} WHERE id=${listingId} AND provider_id=${id} AND (departure_at IS NULL OR departure_at>now()) RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan atau sudah berangkat."});res.json({listing:r.rows[0]});});
@@ -504,6 +543,46 @@ router.get("/bookings/:id/ticket",async(req,res)=>{
   return res.status(409).json({error:"E-tiket tersedia setelah pembayaran Travel diverifikasi admin."});
  }
  res.json({ticket});
+});
+router.post("/bookings/:id/confirm-completion",async(req,res)=>{
+ const customerId=getId(req,"penggunaId");
+ if(!customerId)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const bookingId=Number(req.params.id);
+ const found=await db.execute(sql`SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId} AND b.customer_id=${customerId}`);
+ const booking:any=found.rows[0];
+ if(!booking)return res.status(404).json({error:"Pesanan Travel tidak ditemukan."});
+ if(booking.category==="rental")return res.status(400).json({error:"Konfirmasi dua sisi ini hanya berlaku untuk Travel."});
+ if(booking.status!=="awaiting_customer_confirmation")return res.status(409).json({error:"Konfirmasi hanya tersedia setelah mitra menyatakan perjalanan selesai."});
+ const openIssue=await db.execute(sql`SELECT id FROM travel_booking_issues WHERE booking_id=${bookingId} AND status=${"open"} ORDER BY created_at DESC LIMIT 1`);
+ if(openIssue.rows.length)return res.status(409).json({error:"Laporan masalah masih ditinjau admin. Pesanan belum dapat diselesaikan."});
+ const changed=await db.execute(sql`UPDATE travel_bookings SET status=${"completed"} WHERE id=${bookingId} AND customer_id=${customerId} AND status=${"awaiting_customer_confirmation"} RETURNING *`);
+ if(!changed.rows.length)return res.status(409).json({error:"Status pesanan berubah. Muat ulang daftar pesanan."});
+ await recordTravelStatusEvent(bookingId,"awaiting_customer_confirmation","completed","pengguna",customerId,"Pengguna mengonfirmasi perjalanan telah selesai.");
+ await notifyTravelTripUser(Number(booking.provider_id),"Pengguna mengonfirmasi perjalanan selesai","Pesanan "+booking.booking_code+" telah dikonfirmasi selesai oleh pengguna.","/mitra/travel");
+ res.json({ok:true,booking:changed.rows[0]});
+});
+router.post("/bookings/:id/report-issue",async(req,res)=>{
+ const customerId=getId(req,"penggunaId");
+ if(!customerId)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ await ensureTravelTripSafetySchema();
+ const bookingId=Number(req.params.id);
+ const reason=String(req.body?.reason??"").trim().slice(0,100);
+ const description=String(req.body?.description??"").trim().slice(0,3000);
+ if(!reason||description.length<10)return res.status(400).json({error:"Pilih jenis masalah dan jelaskan minimal 10 karakter."});
+ const found=await db.execute(sql`SELECT b.id,b.status,b.provider_id,b.customer_id,b.booking_code,l.category FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id WHERE b.id=${bookingId} AND b.customer_id=${customerId}`);
+ const booking:any=found.rows[0];
+ if(!booking)return res.status(404).json({error:"Pesanan Travel tidak ditemukan."});
+ if(booking.category==="rental")return res.status(400).json({error:"Laporan tahapan perjalanan ini hanya berlaku untuk Travel."});
+ if(booking.status!=="awaiting_customer_confirmation")return res.status(409).json({error:"Laporan masalah dapat dikirim saat meninjau penyelesaian perjalanan."});
+ const existing=await db.execute(sql`SELECT id FROM travel_booking_issues WHERE booking_id=${bookingId} AND status=${"open"} ORDER BY created_at DESC LIMIT 1`);
+ if(existing.rows.length)return res.status(409).json({error:"Laporan untuk perjalanan ini sudah dikirim dan sedang ditinjau admin."});
+ const changed=await db.execute(sql`UPDATE travel_bookings SET status=${"issue_reported"} WHERE id=${bookingId} AND customer_id=${customerId} AND status=${"awaiting_customer_confirmation"} RETURNING *`);
+ if(!changed.rows.length)return res.status(409).json({error:"Status pesanan berubah. Muat ulang daftar pesanan."});
+ await db.execute(sql`INSERT INTO travel_booking_issues(booking_id,customer_id,reason,description,status) VALUES(${bookingId},${customerId},${reason},${description},${"open"})`);
+ await recordTravelStatusEvent(bookingId,"awaiting_customer_confirmation","issue_reported","pengguna",customerId,"Pengguna melaporkan masalah: "+reason+". "+description);
+ await notifyTravelTripUser(Number(booking.provider_id),"Pengguna melaporkan masalah perjalanan","Pesanan "+booking.booking_code+" dilaporkan bermasalah dan sedang menunggu tinjauan admin.","/mitra/travel");
+ res.status(201).json({ok:true,booking:changed.rows[0]});
 });
 router.patch("/bookings/:id/cancel",async(req,res)=>{const id=getId(req,"penggunaId");if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});const r=await db.execute(sql`UPDATE travel_bookings SET status=${"cancelled"} WHERE id=${Number(req.params.id)} AND customer_id=${id} AND status=${"pending"} RETURNING *`);if(!r.rows.length)return res.status(409).json({error:"Pesanan tidak dapat dibatalkan dari status saat ini."});res.json({booking:r.rows[0]});});
 router.get("/payment-instructions",async(req,res)=>{
