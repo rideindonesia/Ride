@@ -206,6 +206,7 @@ export default function DashboardPengguna() {
   const [travelBookings, setTravelBookings] = useState<any[]>([]);
   const [travelProofBusyId, setTravelProofBusyId] = useState<number | null>(null);
   const [travelConfirmBusyId, setTravelConfirmBusyId] = useState<number | null>(null);
+  const [travelPickupReportBusyId, setTravelPickupReportBusyId] = useState<number | null>(null);
   const [travelIssueBookingId, setTravelIssueBookingId] = useState<number | null>(null);
   const [travelIssueReason, setTravelIssueReason] = useState("Pengantaran belum selesai");
   const [travelIssueDescription, setTravelIssueDescription] = useState("");
@@ -490,6 +491,24 @@ export default function DashboardPengguna() {
     } finally { setTravelIssueSubmitting(false); }
   };
 
+  const reportNotPickedUp = async (bookingId:number) => {
+    if(travelPickupReportBusyId!==null)return;
+    if(!window.confirm("Apakah benar Anda belum dijemput, meskipun mitra menyatakan Anda sudah naik kendaraan? Laporan ini akan dikirim ke admin RIDE dan keberangkatan jadwal ditahan untuk pemeriksaan."))return;
+    setTravelPickupReportBusyId(bookingId);
+    try{
+      const response=await fetch("/api/travel/bookings/"+bookingId+"/report-not-picked-up",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+      const data=await response.json().catch(()=>({}));
+      if(response.ok){
+        showToast({icon:"📋",title:"Laporan belum dijemput diterima",body:"Admin RIDE akan memeriksa laporan. Keberangkatan jadwal ditahan sampai peninjauan selesai.",color:"green"});
+        await refreshTravelBookings();
+      }else{
+        showToast({icon:"⚠️",title:"Laporan belum terkirim",body:data.error||"Silakan muat ulang pesanan dan coba lagi.",color:"red"});
+      }
+    }catch{
+      showToast({icon:"❌",title:"Laporan gagal dikirim",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});
+    }finally{setTravelPickupReportBusyId(null);}
+  };
+
   const renderTravelBookingCard = (booking:any,allowPaymentUpload=true) => {
     const qty=Math.max(1,Number(booking.quantity)||1),date=booking.departure_at?new Date(booking.departure_at):null;
     const driver=booking.driver_name||booking.provider_name||"Mitra Travel",provider=booking.provider_name||driver;
@@ -555,7 +574,12 @@ export default function DashboardPengguna() {
       {booking.status==="pickup_started"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang menuju titik jemput Anda.</div>}
       {booking.status==="pickup_arrived"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sudah berada di lokasi. Silakan bersiap naik kendaraan.</div>}
       {booking.status==="picked_up"&&<div style={{marginTop:7,padding:10,borderRadius:10,background:"#eff8f5",color:"#176b5e",fontSize:11,fontWeight:700,textAlign:"center"}}>Anda sudah dijemput. Mitra sedang menjemput penumpang lain. Perjalanan menuju kota tujuan dimulai setelah seluruh penumpang aktif dijemput.</div>}
-      {booking.status==="no_show"&&<div style={{marginTop:7,padding:10,borderRadius:10,background:"#fff7f6",color:"#a43c33",fontSize:11,fontWeight:700,textAlign:"center"}}>Mitra mencatat Anda tidak hadir setelah menunggu 15 menit di titik jemput. Hubungi mitra atau admin RIDE jika status ini tidak tepat.</div>}
+      {["picked_up","in_transit"].includes(booking.status)&&<div style={{marginTop:8,padding:10,borderRadius:11,background:"#fff8eb",border:"1px solid #f1dfbf"}}>
+        <div style={{fontSize:11,color:"#79511d",lineHeight:1.5}}>Apabila Anda sebenarnya belum dijemput, segera beri tahu RIDE. Laporan akan menahan keberangkatan jadwal bila kendaraan belum berangkat.</div>
+        <button type="button" disabled={travelPickupReportBusyId===Number(booking.id)} onClick={()=>reportNotPickedUp(Number(booking.id))} style={{width:"100%",marginTop:8,border:"1px solid #d99b57",borderRadius:24,padding:"10px",background:"#fff",color:"#96521f",fontSize:12,fontWeight:900,opacity:travelPickupReportBusyId===Number(booking.id)?0.6:1}}>{travelPickupReportBusyId===Number(booking.id)?"Mengirim laporan...":"Saya Belum Dijemput — Laporkan ke RIDE"}</button>
+      </div>}
+
+      {booking.status==="no_show"&&<div style={{marginTop:7,padding:10,borderRadius:10,background:"#fff7f6",color:"#a43c33",fontSize:11,fontWeight:700,textAlign:"center"}}>Mitra mencatat Anda tidak hadir setelah menunggu 5 menit di titik jemput. Hubungi mitra atau admin RIDE jika status ini tidak tepat.</div>}
       {booking.status==="in_transit"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang mengantarkan Anda menuju kota tujuan.</div>}
       {["pickup_started","pickup_arrived","in_transit","awaiting_customer_confirmation"].includes(booking.status)&&<section style={{marginTop:11,padding:10,borderRadius:13,background:"#f4faf8",border:"1px solid #d9ebe4"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:8}}>
