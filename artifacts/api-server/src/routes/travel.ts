@@ -529,7 +529,7 @@ router.get("/bookings/mine",async(req,res)=>{
  const rows=await db.execute(sql`
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
    COALESCE((SELECT t.status FROM travel_schedule_trips t WHERE t.listing_id=l.id),'boarding') AS schedule_trip_status,
-   u.name AS provider_name,u.phone AS provider_phone,
+   u.name AS provider_name,CASE WHEN b.payment_status=${"paid"} THEN u.phone ELSE NULL END AS provider_phone,
    COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
    CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
@@ -554,7 +554,7 @@ router.get("/provider/bookings",async(req,res)=>{
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
    COALESCE((SELECT t.status FROM travel_schedule_trips t WHERE t.listing_id=l.id),'boarding') AS schedule_trip_status,
    (SELECT e.created_at FROM travel_booking_status_events e WHERE e.booking_id=b.id AND e.to_status='pickup_arrived' ORDER BY e.created_at DESC LIMIT 1) AS pickup_arrived_at,
-   u.name AS customer_name,u.phone AS customer_phone,
+   u.name AS customer_name,CASE WHEN b.payment_status=${"paid"} THEN u.phone ELSE NULL END AS customer_phone,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
    CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
    CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
@@ -580,7 +580,7 @@ router.post("/provider/bookings/:id/live-location",async(req,res)=>{
  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)
   return res.status(400).json({error:"Koordinat GPS tidak valid."});
  const found=await db.execute(sql`
-  SELECT b.id,b.customer_id,b.status,l.category
+  SELECT b.id,b.customer_id,b.status,b.payment_status,l.category
   FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id
   WHERE b.id=${bookingId} AND b.provider_id=${providerId}
   LIMIT 1
@@ -588,6 +588,7 @@ router.post("/provider/bookings/:id/live-location",async(req,res)=>{
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
  if(booking.category==="rental")return res.status(400).json({error:"Pelacakan langsung hanya berlaku untuk Travel."});
+ if(booking.payment_status!=="paid")return res.status(403).json({error:"GPS dan peta aktif setelah pembayaran diverifikasi admin."});
  if(!["pickup_started","pickup_arrived","picked_up","in_transit"].includes(String(booking.status)))return res.status(409).json({error:"Lokasi hanya dapat dibagikan saat mitra menuju titik jemput atau mengantar penumpang ke tujuan."});
  const optionalNumber=(value:any)=>value===null||value===undefined||value===""?null:(Number.isFinite(Number(value))?Number(value):null);
  const accuracy=optionalNumber(req.body?.accuracy),heading=optionalNumber(req.body?.heading),speed=optionalNumber(req.body?.speed);
@@ -788,8 +789,9 @@ router.get("/bookings/:id/messages", async (req, res) => {
   if (!mitraId && !penggunaId) return res.status(401).json({ error: "Login diperlukan." });
   await ensureTravelChatSchema();
   const bookingId = Number(req.params.id);
-  const owned = await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1})`);
+  const owned = await db.execute(sql`SELECT id,payment_status FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1})`);
   if (!owned.rows.length) return res.status(404).json({ error: "Pesanan tidak ditemukan." });
+  if (String((owned.rows[0] as any).payment_status)!=="paid") return res.status(403).json({ error: "Chat tersedia setelah pembayaran diverifikasi admin." });
   const rows = await db.execute(sql`SELECT m.id,m.sender_id,m.sender_role,m.message,m.created_at,u.name AS sender_name FROM travel_booking_messages m JOIN users u ON u.id=m.sender_id WHERE m.booking_id=${bookingId} ORDER BY m.created_at ASC LIMIT 300`);
   res.json({ messages: rows.rows });
 });
@@ -801,8 +803,10 @@ router.post("/bookings/:id/messages", async (req, res) => {
   if (!message || message.length > 2000) return res.status(400).json({ error: "Pesan wajib diisi dan maksimal 2.000 karakter." });
   await ensureTravelChatSchema();
   const bookingId = Number(req.params.id);
-  const owner = await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1}) AND status NOT IN ('completed','rejected','cancelled','no_show')`);
+  const owner = await db.execute(sql`SELECT id,payment_status,status FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1})`);
   if (!owner.rows.length) return res.status(404).json({ error: "Pesanan tidak ditemukan atau sudah dibatalkan." });
+  if (String((owner.rows[0] as any).payment_status)!=="paid") return res.status(403).json({ error: "Chat tersedia setelah pembayaran diverifikasi admin." });
+  if (["completed","rejected","cancelled","no_show"].includes(String((owner.rows[0] as any).status))) return res.status(404).json({ error: "Pesanan tidak ditemukan atau sudah dibatalkan." });
   const senderId = mitraId ?? penggunaId!;
   const senderRole = mitraId ? "mitra" : "pengguna";
   const inserted = await db.execute(sql`INSERT INTO travel_booking_messages(booking_id,sender_id,sender_role,message) VALUES(${bookingId},${senderId},${senderRole},${message}) RETURNING id,sender_id,sender_role,message,created_at`);
