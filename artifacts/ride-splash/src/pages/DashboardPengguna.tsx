@@ -223,6 +223,7 @@ export default function DashboardPengguna() {
   const travelHistoryBookings = travelBookings.filter((booking: any) => ["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
   const selectedTravelChatBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(travelChatBookingId));
   const travelChatReadOnly = !!selectedTravelChatBooking && ["completed","rejected","cancelled","no_show"].includes(String(selectedTravelChatBooking.status||"").toLowerCase());
+  const selectedTravelChatPaymentReady = selectedTravelChatBooking?.payment_status === "paid";
   const activeChatConversationCount = (activeOrder ? 1 : 0) + activeTravelBookings.length;
 
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
@@ -543,10 +544,12 @@ export default function DashboardPengguna() {
     const driver=booking.driver_name||booking.provider_name||"Mitra Travel",provider=booking.provider_name||driver;
     const vehicle=[booking.driver_vehicle_brand||booking.selected_vehicle_brand,booking.driver_vehicle_model||booking.selected_vehicle_model].filter(Boolean).join(" ")||booking.vehicle_type||"Kendaraan Travel";
     const plate=booking.driver_plate_number||booking.selected_vehicle_plate||"",phone=String(booking.provider_phone||"").replace(/[^0-9+]/g,"");
+    const contactEnabled=booking.payment_status==="paid";
+    const mapEnabled=contactEnabled&&["picked_up","in_transit","awaiting_customer_confirmation"].includes(String(booking.status||""));
     const pickup=booking.pickup_lat!=null&&booking.pickup_lng!=null?booking.pickup_lat+","+booking.pickup_lng:String(booking.pickup_address||"").trim();
     const pickupPoint=booking.pickup_lat!=null&&booking.pickup_lng!=null?{lat:Number(booking.pickup_lat),lng:Number(booking.pickup_lng),address:String(booking.pickup_address||"Titik penjemputan")}:null;
     const destinationPoint=booking.destination_lat!=null&&booking.destination_lng!=null?{lat:Number(booking.destination_lat),lng:Number(booking.destination_lng),address:String(booking.destination_address||booking.destination||"Tujuan pengantaran")}:null;
-    const tripStarted=["in_transit","awaiting_customer_confirmation"].includes(booking.status);
+    const tripStarted=["picked_up","in_transit","awaiting_customer_confirmation"].includes(booking.status);
     const liveTrackingTarget=tripStarted?destinationPoint:pickupPoint;
     const liveDriverPoint=booking.driver_live_lat!=null&&booking.driver_live_lng!=null?{lat:Number(booking.driver_live_lat),lng:Number(booking.driver_live_lng)}:null;
     const liveLocationUpdatedAt=booking.driver_live_updated_at?new Date(booking.driver_live_updated_at):null;
@@ -571,15 +574,15 @@ export default function DashboardPengguna() {
         {booking.driver_vehicle_photo_url?<img src={booking.driver_vehicle_photo_url} alt="Foto kendaraan" style={{width:58,height:42,borderRadius:9,objectFit:"cover",flexShrink:0}}/>:<div style={{width:58,height:42,borderRadius:9,background:"#f0f4f7",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>}
         <div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:900,color:"#27231f",lineHeight:1.25}}>{provider}</div><div style={{fontSize:11,color:"#77818a",marginTop:2}}>{driver!==provider?"Pengemudi: "+driver:"Mitra Travel"}</div><div style={{fontSize:11,color:"#596a75",marginTop:3,fontWeight:700}}>{vehicle}{plate?" · "+plate:""}</div></div>
         <div style={{display:"flex",alignItems:"center",gap:5,flexShrink:0}}>
-          <button type="button" aria-label="Chat dengan mitra" title="Chat dengan mitra" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:36,height:36,border:0,borderRadius:"50%",background:"#fff7dc",color:"#a45b27",display:"grid",placeItems:"center",cursor:"pointer",flexShrink:0}}>
+          <button type="button" aria-label="Chat dengan mitra" title={contactEnabled?"Chat dengan mitra":"Chat aktif setelah pembayaran diverifikasi admin"} disabled={!contactEnabled} onClick={()=>{if(!contactEnabled)return;setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:36,height:36,border:0,borderRadius:"50%",background:contactEnabled?"#fff7dc":"#eef1f5",color:contactEnabled?"#a45b27":"#a0a8b4",display:"grid",placeItems:"center",cursor:contactEnabled?"pointer":"not-allowed",flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg>
           </button>
-          {phone?<a aria-label="Telepon mitra" title="Telepon mitra" href={"tel:"+phone} style={{width:36,height:36,borderRadius:"50%",background:"#e9f8f1",color:"#178568",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
+          {contactEnabled&&phone?<a aria-label="Telepon mitra" title="Telepon mitra" href={"tel:"+phone} style={{width:36,height:36,borderRadius:"50%",background:"#e9f8f1",color:"#178568",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>
-          </a>:<span title="Nomor telepon tidak tersedia" style={{width:36,height:36,borderRadius:"50%",background:"#eef2ef",color:"#a1aaa4",display:"grid",placeItems:"center",flexShrink:0}}>☎</span>}
-          {maps?<a aria-label="Lokasi jemput Google Maps" title="Buka titik jemput di Google Maps" href={maps} target="_blank" rel="noopener noreferrer" style={{width:36,height:36,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
+          </a>:<span title={contactEnabled?"Nomor telepon tidak tersedia":"Telepon aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>☎</span>}
+          {mapEnabled&&maps?<a aria-label="Lokasi kendaraan di Google Maps" title="Buka lokasi perjalanan di Google Maps" href={maps} target="_blank" rel="noopener noreferrer" style={{width:36,height:36,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
-          </a>:<span title="Titik jemput belum tersedia" style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
+          </a>:<span title={mapEnabled?"Titik jemput belum tersedia":"Peta aktif setelah mitra menjemput Anda"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
         </div>
       </div>
       {allowPaymentUpload&&["unpaid","rejected"].includes(booking.payment_status)&&<div style={{marginTop:11,padding:12,borderRadius:12,background:"#f5faf8",border:"1px solid #dcece5"}}>
@@ -610,7 +613,7 @@ export default function DashboardPengguna() {
 
       {booking.status==="no_show"&&<div style={{marginTop:7,padding:10,borderRadius:10,background:"#fff7f6",color:"#a43c33",fontSize:11,fontWeight:700,textAlign:"center"}}>Mitra mencatat Anda tidak hadir setelah menunggu 5 menit di titik jemput. Hubungi mitra atau admin RIDE jika status ini tidak tepat.</div>}
       {booking.status==="in_transit"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang mengantarkan Anda menuju kota tujuan.</div>}
-      {["pickup_started","pickup_arrived","in_transit","awaiting_customer_confirmation"].includes(booking.status)&&<section style={{marginTop:11,padding:10,borderRadius:13,background:"#f4faf8",border:"1px solid #d9ebe4"}}>
+      {mapEnabled&&<section style={{marginTop:11,padding:10,borderRadius:13,background:"#f4faf8",border:"1px solid #d9ebe4"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:8}}>
           <b style={{fontSize:12,color:"#176b5e"}}>{tripStarted?"Lokasi Kendaraan Mitra menuju Tujuan":"Lokasi Mitra menuju Titik Jemput"}</b>
           <span style={{fontSize:10,fontWeight:900,color:liveDriverPoint?"#13734f":"#946200",background:liveDriverPoint?"#def5e9":"#fff4d8",padding:"5px 8px",borderRadius:20}}>{liveDriverPoint?"LIVE GPS":"MENUNGGU GPS"}</span>
@@ -622,6 +625,8 @@ export default function DashboardPengguna() {
         </div>
         <div style={{fontSize:10,color:"#8b8176",marginTop:5}}>{tripStarted?"Peta mengikuti posisi GPS terakhir dan lokasi pengantaran Anda.":"Peta mengikuti posisi GPS terakhir menuju titik jemput Anda."}</div>
       </section>}
+      {!mapEnabled&&booking.payment_status==="paid"&&<section style={{marginTop:11,padding:14,borderRadius:13,background:"#eef1f3",border:"1px solid #dfe5e8",color:"#7d8991",textAlign:"center"}}><div style={{fontSize:26,marginBottom:5}}>🗺️</div><b style={{fontSize:12}}>Peta belum aktif</b><div style={{fontSize:11,lineHeight:1.45,marginTop:4}}>Peta akan aktif setelah mitra menjemput Anda.</div></section>}
+      {booking.payment_status!=="paid"&&<section style={{marginTop:11,padding:14,borderRadius:13,background:"#eef1f3",border:"1px solid #dfe5e8",color:"#7d8991",textAlign:"center"}}><div style={{fontSize:26,marginBottom:5}}>🗺️</div><b style={{fontSize:12}}>Peta belum aktif</b><div style={{fontSize:11,lineHeight:1.45,marginTop:4}}>Peta dan pelacakan tersedia setelah admin memverifikasi pembayaran dan mitra menjemput Anda.</div></section>}
       {booking.status==="awaiting_customer_confirmation"&&<div style={{marginTop:8,display:"grid",gap:7}}>
         <div style={{fontSize:11,color:"#607487",lineHeight:1.45}}>Mitra menyatakan Anda sudah tiba. Pastikan perjalanan benar-benar selesai sebelum mengonfirmasi.</div>
         <button type="button" disabled={travelConfirmBusyId===Number(booking.id)} onClick={()=>confirmTravelCompletion(Number(booking.id))} style={{width:"100%",border:0,borderRadius:26,padding:"11px 10px",background:"#168b78",color:"#fff",fontSize:13,fontWeight:900,opacity:travelConfirmBusyId===Number(booking.id)?0.65:1}}>{travelConfirmBusyId===Number(booking.id)?"Menyimpan konfirmasi...":"✓  Konfirmasi Perjalanan Selesai"}</button>
@@ -637,14 +642,14 @@ export default function DashboardPengguna() {
   }, []);
 
   useEffect(() => {
-    if(travelChatBookingId===null){setTravelChatMessages([]);return;}
+    if(travelChatBookingId===null||!selectedTravelChatPaymentReady){setTravelChatMessages([]);setTravelChatLoading(false);return;}
     let active=true;
     const load=async()=>{try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{credentials:"include",cache:"no-store"});if(!r.ok)return;const d=await r.json();if(active)setTravelChatMessages(Array.isArray(d.messages)?d.messages:[]);}catch{}};
     setTravelChatLoading(true);void load().finally(()=>{if(active)setTravelChatLoading(false);});
     const timer=window.setInterval(()=>{void load();},3500);
     return ()=>{active=false;window.clearInterval(timer);};
-  },[travelChatBookingId]);
-  const sendTravelChatMessage=async()=>{const message=travelChatInput.trim();if(!message||travelChatBookingId===null||travelChatSending)return;setTravelChatSending(true);try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});const d=await r.json();if(r.ok){setTravelChatInput("");setTravelChatMessages(prev=>[...prev,d.message]);}else showToast({icon:"❌",title:"Pesan gagal dikirim",body:d.error||"Silakan coba lagi.",color:"red"});}catch{showToast({icon:"❌",title:"Pesan gagal dikirim",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});}finally{setTravelChatSending(false);}};
+  },[travelChatBookingId,selectedTravelChatPaymentReady]);
+  const sendTravelChatMessage=async()=>{const message=travelChatInput.trim();if(!message||travelChatBookingId===null||travelChatSending||!selectedTravelChatPaymentReady)return;setTravelChatSending(true);try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});const d=await r.json();if(r.ok){setTravelChatInput("");setTravelChatMessages(prev=>[...prev,d.message]);}else showToast({icon:"❌",title:"Pesan gagal dikirim",body:d.error||"Silakan coba lagi.",color:"red"});}catch{showToast({icon:"❌",title:"Pesan gagal dikirim",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});}finally{setTravelChatSending(false);}};
   const renderTravelChatThread=(booking:any,readOnly=travelChatReadOnly)=>travelChatBookingId===Number(booking.id)&&<div style={{borderTop:"1px solid #f0f4f8",background:"#fff"}}>
     <div style={{height:320,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
       {travelChatLoading&&travelChatMessages.length===0?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Memuat pesan...</div>:travelChatMessages.length===0?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Belum ada pesan</div>:travelChatMessages.map((m:any)=>{
@@ -655,9 +660,9 @@ export default function DashboardPengguna() {
         </div>;
       })}
     </div>
-    {readOnly?<div style={{padding:12,borderTop:"1px solid #f0f4f8",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center"}}>Pesanan sudah selesai atau tidak aktif. Riwayat chat hanya dapat dibaca.</div>:<div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
+    {readOnly?<div style={{padding:12,borderTop:"1px solid #f0f4f8",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center"}}>Pesanan sudah selesai atau tidak aktif. Riwayat chat hanya dapat dibaca.</div>:booking.payment_status!=="paid"?<div style={{padding:12,borderTop:"1px solid #f0f4f8",background:"#eef1f3",fontSize:12,color:"#77848c",fontWeight:700,textAlign:"center"}}>Chat dan telepon aktif setelah pembayaran diverifikasi admin.</div>:<div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
       <input value={travelChatInput} onChange={e=>setTravelChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&(e.preventDefault(),sendTravelChatMessage())} placeholder="Tulis pesan..." style={{flex:1,padding:"10px 14px",borderRadius:20,border:"1.5px solid #e0e8f0",outline:"none",fontSize:13,background:"#f8fafc"}}/>
-      <button type="button" onClick={sendTravelChatMessage} disabled={!travelChatInput.trim()||travelChatSending} style={{width:38,height:38,borderRadius:12,border:"none",background:travelChatInput.trim()?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:travelChatInput.trim()?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
+      <button type="button" onClick={sendTravelChatMessage} disabled={!travelChatInput.trim()||travelChatSending||booking.payment_status!=="paid"} style={{width:38,height:38,borderRadius:12,border:"none",background:travelChatInput.trim()&&booking.payment_status==="paid"?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:travelChatInput.trim()&&booking.payment_status==="paid"?"pointer":"not-allowed",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
     </div>}
   </div>;
   useEffect(() => { refreshHistory(); }, []);
@@ -1758,22 +1763,23 @@ export default function DashboardPengguna() {
                   const departure=booking.departure_at?new Date(booking.departure_at):booking.created_at?new Date(booking.created_at):null;
                   const route=(booking.origin||"Kota asal")+" → "+(booking.destination||"Kota tujuan");
                   const bookingStatus=String(booking.status||"");
+                  const chatEnabled=booking.payment_status==="paid";
                   const statusLabel=bookingStatus==="pending"?"Menunggu konfirmasi mitra":bookingStatus==="accepted"?"Pesanan diterima":bookingStatus==="pickup_started"?"Mitra menuju lokasi jemput":bookingStatus==="pickup_arrived"?"Mitra sudah tiba di titik jemput":bookingStatus==="picked_up"?"Sudah dijemput":bookingStatus==="in_transit"?"Dalam perjalanan":bookingStatus==="awaiting_customer_confirmation"?"Menunggu konfirmasi selesai":bookingStatus==="issue_reported"?"Sedang ditinjau RIDE":"Chat aktif";
                   return <div key={"travel-chat-active-"+booking.id} style={{background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
-                    <button type="button" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                    <button type="button" disabled={!chatEnabled} title={chatEnabled?"Buka chat dengan mitra":"Chat aktif setelah pembayaran diverifikasi admin"} onClick={()=>{if(!chatEnabled)return;setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:"transparent",cursor:chatEnabled?"pointer":"not-allowed",opacity:chatEnabled?1:.78,display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
                       <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0}}>🚐</div>
                       <div style={{flex:1,minWidth:0}}>
                         <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
                           <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{booking.provider_name||booking.driver_name||"Mitra Travel"}</span>
-                          <span style={{fontSize:10,background:"#e5f5ef",color:"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>Travel Aktif</span>
+                          <span style={{fontSize:10,background:chatEnabled?"#e5f5ef":"#eef1f3",color:chatEnabled?"#1a7a6a":"#77848c",borderRadius:10,padding:"2px 8px",fontWeight:800}}>{chatEnabled?"Travel Aktif":"Menunggu Verifikasi"}</span>
                         </div>
                         <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{route}</div>
                         <div style={{fontSize:11,color:"#9aa5b4",marginTop:3}}>{departure?departure.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":("Pesanan #"+booking.booking_code)}</div>
-                        <div style={{fontSize:11,color:"#168b78",fontWeight:700,marginTop:3}}>{statusLabel}</div>
+                        <div style={{fontSize:11,color:chatEnabled?"#168b78":"#7d8991",fontWeight:700,marginTop:3}}>{chatEnabled?statusLabel:"Chat dan telepon aktif setelah admin memverifikasi pembayaran."}</div>
                       </div>
                       <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{Number(travelChatBookingId)===Number(booking.id)?"▲":"▼"}</span>
                     </button>
-                    {renderTravelChatThread(booking,false)}
+                    {chatEnabled?renderTravelChatThread(booking,false):<div style={{padding:"12px 14px",borderTop:"1px solid #f0f4f8",background:"#eef1f3",fontSize:12,color:"#77848c",fontWeight:700,textAlign:"center"}}>Chat dan telepon aktif setelah pembayaran diverifikasi admin.</div>}
                   </div>;
                 })}
               </div>
