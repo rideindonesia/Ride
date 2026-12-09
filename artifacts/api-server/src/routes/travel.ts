@@ -801,7 +801,7 @@ router.post("/bookings/:id/messages", async (req, res) => {
   if (!message || message.length > 2000) return res.status(400).json({ error: "Pesan wajib diisi dan maksimal 2.000 karakter." });
   await ensureTravelChatSchema();
   const bookingId = Number(req.params.id);
-  const owner = await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1}) AND status NOT IN ('rejected','cancelled')`);
+  const owner = await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${bookingId} AND (${mitraId ?? -1} > 0 AND provider_id=${mitraId ?? -1} OR ${penggunaId ?? -1} > 0 AND customer_id=${penggunaId ?? -1}) AND status NOT IN ('completed','rejected','cancelled','no_show')`);
   if (!owner.rows.length) return res.status(404).json({ error: "Pesanan tidak ditemukan atau sudah dibatalkan." });
   const senderId = mitraId ?? penggunaId!;
   const senderRole = mitraId ? "mitra" : "pengguna";
