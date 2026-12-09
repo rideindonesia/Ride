@@ -491,7 +491,7 @@ const startScheduledTrip=async(listingId:number)=>{
 </div>}
 {!partnerOnly&&!rentalOnly&&renderTravelStepper(1)}
 </header>
-{!partnerOnly&&rentalOnly&&<ServiceExperienceBanner service="rental" />}
+{!partnerOnly&&rentalOnly&&<ServiceExperienceBanner service="rental" fullBleed={false} />}
 {!partnerOnly&&!rentalOnly&&<section aria-label="Promosi RIDE Travel" style={{height:158,position:"relative",overflow:"hidden",backgroundImage:"url('/ride-travel-hero.svg')",backgroundSize:"auto 100%",backgroundPosition:"right center",backgroundRepeat:"no-repeat",borderRadius:"0 0 24px 24px",backgroundColor:"#0c6078"}}>
 <div style={{position:"absolute",inset:0,background:"linear-gradient(90deg,rgba(4,42,59,.9) 0%,rgba(4,42,59,.78) 44%,rgba(4,42,59,.08) 100%)"}}/>
 <div style={{position:"relative",zIndex:1,height:"100%",display:"flex",alignItems:"center",padding:"12px 18px",boxSizing:"border-box"}}>
