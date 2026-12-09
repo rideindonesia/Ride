@@ -905,6 +905,34 @@ router.get("/orders/:id/receipt", async (req, res) => {
 
 // DELETE /api/pengguna/orders/:id — batalkan order
 // GET /api/pengguna/order-history — riwayat order selesai & dibatalkan milik pengguna
+router.get("/chat-history", async (req, res) => {
+  const penggunaId = getPenggunaId(req);
+  if (!penggunaId) { res.status(401).json({ error: "Belum login" }); return; }
+
+  const mitraUsers = aliasedTable(usersTable, "chat_mitra_users");
+  const conversations = await db.select({
+    id: ordersTable.id,
+    orderNo: ordersTable.orderNo,
+    serviceType: ordersTable.serviceType,
+    vehicleModel: ordersTable.vehicleModel,
+    createdAt: ordersTable.createdAt,
+    status: ordersTable.status,
+    mitraName: mitraUsers.name,
+    lastMessage: sql<string | null>`(select cm.message from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`,
+    lastAt: sql<string | null>`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`,
+  }).from(ordersTable)
+    .leftJoin(mitraUsers, eq(ordersTable.mitraId, mitraUsers.id))
+    .where(and(
+      eq(ordersTable.penggunaId, penggunaId),
+      inArray(ordersTable.status, ["done", "cancelled", "rejected"]),
+      sql`exists (select 1 from chat_messages cm where cm.order_id = ${ordersTable.id})`,
+    ))
+    .orderBy(desc(sql`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`))
+    .limit(50);
+
+  res.json({ conversations });
+});
+
 router.get("/order-history", async (req, res) => {
   const penggunaId = getPenggunaId(req);
   if (!penggunaId) { res.status(401).json({ error: "Belum login" }); return; }
