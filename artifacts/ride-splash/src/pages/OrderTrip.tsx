@@ -832,6 +832,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {step === 2 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
+            {(svc === "goride" || svc === "gocar") && <ServiceExperienceBanner service={svc} />}
             <div style={{ background: "#fff", borderRadius: 24, padding: "20px 14px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 16 }}>🗺️ Pilih Rute</div>
 
