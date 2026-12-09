@@ -360,6 +360,7 @@ const startScheduledTrip=async(listingId:number)=>{
      <div style={{display:"inline-flex",alignItems:"center",gap:7,marginTop:13,padding:"7px 10px",borderRadius:20,background:"#fff4d8",color:"#8a5c0a",fontSize:11,fontWeight:900}}>● MENUNGGU VERIFIKASI</div>
     </div>
     <div style={{fontSize:12,color:"#81909b",marginTop:15,textAlign:"center"}}>Status pembayaran diperiksa otomatis setiap beberapa detik.</div>
+    <button type="button" onClick={()=>go("/dashboard/pengguna")} style={{...btn,width:"100%",marginTop:18,padding:13}}>← Kembali ke Dashboard</button>
    </>}
    {paymentStatusTicket&&<button type="button" onClick={()=>{setPaymentStatusBookingId(null);setPaymentStatusBooking(null);setPaymentStatusTicket(null);setBookingDetailId(Number(paymentStatusBookingId));setTab("mine");}} style={{...btn,width:"100%",marginTop:16}}>Kembali ke Pesanan</button>}
    {paymentStatusBooking?.payment_status==="rejected"&&<button type="button" onClick={()=>{setPaymentStatusBookingId(null);setPaymentStatusBooking(null);setPaymentStatusTicket(null);setBookingDetailId(Number(paymentStatusBookingId));setTab("mine");}} style={{...btn,width:"100%",marginTop:16}}>Lihat Pesanan & Unggah Ulang Bukti</button>}
