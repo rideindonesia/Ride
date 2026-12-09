@@ -312,6 +312,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
 
   // Chat sub-tab
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
+  const [activeChatCardExpanded, setActiveChatCardExpanded] = useState(true);
 
   // Chat history (Riwayat Pesan per order selesai)
   type ChatMsg = { id: number; senderRole: string; message: string; createdAt: string };
@@ -2421,47 +2422,56 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
           </div>
 
           {/* Chat Aktif */}
-          {chatSubTab === "aktif" && <div style={{ background: "#fff", borderRadius: 18, marginBottom: 16, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            <div style={{ padding: "14px 16px", borderBottom: "1px solid #f0f4f8", display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 18 }}>💬</span>
-              <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>Chat Aktif</span>
-              {activeOrder && <span style={{ fontSize: 11, background: "#1a7a6a", color: "#fff", borderRadius: 10, padding: "2px 10px", fontWeight: 700 }}>Online</span>}
-            </div>
-            {activeOrder ? (
-              <>
-                <div style={{ height: 300, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc" }}>
-                  {chatMsgs.length === 0
-                    ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
-                    : chatMsgs.map(m => {
-                        const isMe = m.senderRole === "mitra";
-                        return (
-                          <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                            <span style={{ fontSize: 10, fontWeight: 600, color: "#7a8a9a" }}>{isMe ? "Anda" : activeOrder?.penggunaName ?? "Konsumen"}</span>
-                            <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                              {m.message}
+          {chatSubTab === "aktif" && (
+            activeOrder ? (
+              <div style={{ background: "#fff", borderRadius: 18, marginBottom: 16, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
+                <button type="button" onClick={() => setActiveChatCardExpanded(value => !value)} style={{ width: "100%", padding: "14px 16px", border: "none", background: "transparent", cursor: "pointer", display: "flex", gap: 12, alignItems: "center", textAlign: "left" }}>
+                  <div style={{ width: 48, height: 48, borderRadius: 15, background: "rgba(26,122,106,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 23, flexShrink: 0 }}>{getSvcCfg(activeOrder.serviceType ?? "bengkel").emoji}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>{activeOrder.penggunaName ?? "Konsumen"}</span>
+                      <span style={{ fontSize: 10, background: "#e5f5ef", color: "#1a7a6a", borderRadius: 10, padding: "2px 8px", fontWeight: 800 }}>Aktif</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: "#7a8a9a", marginTop: 3 }}>{getSvcCfg(activeOrder.serviceType ?? "bengkel").label} · {activeOrder.vehicleModel || activeOrder.orderNo || ("#" + activeOrder.id)}</div>
+                    <div style={{ fontSize: 11, color: "#9aa5b4", marginTop: 2 }}>{activeOrder.createdAt ? fmtDate(activeOrder.createdAt) : ("Pesanan #" + activeOrder.id)}</div>
+                  </div>
+                  <span style={{ fontSize: 14, color: "#1a7a6a", fontWeight: 800 }}>{activeChatCardExpanded ? "▲" : "▼"}</span>
+                </button>
+                {activeChatCardExpanded && <>
+                  <div style={{ height: 300, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc", borderTop: "1px solid #f0f4f8" }}>
+                    {chatMsgs.length === 0
+                      ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
+                      : chatMsgs.map(m => {
+                          const isMe = m.senderRole === "mitra";
+                          return (
+                            <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
+                              <span style={{ fontSize: 10, fontWeight: 600, color: "#7a8a9a" }}>{isMe ? "Anda" : activeOrder?.penggunaName ?? "Konsumen"}</span>
+                              <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
+                                {m.message}
+                              </div>
+                              <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
                             </div>
-                            <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                          </div>
-                        );
-                      })
-                  }
-                  <div ref={chatBottomRef} />
-                </div>
-                <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
-                  <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
-                    placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
-                  <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
-                    style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
-                </div>
-              </>
+                          );
+                        })
+                    }
+                    <div ref={chatBottomRef} />
+                  </div>
+                  <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
+                    <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
+                      placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
+                    <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
+                      style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
+                  </div>
+                </>}
+              </div>
             ) : (
-              <div style={{ padding: "36px 24px", textAlign: "center", color: "#9aa5b4" }}>
+              <div style={{ background: "#fff", borderRadius: 18, padding: "36px 24px", textAlign: "center", color: "#9aa5b4", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
                 <div style={{ fontSize: 40, marginBottom: 10 }}>💬</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 4 }}>Tidak ada chat aktif</div>
-                <div style={{ fontSize: 12 }}>Chat akan aktif saat Anda menerima dan memproses pesanan</div>
+                <div style={{ fontSize: 12 }}>Chat akan aktif saat pesanan berhasil diterima mitra</div>
               </div>
-            )}
-          </div>}
+            )
+          )}
 
           {/* Riwayat Chat */}
           {chatSubTab === "riwayat" && <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 16 }}>
