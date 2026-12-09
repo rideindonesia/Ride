@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { ServiceExperienceBanner } from "@/components/ServiceExperience";
 import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/socket";
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -15,7 +16,7 @@ const svc = "gofood";
 const meta = {
   emoji: "🍔",
   title: "RIDE Food",
-  sub: "Pesan makanan dari merchant favorit",
+  sub: "Pesan, Antar, Nikmati",
   step1Title: "🍔 Pilih Merchant & Menu",
 };
 
@@ -809,8 +810,8 @@ export default function OrderFood() {
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden" }}>
 
       {/* Header */}
-      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 0", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 13 }}>
           {step !== 3 && (
             <button
               onClick={() => {
@@ -821,11 +822,11 @@ export default function OrderFood() {
                 if (step === 2) { setStep(1); return; }
                 navigate("/dashboard/pengguna");
               }}
-              style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
-            >&lt;-</button>
+              style={{ width: 46, height: 46, borderRadius: 15, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 28, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
+            >←</button>
           )}
           <div>
-            <div style={{ color: "#fff", fontSize: 17, fontWeight: 700 }}>{meta.emoji} {meta.title}</div>
+            <div style={{ color: "#fff", fontSize: 19, fontWeight: 900 }}>{meta.emoji} {meta.title}</div>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, marginTop: 2 }}>{meta.sub}</div>
           </div>
         </div>
@@ -836,7 +837,8 @@ export default function OrderFood() {
       {step === 1 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 120px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "22px 16px" }}>
+            <ServiceExperienceBanner service="food" />
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
 
               {viewMode === "list" && (
                 <>
@@ -978,7 +980,7 @@ export default function OrderFood() {
       {step === 2 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "20px 14px" }}>
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 14px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 16 }}>🗺️ Titik Antar</div>
 
               {/* Cari tujuan */}
