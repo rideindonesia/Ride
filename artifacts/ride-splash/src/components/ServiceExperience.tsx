@@ -1,5 +1,3 @@
-import React from "react";
-
 export type RideServiceVisualKey =
   | "auto" | "service" | "goride" | "food" | "gocar" | "gosend"
   | "goshop" | "towing" | "barber" | "wash" | "inspection" | "rental";
