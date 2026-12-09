@@ -657,7 +657,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
    {item.label}<span style={{minWidth:20,height:20,padding:"0 5px",borderRadius:12,display:"grid",placeItems:"center",background:travelChatSubTab===item.id?"rgba(255,255,255,.22)":"#e8f0f8",color:travelChatSubTab===item.id?"#fff":"#4a5a6a",fontSize:11}}>{item.count}</span>
   </button>)}
  </div>
- {#ignore}
+ 
  <div style={{display:"grid",gap:0,background:"#fff",border:"1px solid #e7edf1",borderRadius:17,overflow:"hidden"}}>
   {((travelPartner?providerBookings:mine).filter((b:any)=>travelChatSubTab==="active"?!["completed","rejected","cancelled","no_show"].includes(String(b.status)):["completed","rejected","cancelled","no_show"].includes(String(b.status)))).length===0
    ?<div style={{padding:"42px 18px",textAlign:"center",color:"#8b98a4"}}><div style={{fontSize:40,marginBottom:8}}>{travelChatSubTab==="active"?"💬":"🗂️"}</div><b style={{fontSize:14,color:"#263c4c"}}>{travelChatSubTab==="active"?"Tidak ada chat aktif":"Belum ada riwayat chat"}</b><div style={{fontSize:12,marginTop:4}}>{travelChatSubTab==="active"?"Chat aktif muncul setelah pemesanan berhasil dibuat.":"Percakapan yang sudah selesai akan tersimpan di sini."}</div></div>
