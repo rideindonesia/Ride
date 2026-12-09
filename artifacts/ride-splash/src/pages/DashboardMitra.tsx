@@ -366,6 +366,8 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
       .catch(() => {});
   }, []);
 
+  useEffect(() => { if (activeTab === "chat") loadMitraHistory(); }, [activeTab, loadMitraHistory]);
+
   const fetchDashboard = useCallback(async () => {
     try {
       const res = await fetch(`${BASE}/api/mitra/dashboard`);
