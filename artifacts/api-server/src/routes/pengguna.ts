@@ -1387,9 +1387,10 @@ router.post("/chat/:orderId", async (req, res) => {
   const { message } = req.body;
   if (isNaN(orderId) || !message?.trim()) { res.status(400).json({ error: "Data tidak valid" }); return; }
 
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId })
+  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId, status: ordersTable.status })
     .from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
   if (!order || order.penggunaId !== penggunaId) { res.status(403).json({ error: "Akses ditolak" }); return; }
+  if (["done", "cancelled", "rejected"].includes(String(order.status))) { res.status(409).json({ error: "Pesanan sudah selesai, ditolak, atau dibatalkan. Chat hanya dapat dibaca." }); return; }
 
   const [msg] = await db.insert(chatMessagesTable).values({
     orderId, senderId: penggunaId, senderRole: "pengguna", message: message.trim(),
