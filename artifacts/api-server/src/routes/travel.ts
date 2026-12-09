@@ -532,10 +532,10 @@ router.get("/bookings/mine",async(req,res)=>{
    u.name AS provider_name,CASE WHEN b.payment_status=${"paid"} THEN u.phone ELSE NULL END AS provider_phone,
    COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
-   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
-   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
-   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.accuracy ELSE NULL END AS driver_live_accuracy,
-   CASE WHEN b.status IN ('picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.accuracy ELSE NULL END AS driver_live_accuracy,
+   CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.updated_at ELSE NULL END AS driver_live_updated_at
   FROM travel_bookings b
   JOIN travel_listings l ON l.id=b.listing_id
   JOIN users u ON u.id=b.provider_id
