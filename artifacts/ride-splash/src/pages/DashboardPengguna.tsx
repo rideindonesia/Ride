@@ -222,7 +222,6 @@ export default function DashboardPengguna() {
   const activeTravelBookings = travelBookings.filter((booking: any) => !["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
   const travelHistoryBookings = travelBookings.filter((booking: any) => ["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
   const selectedTravelChatBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(travelChatBookingId));
-  const trackingTravelBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(trackingTravelBookingId));
   const travelChatReadOnly = !!selectedTravelChatBooking && ["completed","rejected","cancelled","no_show"].includes(String(selectedTravelChatBooking.status||"").toLowerCase());
   const selectedTravelChatPaymentReady = selectedTravelChatBooking?.payment_status === "paid";
   const activeChatConversationCount = (activeOrder ? 1 : 0) + activeTravelBookings.length;
@@ -286,6 +285,7 @@ export default function DashboardPengguna() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [travelOrderPhotoPreview, setTravelOrderPhotoPreview] = useState<{src:string;alt:string}|null>(null);
   const [trackingTravelBookingId, setTrackingTravelBookingId] = useState<number|null>(null);
+  const trackingTravelBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(trackingTravelBookingId));
   const [photoUploading, setPhotoUploading] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   // Level helper
