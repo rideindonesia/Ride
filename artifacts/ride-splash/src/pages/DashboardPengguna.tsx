@@ -583,7 +583,7 @@ export default function DashboardPengguna() {
           </a>:<span title={contactEnabled?"Nomor telepon tidak tersedia":"Telepon aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>☎</span>}
           {mapEnabled&&maps?<a aria-label="Lokasi kendaraan di Google Maps" title="Buka lokasi perjalanan di Google Maps" href={maps} target="_blank" rel="noopener noreferrer" style={{width:36,height:36,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
-          </a>:<span title={mapEnabled?"Titik jemput belum tersedia":"Peta aktif setelah mitra menjemput Anda"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
+          </a>:<span title={contactEnabled?"Peta aktif saat mitra mulai menuju titik jemput Anda":"Peta aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
         </div>
       </div>
       {allowPaymentUpload&&["unpaid","rejected"].includes(booking.payment_status)&&<div style={{marginTop:11,padding:12,borderRadius:12,background:"#f5faf8",border:"1px solid #dcece5"}}>
