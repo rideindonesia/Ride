@@ -546,7 +546,7 @@ export default function DashboardPengguna() {
     const vehicle=[booking.driver_vehicle_brand||booking.selected_vehicle_brand,booking.driver_vehicle_model||booking.selected_vehicle_model].filter(Boolean).join(" ")||booking.vehicle_type||"Kendaraan Travel";
     const plate=booking.driver_plate_number||booking.selected_vehicle_plate||"",phone=String(booking.provider_phone||"").replace(/[^0-9+]/g,"");
     const contactEnabled=booking.payment_status==="paid";
-    const mapEnabled=contactEnabled&&["picked_up","in_transit","awaiting_customer_confirmation"].includes(String(booking.status||""));
+    const mapEnabled=contactEnabled&&["pickup_started","pickup_arrived","picked_up","in_transit","awaiting_customer_confirmation"].includes(String(booking.status||""));
     const pickup=booking.pickup_lat!=null&&booking.pickup_lng!=null?booking.pickup_lat+","+booking.pickup_lng:String(booking.pickup_address||"").trim();
     const pickupPoint=booking.pickup_lat!=null&&booking.pickup_lng!=null?{lat:Number(booking.pickup_lat),lng:Number(booking.pickup_lng),address:String(booking.pickup_address||"Titik penjemputan")}:null;
     const destinationPoint=booking.destination_lat!=null&&booking.destination_lng!=null?{lat:Number(booking.destination_lat),lng:Number(booking.destination_lng),address:String(booking.destination_address||booking.destination||"Tujuan pengantaran")}:null;
