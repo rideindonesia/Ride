@@ -35,7 +35,7 @@ export function ServiceExperienceBanner({ service }: { service: RideServiceVisua
     }}>
       <div aria-hidden="true" style={{ position: "absolute", width: 180, height: 180, borderRadius: "50%", right: -38, top: -70, background: visual.accent, opacity: .16 }} />
       <div aria-hidden="true" style={{ position: "absolute", width: 126, height: 126, borderRadius: "50%", right: 26, bottom: -86, border: "2px solid rgba(255,255,255,.18)" }} />
-      <div style={{ position: "relative", zIndex: 1, maxWidth: "76%" }}>
+      <div style={{ position: "relative", zIndex: 1, maxWidth: "70%" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, color: visual.accent, fontSize: 9, fontWeight: 900, letterSpacing: 1.1, marginBottom: 5 }}>
           <span style={{ width: 6, height: 6, borderRadius: "50%", background: visual.accent }} />
           {visual.eyebrow}
