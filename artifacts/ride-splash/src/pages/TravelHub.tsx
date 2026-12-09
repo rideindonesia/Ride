@@ -769,7 +769,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
       <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{isSelected?"▲":"▼"}</span>
      </button>
      {isSelected&&<div style={{borderTop:"1px solid #f0f4f8",background:"#fff",width:"100%",minWidth:0,boxSizing:"border-box",overflow:"hidden"}}>
-      <div style={{height:travelPartner?190:240,maxHeight:"28vh",minHeight:145,boxSizing:"border-box",width:"100%",minWidth:0,overflowY:"auto",overflowX:"hidden",padding:"10px 12px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
+      <div style={{height:320,boxSizing:"border-box",width:"100%",minWidth:0,overflowY:"auto",overflowX:"hidden",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
        {travelMessages.map(m=>{
         const isMe=m.sender_role===(travelPartner?"mitra":"pengguna");
         return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
