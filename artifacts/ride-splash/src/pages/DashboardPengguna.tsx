@@ -1800,6 +1800,8 @@ export default function DashboardPengguna() {
               </div>
             )
           )}
+        </div>}
+
         {/* ══ AKUN TAB ══ */}
         {activeTab === "akun" && <div style={{ padding: "16px 10px 12px" }}>
           {/* ── OTP MODAL ── */}
