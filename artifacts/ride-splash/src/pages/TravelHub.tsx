@@ -370,7 +370,7 @@ const startScheduledTrip=async(listingId:number)=>{
    </div>
    {renderTravelStepper(bookingFlowStep)}
   </header>
-  <section style={{width:"100%",height:"calc(100dvh - 126px)",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",background:"#fff",borderRadius:0,padding:"max(18px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom))",boxShadow:"none"}}>
+  <section style={{width:"100%",flex:"1 1 auto",minHeight:0,maxWidth:"none",maxHeight:"none",boxSizing:"border-box",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",background:"#fff",borderRadius:0,padding:"16px 18px max(22px, env(safe-area-inset-bottom))",boxShadow:"none"}}>
    <div style={{marginBottom:12}}><div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>PEMESANAN RIDE TRAVEL</div><h2 style={{fontSize:20,fontWeight:900,margin:"4px 0",color:"#172c3a"}}>{travelFlowSteps[bookingFlowStep-1]?.label}</h2></div>
    {bookingFlowStep===2&&<section style={{...card,padding:16,borderRadius:20,marginBottom:14}}>
     <div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>LANGKAH 2 · PILIH MITRA</div><h2 style={{fontSize:21,fontWeight:900,color:"#173247",margin:"5px 0 7px"}}>Pilih Driver Anda</h2><p style={{fontSize:12,color:"#718394",lineHeight:1.5,margin:"0 0 13px"}}>Periksa foto driver dan kendaraan, termasuk nomor polisi, sebelum melanjutkan pemesanan.</p>
@@ -386,7 +386,7 @@ const startScheduledTrip=async(listingId:number)=>{
    {bookingFlowStep===3&&<>
    <section style={{...card,marginTop:14,marginBottom:12,padding:14}}>
     <div style={{fontWeight:900,fontSize:15}}>{bookingDraft.item.provider_name}</div>
-    <div style={{fontSize:12,color:"#718394",marginTop:3}}>{bookingDraft.item.selected_vehicle_brand||"Kendaraan"} {bookingDraft.item.selected_vehicle_model||""}{bookingDraft.item.selected_vehicle_plate?" · "+bookingDraft.item.selected_vehicle_plate:""}</div>
+    <div style={{fontSize:12,color:"#718394",marginTop:3}}>Driver: {selectedFlowDriver?.name||"Driver pilihan"} · {selectedFlowDriver?.vehicle_brand||bookingDraft.item.selected_vehicle_brand||"Kendaraan"} {selectedFlowDriver?.vehicle_model||bookingDraft.item.selected_vehicle_model||""} · Plat {selectedFlowDriver?.plate_number||bookingDraft.item.selected_vehicle_plate||"—"}</div>
     <div style={{fontWeight:800,fontSize:15,marginTop:12}}>{bookingDraft.item.origin} → {bookingDraft.item.destination}</div>
     {bookingDraft.item.departure_at&&<div style={{fontSize:13,color:"#718394",marginTop:7}}>◷ {new Date(bookingDraft.item.departure_at).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} · {new Date(bookingDraft.item.departure_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false})}</div>}
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginTop:14}}>
@@ -399,7 +399,7 @@ const startScheduledTrip=async(listingId:number)=>{
     </div>
     <div style={{fontSize:12,color:"#718394",marginTop:9}}>Total harga: <b style={{fontSize:16,color:"#b95d19"}}>{money(Number(bookingDraft.item.price)*bookingDraft.quantity)}</b></div>
    </section>
-   <section style={{...card,padding:14,marginBottom:12}}><b style={{fontSize:13}}>🚘 Foto Kendaraan</b>{bookingDraft.item.selected_vehicle_photo_url?<img src={bookingDraft.item.selected_vehicle_photo_url} alt={"Foto kendaraan "+(bookingDraft.item.selected_vehicle_brand||"mitra")} style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:9,borderRadius:12,background:"#f6f8f9"}}/>:<div style={{fontSize:12,color:"#718394",marginTop:8}}>Foto kendaraan belum tersedia.</div>}</section>
+   <section style={{...card,padding:14,marginBottom:12}}><b style={{fontSize:13}}>🚘 Foto Kendaraan</b>{(selectedFlowDriver?.vehicle_photo_url||bookingDraft.item.selected_vehicle_photo_url)?<img src={selectedFlowDriver?.vehicle_photo_url||bookingDraft.item.selected_vehicle_photo_url} alt={"Foto kendaraan "+(selectedFlowDriver?.vehicle_brand||bookingDraft.item.selected_vehicle_brand||"mitra")} style={{display:"block",width:"100%",maxHeight:220,objectFit:"contain",marginTop:9,borderRadius:12,background:"#f6f8f9"}}/>:<div style={{fontSize:12,color:"#718394",marginTop:8}}>Foto kendaraan belum tersedia.</div>}</section>
    <h3 style={{fontSize:15,fontWeight:900,margin:"16px 0 9px"}}>Titik Jemput & Antar</h3>
    <button type="button" onClick={()=>setBookingMapTarget("pickup")} style={{display:"flex",alignItems:"center",gap:11,width:"100%",textAlign:"left",padding:13,border:"1px solid #e4edf2",borderRadius:13,background:"#f8fbfc",marginBottom:9,color:"#163247"}}>
     <span style={{width:38,height:38,borderRadius:12,background:"#e2f7ef",display:"grid",placeItems:"center",fontSize:19}}>📍</span><span style={{flex:1,minWidth:0}}><b style={{display:"block",fontSize:13}}>Jemput di {bookingDraft.item.origin}</b><span style={{display:"block",fontSize:12,color:draftPickup?"#36566a":"#9aa6af",marginTop:3,overflowWrap:"anywhere"}}>{draftPickup?.address||"Belum dipilih · Tap untuk pilih di peta"}</span></span><b style={{color:"#78909c"}}>›</b>
