@@ -289,7 +289,7 @@ export default function OrderBarber() {
 
   return (
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden" }}>
-      <div style={{ background: `linear-gradient(160deg, #2a0d0d 0%, #5c1a1a 60%, ${ACCENT} 100%)`, padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
+      <div style={{ background: `linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)`, padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 13 }}>
           {step !== 3 && <button onClick={() => { if (step === 1) navigate("/dashboard/pengguna"); else if (step === 2) setStep(1); else navigate("/dashboard/pengguna"); }} style={{ width: 46, height: 46, borderRadius: 15, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 28, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}>←</button>}
           <div>
