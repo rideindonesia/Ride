@@ -556,7 +556,7 @@ const startScheduledTrip=async(listingId:number)=>{
 </section>)}{rentalOnly&&!items.length&&<section style={card}>{loading?"Memuat...":"Belum ada layanan tersedia untuk kategori ini."}</section>}{!rentalOnly&&searched&&filteredItems.length===0&&<section style={card}>Tidak ada travel untuk rute dan tanggal tersebut.</section>}</>}
  {!partnerOnly&&tab==="mine"&&<>{bookingDetailId!==null&&mine.filter(b=>Number(b.id)===bookingDetailId).map(b=>{
  const pickup=pointFromBooking(b,"pickup"),destination=pointFromBooking(b,"destination");
- const passengerMapEnabled=b.payment_status==="paid"&&["picked_up","in_transit","awaiting_customer_confirmation"].includes(String(b.status||""));
+ const passengerMapEnabled=b.payment_status==="paid"&&["pickup_started","pickup_arrived","picked_up","in_transit","awaiting_customer_confirmation"].includes(String(b.status||""));
  return <section key={"detail-"+b.id} style={{...card,padding:18}}>
   <button type="button" onClick={()=>{setBookingDetailId(null);setDetailMapTarget(null);}} style={{...btn,background:"#e8f1f3",color:"#315366",boxShadow:"none",padding:"8px 12px",marginBottom:14}}>← Kembali ke Pesanan</button>
   <h2 style={{fontSize:21,fontWeight:900,margin:"0 0 14px"}}>Detail Perjalanan</h2>
