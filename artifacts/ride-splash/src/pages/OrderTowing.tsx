@@ -422,7 +422,7 @@ export default function OrderTowing() {
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden" }}>
 
       {/* Header */}
-      <div style={{ background: `linear-gradient(160deg, #0d2137 0%, ${ACCENT_DARK} 60%, ${ACCENT} 100%)`, padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
+      <div style={{ background: `linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)`, padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 13 }}>
           {step !== 3 && (
             <button
