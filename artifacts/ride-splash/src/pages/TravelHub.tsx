@@ -228,8 +228,9 @@ export default function TravelHub(){
  };
  const book=async(item:Listing)=>{
   const availableDrivers=Array.isArray((item as any).drivers)?(item as any).drivers:[];
-  const driverId=selectedDrivers[item.id]||null;
+  const driverId=item.category==="rental"?(selectedDrivers[item.id]||Number(availableDrivers[0]?.id)||null):(Number(availableDrivers[0]?.id)||null);
   if(item.category==="rental"&&availableDrivers.length&&!driverId){setNotice("Silakan pilih driver Rental terlebih dahulu.");return;}
+  if(item.category!=="rental"&&!driverId){setNotice("Mitra belum menambahkan driver pada jadwal ini. Silakan pilih jadwal mitra lain.");return;}
   if(item.category!=="rental"){
    setDraftPickup(null);
    setDraftDestination(null);
@@ -238,7 +239,7 @@ export default function TravelHub(){
    setPaymentError("");
    setPaymentCreatedBookingId(null);
    setPaymentCreatedBooking(null);
-   setBookingDraft({item,quantity:1,paymentMethod:"transfer",driverId:null});
+   setBookingDraft({item,quantity:1,paymentMethod:"transfer",driverId});
    return;
   }
   const quantityInput=prompt("Jumlah unit:","1");if(quantityInput===null)return;
@@ -297,14 +298,14 @@ const startScheduledTrip=async(listingId:number)=>{
  const approvedTravelVehicles=[...(initialTravelVehicle?[{...initialTravelVehicle,selection_key:initialTravelVehicle.id}]:[]),...providerVehicles.filter((v:any)=>v.status==="approved").map((v:any)=>({...v,selection_key:"additional-"+v.id}))];const selectedTravelVehicle=approvedTravelVehicles.find((v:any)=>v.selection_key===form.vehicleSelectionId)||null;
  const travelChart=partnerChartMode==="minggu"?(partnerDashboard?.weeklyChart??[]):(partnerDashboard?.monthlyChart??[]);const travelChartTotal=travelChart.reduce((n:number,x:any)=>n+Number(x.value||0),0);const travelChartBest=Math.max(0,...travelChart.map((x:any)=>Number(x.value)||0));
  const submitNewTravelVehicle=async(e:React.FormEvent)=>{e.preventDefault();if(!newVehiclePhoto||!newVehicleStnk||vehicleSaving)return;setVehicleSaving(true);try{const fd=new FormData();Object.entries(newVehicleForm).forEach(([k,v])=>fd.append(k,String(v)));fd.append("vehiclePhoto",newVehiclePhoto);fd.append("stnkDocument",newVehicleStnk);const r=await fetch("/api/travel/provider/vehicles",{method:"POST",credentials:"include",body:fd});const d=await r.json();setNotice(r.ok?"Kendaraan berhasil ditambahkan.":d.error||"Kendaraan gagal disimpan.");if(r.ok){setNewVehicleForm({vehicleType:"car",vehicleBrand:"",vehicleModel:"",vehicleColor:"",plateNumber:""});setNewVehiclePhoto(null);setNewVehicleStnk(null);setShowVehicleForm(false);const fresh=await fetch("/api/travel/provider/vehicles",{credentials:"include"});if(fresh.ok){const list=await fresh.json();setInitialTravelVehicle(list.initialVehicle??null);setProviderVehicles(list.vehicles??[]);}}}catch{setNotice("Koneksi bermasalah saat menyimpan kendaraan.");}finally{setVehicleSaving(false);}}; 
- const travelFlowSteps=[{id:1,label:"Jadwal",icon:"📅"},{id:2,label:"Mitra",icon:"👨‍✈️"},{id:3,label:"Lokasi",icon:"📍"},{id:4,label:"Konfirmasi",icon:"📋"},{id:5,label:"Bayar",icon:"💳"}];
+ const travelFlowSteps=[{id:1,label:"Jadwal",icon:"📅"},{id:2,label:"Lokasi",icon:"📍"},{id:3,label:"Konfirmasi",icon:"📋"},{id:4,label:"Bayar",icon:"💳"}];
  const renderTravelStepper=(activeStep:number)=><nav aria-label="Tahapan pemesanan RIDE Travel" style={{display:"flex",alignItems:"flex-start",gap:2,width:"100%",maxWidth:620,margin:"14px auto 0",padding:"0 2px",boxSizing:"border-box"}}>
- {travelFlowSteps.map((step,index)=><div key={step.id} style={{display:"flex",alignItems:"flex-start",flex:index===4?"0 0 20%":"1 1 0",minWidth:0}}>
+ {travelFlowSteps.map((step,index)=><div key={step.id} style={{display:"flex",alignItems:"flex-start",flex:index===3?"0 0 25%":"1 1 0",minWidth:0}}>
   <button type="button" disabled={step.id>=activeStep} onClick={()=>{if(step.id===1){setBookingDraft(null);setBookingFlowStep(1);}else setBookingFlowStep(step.id);}} style={{width:"100%",minWidth:0,padding:0,border:0,background:"transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:4,color:step.id<=activeStep?"#fff":"rgba(255,255,255,.58)",cursor:step.id<activeStep?"pointer":"default"}}>
    <span style={{width:34,height:34,borderRadius:"50%",boxSizing:"border-box",display:"grid",placeItems:"center",background:step.id===activeStep?"#fff":step.id<activeStep?"#17866f":"rgba(255,255,255,.12)",border:step.id===activeStep?"2px solid #fff":"2px solid rgba(255,255,255,.35)",fontSize:16,color:step.id===activeStep?"#163c53":"#fff"}}>{step.id<activeStep?"✓":step.icon}</span>
    <span style={{fontSize:9,fontWeight:step.id===activeStep?900:600,lineHeight:1.15,textAlign:"center",whiteSpace:"nowrap"}}>{step.label}</span>
   </button>
-  {index<4&&<div aria-hidden="true" style={{height:2,flex:"1 1 auto",minWidth:5,margin:"16px 1px 0",background:step.id<activeStep?"#42b99a":"rgba(255,255,255,.28)",borderRadius:2}}/>}
+  {index<3&&<div aria-hidden="true" style={{height:2,flex:"1 1 auto",minWidth:5,margin:"16px 1px 0",background:step.id<activeStep?"#42b99a":"rgba(255,255,255,.28)",borderRadius:2}}/>}
  </div>)}
  </nav>;
  const selectedFlowDriver=(bookingDraft?.item?.drivers??[]).find((d:any)=>Number(d.id)===Number(bookingDraft?.driverId))||null;
@@ -373,18 +374,7 @@ const startScheduledTrip=async(listingId:number)=>{
   </header>
   <section style={{width:"100%",flex:"1 1 auto",minHeight:0,maxWidth:"none",maxHeight:"none",boxSizing:"border-box",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",background:"#fff",borderRadius:0,padding:"16px 18px max(22px, env(safe-area-inset-bottom))",boxShadow:"none"}}>
    <div style={{marginBottom:12}}><div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>PEMESANAN RIDE TRAVEL</div><h2 style={{fontSize:20,fontWeight:900,margin:"4px 0",color:"#172c3a"}}>{travelFlowSteps[bookingFlowStep-1]?.label}</h2></div>
-   {bookingFlowStep===2&&<section style={{...card,padding:16,borderRadius:20,marginBottom:14}}>
-    <div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>LANGKAH 2 · PILIH MITRA</div><h2 style={{fontSize:21,fontWeight:900,color:"#173247",margin:"5px 0 7px"}}>Pilih Driver Anda</h2><p style={{fontSize:12,color:"#718394",lineHeight:1.5,margin:"0 0 13px"}}>Periksa foto driver dan kendaraan, termasuk nomor polisi, sebelum melanjutkan pemesanan.</p>
-    <div style={{padding:12,borderRadius:13,background:"#f3f8fa",border:"1px solid #e3ecef",marginBottom:14}}><div style={{fontSize:11,color:"#728492",fontWeight:800}}>RUTE PERJALANAN</div><div style={{fontSize:16,fontWeight:900,color:"#173247",marginTop:4}}>{bookingDraft.item.origin} → {bookingDraft.item.destination}</div><div style={{fontSize:12,color:"#617789",marginTop:5}}>{bookingDraft.item.departure_at?new Date(bookingDraft.item.departure_at).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+" · "+new Date(bookingDraft.item.departure_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false}):"Jadwal sesuai layanan"}</div></div>
-    {Array.isArray((bookingDraft.item as any).drivers)&&(bookingDraft.item as any).drivers.length>0?(bookingDraft.item as any).drivers.map((driver:any)=><button type="button" key={driver.id} onClick={()=>setBookingDraft((prev:any)=>({...prev,driverId:Number(driver.id)}))} style={{display:"flex",width:"100%",textAlign:"left",alignItems:"center",gap:10,padding:11,marginBottom:9,border:bookingDraft.driverId===Number(driver.id)?"2px solid #168b78":"1px solid #e1eaee",borderRadius:14,background:bookingDraft.driverId===Number(driver.id)?"#eff9f5":"#fff",color:"#173247",boxSizing:"border-box"}}>
-     {driver.photo_url?<img src={driver.photo_url} alt={"Foto driver "+driver.name} style={{width:54,height:54,flex:"0 0 54px",borderRadius:"50%",objectFit:"cover"}}/>:<div style={{width:54,height:54,flex:"0 0 54px",borderRadius:"50%",background:"#e9f0f3",display:"grid",placeItems:"center",fontSize:22}}>👤</div>}
-     <div style={{minWidth:0,flex:1}}><div style={{fontSize:13,fontWeight:900}}>{driver.name||"Driver RIDE"}</div><div style={{fontSize:11,color:"#607487",marginTop:3}}>{driver.vehicle_brand||"Kendaraan"} {driver.vehicle_model||""}{driver.vehicle_color?" · "+driver.vehicle_color:""}</div><div style={{fontSize:11,color:"#31566b",fontWeight:800,marginTop:3}}>Plat: {driver.plate_number||"Belum tersedia"}</div></div>
-     {driver.vehicle_photo_url?<img src={driver.vehicle_photo_url} alt={"Foto kendaraan "+(driver.vehicle_brand||"mitra")} style={{width:70,height:54,flex:"0 0 70px",objectFit:"cover",borderRadius:8}}/>:<div style={{width:48,height:44,flex:"0 0 48px",display:"grid",placeItems:"center",fontSize:22,background:"#f0f5f7",borderRadius:8}}>🚐</div>}
-     <span style={{width:20,height:20,flex:"0 0 20px",borderRadius:"50%",border:bookingDraft.driverId===Number(driver.id)?"6px solid #168b78":"2px solid #b9c7ce",boxSizing:"border-box"}}/>
-    </button>):<div style={{padding:15,borderRadius:13,background:"#fff7ed",border:"1px solid #f4d8b5",color:"#965b1b",fontSize:13,lineHeight:1.5}}>Belum ada driver aktif yang tersedia untuk jadwal ini. Silakan pilih jadwal travel lain atau hubungi mitra.</div>}
-    <button type="button" disabled={!bookingDraft.driverId} onClick={()=>setBookingFlowStep(3)} style={{...btn,width:"100%",padding:14,marginTop:6,opacity:bookingDraft.driverId?1:.5,cursor:bookingDraft.driverId?"pointer":"not-allowed"}}>Lanjut ke Lokasi →</button>
-   </section>}
-   {bookingFlowStep===3&&<>
+   {bookingFlowStep===2&&<>
    <section style={{...card,marginTop:14,marginBottom:12,padding:14}}>
     <div style={{fontWeight:900,fontSize:15}}>{bookingDraft.item.provider_name}</div>
     <div style={{fontSize:12,color:"#718394",marginTop:3}}>Driver: {selectedFlowDriver?.name||"Driver pilihan"} · {selectedFlowDriver?.vehicle_brand||bookingDraft.item.selected_vehicle_brand||"Kendaraan"} {selectedFlowDriver?.vehicle_model||bookingDraft.item.selected_vehicle_model||""} · Plat {selectedFlowDriver?.plate_number||bookingDraft.item.selected_vehicle_plate||"—"}</div>
@@ -411,17 +401,17 @@ const startScheduledTrip=async(listingId:number)=>{
    {draftPickup&&draftDestination&&<div style={{marginBottom:12}}><TravelRouteMap pickup={draftPickup} destination={draftDestination} height={220}/></div>}
    <div style={{display:"flex",gap:8,justifyContent:"flex-end",flexWrap:"wrap"}}>
     <button type="button" onClick={()=>{setBookingDraft(null);setPaymentProof(null);setBookingFlowStep(1);}} style={{...btn,background:"#e8f1f3",color:"#315366",boxShadow:"none"}}>Batal</button>
-    <button type="button" disabled={!draftPickup||!draftDestination||bookingSubmitting} onClick={()=>setBookingFlowStep(4)} style={{...btn,opacity:!draftPickup||!draftDestination||bookingSubmitting?.55:1,cursor:"pointer"}}>Lanjut ke Konfirmasi →</button>
+    <button type="button" disabled={!draftPickup||!draftDestination||bookingSubmitting} onClick={()=>setBookingFlowStep(3)} style={{...btn,opacity:!draftPickup||!draftDestination||bookingSubmitting?.55:1,cursor:"pointer"}}>Lanjut ke Konfirmasi →</button>
    </div></>}
-   {bookingFlowStep===4&&<section style={{...card,padding:16,borderRadius:20,marginTop:14}}>
-    <div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>LANGKAH 4 · KONFIRMASI</div><h2 style={{fontSize:21,fontWeight:900,color:"#173247",margin:"5px 0 13px"}}>Periksa Pesanan Anda</h2>
+   {bookingFlowStep===3&&<section style={{...card,padding:16,borderRadius:20,marginTop:14}}>
+    <div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>LANGKAH 3 · KONFIRMASI</div><h2 style={{fontSize:21,fontWeight:900,color:"#173247",margin:"5px 0 13px"}}>Periksa Pesanan Anda</h2>
     <div style={{padding:13,borderRadius:13,background:"#f4f8fa",border:"1px solid #e2ebef"}}><div style={{fontSize:11,color:"#738592",fontWeight:800}}>RUTE & JADWAL</div><div style={{fontSize:16,fontWeight:900,color:"#173247",marginTop:5}}>{bookingDraft.item.origin} → {bookingDraft.item.destination}</div><div style={{fontSize:12,color:"#617789",marginTop:6}}>{bookingDraft.item.departure_at?new Date(bookingDraft.item.departure_at).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+" · "+new Date(bookingDraft.item.departure_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false}):"Jadwal sesuai layanan"}</div></div>
     <div style={{display:"flex",alignItems:"center",gap:10,padding:"13px 0",borderBottom:"1px solid #edf2f4"}}>{selectedFlowDriver?.photo_url?<img src={selectedFlowDriver.photo_url} alt="Foto driver" style={{width:50,height:50,borderRadius:"50%",objectFit:"cover"}}/>:<div style={{width:50,height:50,borderRadius:"50%",background:"#edf3f5",display:"grid",placeItems:"center"}}>👤</div>}<div style={{minWidth:0,flex:1}}><b style={{fontSize:13}}>{selectedFlowDriver?.name||"Driver"}</b><div style={{fontSize:11,color:"#718394",marginTop:3}}>{selectedFlowDriver?.vehicle_brand||"Kendaraan"} {selectedFlowDriver?.vehicle_model||""} · Plat {selectedFlowDriver?.plate_number||"—"}</div></div>{selectedFlowDriver?.vehicle_photo_url&&<img src={selectedFlowDriver.vehicle_photo_url} alt="Foto kendaraan" style={{width:70,height:52,objectFit:"cover",borderRadius:8}}/>}</div>
     <div style={{padding:"12px 0",borderBottom:"1px solid #edf2f4"}}><div style={{fontSize:11,color:"#738592",fontWeight:800}}>LOKASI PERJALANAN</div><div style={{fontSize:12,fontWeight:800,color:"#176b5e",marginTop:7}}>📍 TITIK JEMPUT</div><div style={{fontSize:13,color:"#173247"}}>{draftPickup?.address||"—"}</div><div style={{fontSize:12,fontWeight:800,color:"#a85b28",marginTop:9}}>🏁 TITIK ANTAR</div><div style={{fontSize:13,color:"#173247"}}>{draftDestination?.address||"—"}</div></div>
     <div style={{display:"flex",justifyContent:"space-between",gap:10,paddingTop:13}}><span style={{fontSize:13,color:"#607487"}}>{bookingDraft.quantity} penumpang</span><b style={{fontSize:19,color:"#b95d19"}}>{money(Number(bookingDraft.item.price)*bookingDraft.quantity)}</b></div>
-    <button type="button" onClick={()=>setBookingFlowStep(5)} style={{...btn,width:"100%",padding:14,marginTop:15}}>Lanjut ke Pembayaran →</button>
+    <button type="button" onClick={()=>setBookingFlowStep(4)} style={{...btn,width:"100%",padding:14,marginTop:15}}>Lanjut ke Pembayaran →</button>
    </section>}
-   {bookingFlowStep===5&&<section style={{...card,padding:15,marginTop:14}}>
+   {bookingFlowStep===4&&<section style={{...card,padding:15,marginTop:14}}>
     <div style={{fontSize:12,fontWeight:900,color:"#718394",letterSpacing:".5px"}}>METODE PEMBAYARAN</div>
     <div style={{display:"flex",alignItems:"center",gap:12,padding:13,border:"2px solid #168b78",borderRadius:14,background:"#effaf6",marginTop:10}}>
      <span style={{width:42,height:42,display:"grid",placeItems:"center",borderRadius:12,background:"#d9f3e9",fontSize:22}}>🏦</span>
@@ -441,7 +431,7 @@ const startScheduledTrip=async(listingId:number)=>{
     {paymentError&&<div role="alert" style={{marginTop:12,padding:12,border:"1px solid #efc8bd",borderRadius:12,background:"#fff4f0",color:"#a33b2c",fontSize:12,fontWeight:700,lineHeight:1.55}}>{paymentError}</div>}
     <div style={{fontSize:12,color:"#718394",marginTop:10}}>Pastikan transfer sesuai total pembayaran. Pesanan dan bukti transfer akan dikirim bersamaan untuk diverifikasi admin. E-tiket tersedia setelah pembayaran dikonfirmasi.</div>
     <div style={{display:"flex",gap:8,justifyContent:"flex-end",flexWrap:"wrap",marginTop:15}}>
-     <button type="button" onClick={()=>setBookingFlowStep(4)} style={{...btn,background:"#e8f1f3",color:"#315366",boxShadow:"none"}}>Kembali</button>
+     <button type="button" onClick={()=>setBookingFlowStep(3)} style={{...btn,background:"#e8f1f3",color:"#315366",boxShadow:"none"}}>Kembali</button>
      <button type="button" disabled={bookingSubmitting||!paymentProof} onClick={()=>void submitBooking({...bookingDraft,paymentMethod:"transfer"},draftPickup,draftDestination,paymentProof)} style={{...btn,opacity:bookingSubmitting||!paymentProof?.55:1,cursor:bookingSubmitting?"wait":"pointer"}}>{bookingSubmitting?"Mengirim pesanan & bukti...":paymentCreatedBookingId?"Ulangi Unggah Bukti Transfer":"Konfirmasi Pesanan & Pembayaran"}</button>
     </div>
    </section>}
