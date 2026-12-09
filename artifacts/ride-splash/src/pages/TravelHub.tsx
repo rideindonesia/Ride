@@ -23,6 +23,26 @@ export default function TravelHub(){
  const load=async()=>{setLoading(true);try{if((rentalOnly && tab==="rental") || (!rentalOnly && ["schedule","charter"].includes(tab))){const r=await fetch("/api/travel/catalog?category="+tab,{credentials:"include"});const d=await r.json();setItems(d.listings??[]);}if((tab==="mine"||tab==="chat") && !partnerOnly){const r=await fetch("/api/travel/bookings/mine",{credentials:"include"});const d=await r.json();setMine(d.bookings??[]);}if((["home","orders","chat"].includes(tab)||(rentalOnly&&tab==="provider")) && partnerOnly){const [a,b,c,d]=await Promise.all([fetch("/api/travel/provider/bookings",{credentials:"include"}),fetch("/api/travel/provider/listings",{credentials:"include"}),fetch("/api/travel/provider/drivers",{credentials:"include"}),...(travelPartner&&tab==="home"?[fetch("/api/travel/provider/dashboard",{credentials:"include"})]:[])]);const x=await a.json(),y=await b.json(),z=await c.json();setProviderBookings(x.bookings??[]);setProviderListings(y.listings??[]);setDrivers(z.drivers??[]);if(travelPartner&&tab==="home"&&d){const stats=await d.json();if(d.ok)setPartnerDashboard(stats);}}}catch{setNotice("Gagal memuat data. Periksa koneksi atau sesi login.");}finally{setLoading(false)}};
  useEffect(()=>{load()},[tab]);
  useEffect(()=>{
+  if(tab!=="chat")return;
+  let active=true,busy=false;
+  const refresh=async()=>{
+   if(busy)return;
+   busy=true;
+   try{
+    if(partnerOnly){
+     const response=await fetch("/api/travel/provider/bookings",{credentials:"include",cache:"no-store"});
+     if(response.ok){const data=await response.json();if(active)setProviderBookings(data.bookings??[]);}
+    }else{
+     const response=await fetch("/api/travel/bookings/mine",{credentials:"include",cache:"no-store"});
+     if(response.ok){const data=await response.json();if(active)setMine(data.bookings??[]);}
+    }
+   }catch{}finally{busy=false;}
+  };
+  void refresh();
+  const timer=window.setInterval(()=>{void refresh();},5000);
+  return()=>{active=false;window.clearInterval(timer);};
+ },[tab,partnerOnly]);
+ useEffect(()=>{
   if(!travelPartner||!partnerOnly||tab!=="orders")return;
   let active=true,busy=false;
   const refresh=async()=>{
