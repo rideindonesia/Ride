@@ -2642,7 +2642,7 @@ export default function DashboardPengguna() {
       <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8ecf0", display: "flex", zIndex: 1000 }}>
         {([
           { id: "beranda" as TabId, icon: "🏠", label: "Beranda", badge: 0 },
-          { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: Math.max(activeOrder ? 1 : 0, travelBookings.length) },
+          { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: (activeOrder ? 1 : 0) + activeTravelBookings.length },
           { id: "chat" as TabId, icon: "💬", label: "Chat", badge: Math.max(unreadChat, activeChatConversationCount) },
           { id: "akun" as TabId, icon: "👤", label: "Akun", badge: 0 },
         ]).map(item => {
