@@ -502,7 +502,7 @@ const startScheduledTrip=async(listingId:number)=>{
 </div>
 </div>
 </section>}
-<main style={{maxWidth:880,margin:"0 auto",padding:!partnerOnly&&!rentalOnly?"0 14px 28px":"16px 16px 0",position:"relative"}}>{!travelPartner&&<nav style={{display:"flex",gap:8,margin:!partnerOnly&&!rentalOnly?"-18px 0 14px":"12px 0 18px",padding:6,background:"#ffffffed",border:"1px solid #e4edf2",borderRadius:19,boxShadow:"0 12px 28px #102b461a",flexWrap:"nowrap",position:"relative",zIndex:3,backdropFilter:"blur(12px)"}}>{(partnerOnly?[["provider",rentalOnly?"Kelola Rental":"Kelola Travel"]]:rentalOnly?[["rental","Rental"]]:[["schedule","Jadwal Tetap"],["charter","Carter"]]).map(([v,l])=><button type="button" key={v} onClick={()=>setTab(v)} style={{...btn,flex:1,minWidth:0,minHeight:50,borderRadius:15,display:"flex",alignItems:"center",justifyContent:"center",gap:7,padding:"8px 7px",fontSize:14,background:tab===v?"linear-gradient(135deg,#168b78,#116b62)":"transparent",color:tab===v?"#fff":"#506777",boxShadow:tab===v?"0 6px 14px #14796c26":"none",border:tab===v?"0":"1px solid transparent"}}>{!partnerOnly&&!rentalOnly&&<span style={{fontSize:19,lineHeight:1}}>{v==="schedule"?"▦":"🚘"}</span>}{l}</button>)}</nav>}{notice&&<div style={{...card,color:"#1a6658"}}>{notice}<button onClick={()=>setNotice("")} style={{float:"right"}}>×</button></div>}
+<main style={{maxWidth:880,margin:"0 auto",padding:!partnerOnly&&!rentalOnly?"0 14px 28px":travelPartner&&tab==="chat"?"16px 4px 0":"16px 16px 0",position:"relative"}}>{!travelPartner&&<nav style={{display:"flex",gap:8,margin:!partnerOnly&&!rentalOnly?"-18px 0 14px":"12px 0 18px",padding:6,background:"#ffffffed",border:"1px solid #e4edf2",borderRadius:19,boxShadow:"0 12px 28px #102b461a",flexWrap:"nowrap",position:"relative",zIndex:3,backdropFilter:"blur(12px)"}}>{(partnerOnly?[["provider",rentalOnly?"Kelola Rental":"Kelola Travel"]]:rentalOnly?[["rental","Rental"]]:[["schedule","Jadwal Tetap"],["charter","Carter"]]).map(([v,l])=><button type="button" key={v} onClick={()=>setTab(v)} style={{...btn,flex:1,minWidth:0,minHeight:50,borderRadius:15,display:"flex",alignItems:"center",justifyContent:"center",gap:7,padding:"8px 7px",fontSize:14,background:tab===v?"linear-gradient(135deg,#168b78,#116b62)":"transparent",color:tab===v?"#fff":"#506777",boxShadow:tab===v?"0 6px 14px #14796c26":"none",border:tab===v?"0":"1px solid transparent"}}>{!partnerOnly&&!rentalOnly&&<span style={{fontSize:19,lineHeight:1}}>{v==="schedule"?"▦":"🚘"}</span>}{l}</button>)}</nav>}{notice&&<div style={{...card,color:"#1a6658"}}>{notice}<button onClick={()=>setNotice("")} style={{float:"right"}}>×</button></div>}
  {(rentalOnly?tab==="rental":["schedule","charter"].includes(tab))&&<>{!rentalOnly&&<section style={{...card,padding:16,borderRadius:22,marginBottom:14,boxShadow:"0 10px 24px #102b4610"}}>
 <div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".7px",marginBottom:5}}>TEMUKAN PERJALANAN</div>
 <h2 style={{fontSize:22,fontWeight:900,color:"#14334a",margin:"0 0 13px",letterSpacing:"-.5px"}}>Mau pergi ke mana?</h2>
@@ -755,18 +755,18 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
     const counterpart=travelPartner?(b.customer_name||"Penumpang"):(b.provider_name||"Mitra Travel");
     const date=b.departure_at?new Date(b.departure_at):b.created_at?new Date(b.created_at):null;
     const subline=(b.origin&&b.destination?b.origin+" → "+b.destination:b.title||"Perjalanan Travel")+(date?" · "+date.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":"");
-    return <div key={b.id} style={{borderBottom:index===0?"none":"1px solid #f0f4f8"}}>
-     <button type="button" onClick={()=>{if(isSelected){setChatBookingId(null);setTravelMessages([]);setTravelChatDraft("");}else void openTravelChat(Number(b.id));}} style={{width:"100%",maxWidth:"100%",minWidth:0,boxSizing:"border-box",padding:"12px 14px",border:0,background:"transparent",display:"flex",alignItems:"center",gap:10,textAlign:"left",cursor:"pointer"}}>
-      <div style={{width:42,height:42,borderRadius:13,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:21,flexShrink:0}}>🚐</div>
-      <div style={{flex:1,minWidth:0,overflow:"hidden"}}>
+    return <div key={b.id} style={{width:"100%",minWidth:0,boxSizing:"border-box",borderBottom:index===0?"none":"1px solid #f0f4f8"}}>
+     <button type="button" onClick={()=>{if(isSelected){setChatBookingId(null);setTravelMessages([]);setTravelChatDraft("");}else void openTravelChat(Number(b.id));}} style={{width:"100%",maxWidth:"100%",minWidth:0,boxSizing:"border-box",padding:"14px 16px",border:0,background:"transparent",display:"flex",alignItems:"center",gap:12,textAlign:"left",cursor:"pointer"}}>
+      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flex:"0 0 48px"}}>🚐</div>
+      <div style={{flex:"1 1 0%",minWidth:0,maxWidth:"100%",overflow:"hidden"}}>
        <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",minWidth:0}}>
         <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{counterpart}</span>
         <span style={{fontSize:10,background:travelChatReadOnly?"#eef2f5":"#e5f5ef",color:travelChatReadOnly?"#667788":"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>{travelChatReadOnly&&isSelected?"Riwayat":travelChatSubTab==="history"?"Riwayat":"Aktif"}</span>
        </div>
-       <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{subline}</div>
+       <div style={{display:"block",width:"100%",maxWidth:"100%",minWidth:0,fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{subline}</div>
        {b.last_message&&<div style={{fontSize:11,color:"#9aa5b4",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.last_message}</div>}
       </div>
-      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{isSelected?"▲":"▼"}</span>
+      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800,flex:"0 0 14px",textAlign:"center"}}>{isSelected?"▲":"▼"}</span>
      </button>
      {isSelected&&<div style={{borderTop:"1px solid #f0f4f8",background:"#fff",width:"100%",minWidth:0,boxSizing:"border-box",overflow:"hidden"}}>
       <div style={{height:320,boxSizing:"border-box",width:"100%",minWidth:0,overflowY:"auto",overflowX:"hidden",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
@@ -774,13 +774,13 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
         const isMe=m.sender_role===(travelPartner?"mitra":"pengguna");
         return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
          <span style={{fontSize:10,fontWeight:600,color:"#7a8a9a"}}>{isMe?"Anda":(m.sender_name||(travelPartner?"Penumpang":"Mitra Travel"))}</span>
-         <div style={{maxWidth:"78%",padding:"9px 13px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:13,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+         <div style={{maxWidth:"78%",padding:travelChatReadOnly?"8px 12px":"9px 13px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:travelChatReadOnly?12:13,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
          <span style={{fontSize:10,color:"#b0bec5"}}>{m.created_at?new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):""}</span>
         </div>;
        })}
        {!travelMessages.length&&<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Belum ada pesan</div>}
       </div>
-      {!travelChatReadOnly&&<div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
+      {travelChatReadOnly?<div style={{padding:"10px 14px 14px",borderTop:"1px solid #f0f4f8",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center",lineHeight:1.4,width:"100%",boxSizing:"border-box"}}>Pesanan sudah selesai atau tidak aktif. Riwayat chat hanya dapat dibaca.</div>:<div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
        <input value={travelChatDraft} onChange={e=>setTravelChatDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&(e.preventDefault(),sendTravelChat())} placeholder="Tulis pesan..." style={{flex:1,padding:"10px 14px",borderRadius:20,border:"1.5px solid #e0e8f0",outline:"none",fontSize:13,background:"#f8fafc"}}/>
        <button type="button" onClick={sendTravelChat} disabled={!travelChatDraft.trim()||chatSending} style={{width:38,height:38,borderRadius:12,border:"none",background:travelChatDraft.trim()?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:travelChatDraft.trim()?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
       </div>}
