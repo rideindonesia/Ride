@@ -958,7 +958,7 @@ router.get("/order-history", async (req, res) => {
     mitraName: mitraUsers.name,
   }).from(ordersTable)
     .leftJoin(mitraUsers, eq(ordersTable.mitraId, mitraUsers.id))
-    .where(and(eq(ordersTable.penggunaId, penggunaId), inArray(ordersTable.status, ["done", "cancelled"])))
+    .where(and(eq(ordersTable.penggunaId, penggunaId), inArray(ordersTable.status, ["done", "cancelled", "rejected"])))
     .orderBy(desc(ordersTable.createdAt))
     .limit(30);
 
