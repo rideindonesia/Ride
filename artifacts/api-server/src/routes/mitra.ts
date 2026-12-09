@@ -1215,6 +1215,7 @@ router.get("/chat-history", requireMitra, async (req, res) => {
     .leftJoin(usersTable, eq(ordersTable.penggunaId, usersTable.id))
     .where(and(
       eq(ordersTable.mitraId, mitraId),
+      inArray(ordersTable.status, ["done", "cancelled", "rejected"]),
       sql`exists (select 1 from chat_messages cm where cm.order_id = ${ordersTable.id})`,
     ))
     .orderBy(desc(sql`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`))
@@ -1435,9 +1436,10 @@ router.post("/chat/:orderId", requireMitra, async (req, res) => {
   const { message } = req.body;
   if (isNaN(orderId) || !message?.trim()) { res.status(400).json({ error: "Data tidak valid" }); return; }
 
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId })
+  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId, status: ordersTable.status })
     .from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
   if (!order || order.mitraId !== mitraId) { res.status(403).json({ error: "Akses ditolak" }); return; }
+  if (["done", "cancelled", "rejected"].includes(String(order.status))) { res.status(409).json({ error: "Pesanan sudah selesai, ditolak, atau dibatalkan. Chat hanya dapat dibaca." }); return; }
 
   const [msg] = await db.insert(chatMessagesTable).values({
     orderId, senderId: mitraId, senderRole: "mitra", message: message.trim(),
