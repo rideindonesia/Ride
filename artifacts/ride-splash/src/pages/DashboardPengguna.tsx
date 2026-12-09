@@ -283,6 +283,7 @@ export default function DashboardPengguna() {
   // Profile photo
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [travelOrderPhotoPreview, setTravelOrderPhotoPreview] = useState<{src:string;alt:string}|null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   // Level helper
@@ -570,8 +571,8 @@ export default function DashboardPengguna() {
         {booking.payment_status==="paid"&&booking.booking_code&&<button type="button" onClick={()=>setExpandedTravelTicketId(current=>current===Number(booking.id)?null:Number(booking.id))} aria-expanded={expandedTravelTicketId===Number(booking.id)} style={{border:0,borderRadius:18,padding:"6px 12px",background:expandedTravelTicketId===Number(booking.id)?"#dcefe9":"#fff1c7",color:expandedTravelTicketId===Number(booking.id)?"#176b5e":"#956027",fontSize:11,fontWeight:900,whiteSpace:"nowrap",cursor:"pointer"}}>🎟 {expandedTravelTicketId===Number(booking.id)?"Tutup E-Tiket":"Lihat E-Tiket"}</button>}
       </div>
       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"nowrap"}}>
-        {booking.driver_photo_url?<img src={booking.driver_photo_url} alt="Foto pengemudi" style={{width:42,height:42,borderRadius:"50%",objectFit:"cover",flexShrink:0}}/>:<div style={{width:42,height:42,borderRadius:"50%",background:"#eaf3f1",color:"#1b7667",display:"grid",placeItems:"center",fontWeight:900,flexShrink:0}}>{String(driver).charAt(0).toUpperCase()}</div>}
-        {booking.driver_vehicle_photo_url?<img src={booking.driver_vehicle_photo_url} alt="Foto kendaraan" style={{width:58,height:42,borderRadius:9,objectFit:"cover",flexShrink:0}}/>:<div style={{width:58,height:42,borderRadius:9,background:"#f0f4f7",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>}
+        {booking.driver_photo_url?<button type="button" aria-label="Perbesar foto mitra" title="Lihat foto mitra" onClick={()=>setTravelOrderPhotoPreview({src:booking.driver_photo_url,alt:"Foto mitra "+provider})} style={{width:42,height:42,flex:"0 0 42px",padding:0,border:0,borderRadius:"50%",background:"transparent",cursor:"zoom-in",overflow:"hidden"}}><img src={booking.driver_photo_url} alt="Foto pengemudi" style={{width:"100%",height:"100%",borderRadius:"50%",objectFit:"cover",display:"block"}}/></button>:<div style={{width:42,height:42,borderRadius:"50%",background:"#eaf3f1",color:"#1b7667",display:"grid",placeItems:"center",fontWeight:900,flexShrink:0}}>{String(driver).charAt(0).toUpperCase()}</div>}
+        {booking.driver_vehicle_photo_url?<button type="button" aria-label="Perbesar foto kendaraan" title="Lihat foto kendaraan" onClick={()=>setTravelOrderPhotoPreview({src:booking.driver_vehicle_photo_url,alt:"Foto kendaraan "+vehicle+(plate?" · "+plate:"")})} style={{width:58,height:42,flex:"0 0 58px",padding:0,border:0,borderRadius:9,background:"transparent",cursor:"zoom-in",overflow:"hidden"}}><img src={booking.driver_vehicle_photo_url} alt="Foto kendaraan" style={{width:"100%",height:"100%",borderRadius:9,objectFit:"cover",display:"block"}}/></button>:<div style={{width:58,height:42,borderRadius:9,background:"#f0f4f7",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>}
         <div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:900,color:"#27231f",lineHeight:1.25}}>{provider}</div><div style={{fontSize:11,color:"#77818a",marginTop:2}}>{driver!==provider?"Pengemudi: "+driver:"Mitra Travel"}</div><div style={{fontSize:11,color:"#596a75",marginTop:3,fontWeight:700}}>{vehicle}{plate?" · "+plate:""}</div></div>
         <div style={{display:"flex",alignItems:"center",gap:5,flexShrink:0}}>
           <button type="button" aria-label="Chat dengan mitra" title={contactEnabled?"Chat dengan mitra":"Chat aktif setelah pembayaran diverifikasi admin"} disabled={!contactEnabled} onClick={()=>{if(!contactEnabled)return;setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:36,height:36,border:0,borderRadius:"50%",background:contactEnabled?"#fff7dc":"#eef1f5",color:contactEnabled?"#a45b27":"#a0a8b4",display:"grid",placeItems:"center",cursor:contactEnabled?"pointer":"not-allowed",flexShrink:0}}>
@@ -2739,6 +2740,11 @@ export default function DashboardPengguna() {
         </div>
       )}
 
+      {travelOrderPhotoPreview&&<div role="dialog" aria-modal="true" aria-label={travelOrderPhotoPreview.alt} onClick={()=>setTravelOrderPhotoPreview(null)} style={{position:"fixed",inset:0,zIndex:2600,background:"rgba(8,20,32,.86)",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+        <button type="button" aria-label="Tutup foto" onClick={()=>setTravelOrderPhotoPreview(null)} style={{position:"absolute",top:"max(18px, env(safe-area-inset-top))",right:18,width:42,height:42,border:0,borderRadius:"50%",background:"rgba(255,255,255,.18)",color:"#fff",fontSize:25,lineHeight:1,cursor:"pointer"}}>×</button>
+        <img src={travelOrderPhotoPreview.src} alt={travelOrderPhotoPreview.alt} onClick={e=>e.stopPropagation()} style={{display:"block",maxWidth:"100%",maxHeight:"82vh",objectFit:"contain",borderRadius:14,boxShadow:"0 12px 40px rgba(0,0,0,.35)"}}/>
+        <div style={{position:"absolute",left:20,right:20,bottom:"max(20px, env(safe-area-inset-bottom))",color:"#fff",fontSize:13,fontWeight:700,textAlign:"center",textShadow:"0 1px 4px rgba(0,0,0,.6)"}}>{travelOrderPhotoPreview.alt}</div>
+      </div>}
       {/* Location Picker Modal */}
       {showLocationPicker && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 2000, display: "flex", flexDirection: "column" }}>
