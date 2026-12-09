@@ -6,6 +6,7 @@ import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/so
 import { usePushNotification } from "../hooks/usePushNotification";
 import { useRideToast, RideToastContainer } from "../components/RideToast";
 import { loadTarif } from "../utils/pricing";
+import { TravelLiveTrackingMap } from "../components/TravelBookingMap";
 
 const SERVICE_ROUTES: Record<string, string> = {
   ride_auto: "/order/bengkel",
@@ -221,6 +222,7 @@ export default function DashboardPengguna() {
   const activeTravelBookings = travelBookings.filter((booking: any) => !["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
   const travelHistoryBookings = travelBookings.filter((booking: any) => ["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
   const selectedTravelChatBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(travelChatBookingId));
+  const trackingTravelBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(trackingTravelBookingId));
   const travelChatReadOnly = !!selectedTravelChatBooking && ["completed","rejected","cancelled","no_show"].includes(String(selectedTravelChatBooking.status||"").toLowerCase());
   const selectedTravelChatPaymentReady = selectedTravelChatBooking?.payment_status === "paid";
   const activeChatConversationCount = (activeOrder ? 1 : 0) + activeTravelBookings.length;
@@ -283,6 +285,7 @@ export default function DashboardPengguna() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [travelOrderPhotoPreview, setTravelOrderPhotoPreview] = useState<{src:string;alt:string}|null>(null);
+  const [trackingTravelBookingId, setTrackingTravelBookingId] = useState<number|null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   // Level helper
@@ -546,8 +549,6 @@ export default function DashboardPengguna() {
     const plate=booking.driver_plate_number||booking.selected_vehicle_plate||"",phone=String(booking.provider_phone||"").replace(/[^0-9+]/g,"");
     const contactEnabled=booking.payment_status==="paid";
     const mapEnabled=contactEnabled&&["pickup_started","pickup_arrived","picked_up","in_transit","awaiting_customer_confirmation"].includes(String(booking.status||""));
-    const pickup=booking.pickup_lat!=null&&booking.pickup_lng!=null?booking.pickup_lat+","+booking.pickup_lng:String(booking.pickup_address||"").trim();
-    const maps=pickup?"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(pickup):"";
     const status=booking.status==="accepted"?"Menunggu Dijemput Mitra":booking.status==="pickup_started"?"Mitra Sedang Menuju Lokasi Jemput":booking.status==="pickup_arrived"?"Mitra Sudah Tiba di Lokasi Jemput":booking.status==="picked_up"?"Anda Sudah Dijemput — Menunggu Penumpang Lain":booking.status==="in_transit"?"Perjalanan Bersama Sedang Berlangsung":booking.status==="awaiting_customer_confirmation"?"Mitra Menunggu Konfirmasi Perjalanan Selesai":booking.status==="issue_reported"?"Laporan Masalah Sedang Ditinjau Admin":booking.status==="completed"?"Perjalanan Selesai":booking.status==="no_show"?"Mitra Menandai Anda Tidak Hadir":booking.status==="rejected"?"Pesanan Ditolak":booking.status==="cancelled"?"Pesanan Dibatalkan":booking.payment_status==="pending_verification"?"Menunggu Verifikasi Pembayaran":booking.payment_status==="paid"?"Menunggu Konfirmasi Mitra":"Menunggu Pembayaran";
     return <div key={"travel-"+booking.id} style={{background:"#fff",borderRadius:15,padding:10,marginBottom:9,border:"1px solid #e6e0d5",boxShadow:"0 3px 10px #38220e10",color:"#26221d"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
@@ -574,9 +575,9 @@ export default function DashboardPengguna() {
           {contactEnabled&&phone?<a aria-label="Telepon mitra" title="Telepon mitra" href={"tel:"+phone} style={{width:36,height:36,borderRadius:"50%",background:"#e9f8f1",color:"#178568",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>
           </a>:<span title={contactEnabled?"Nomor telepon tidak tersedia":"Telepon aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>☎</span>}
-          {mapEnabled&&maps?<a aria-label="Lokasi kendaraan di Google Maps" title="Buka lokasi perjalanan di Google Maps" href={maps} target="_blank" rel="noopener noreferrer" style={{width:36,height:36,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
+          {mapEnabled?<button type="button" aria-label="Lihat lokasi mitra" title="Lihat posisi mitra menuju titik jemput" onClick={()=>setTrackingTravelBookingId(Number(booking.id))} style={{width:36,height:36,border:0,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",cursor:"pointer",flexShrink:0}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
-          </a>:<span title={contactEnabled?"Peta aktif saat mitra mulai menuju titik jemput Anda":"Peta aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
+          </button>:<span title={contactEnabled?"Peta aktif saat mitra mulai menuju titik jemput Anda":"Peta aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
         </div>
       </div>
       {allowPaymentUpload&&["unpaid","rejected"].includes(booking.payment_status)&&<div style={{marginTop:11,padding:12,borderRadius:12,background:"#f5faf8",border:"1px solid #dcece5"}}>
@@ -2721,6 +2722,38 @@ export default function DashboardPengguna() {
         </div>
       )}
 
+      {trackingTravelBookingId!==null&&trackingTravelBooking&&<div role="dialog" aria-modal="true" aria-label="Lokasi Mitra" onClick={()=>setTrackingTravelBookingId(null)} style={{position:"fixed",inset:0,zIndex:2700,background:"rgba(8,20,32,.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:12}}>
+        <section onClick={event=>event.stopPropagation()} style={{width:"100%",maxWidth:560,maxHeight:"92dvh",overflowY:"auto",background:"#fff",borderRadius:18,padding:14,boxShadow:"0 18px 55px rgba(0,0,0,.3)"}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:10}}>
+            <div><div style={{fontSize:17,fontWeight:900,color:"#173247"}}>Lokasi Mitra</div><div style={{fontSize:12,color:"#70818a",marginTop:3}}>Posisi mitra menuju titik jemput Anda</div></div>
+            <button type="button" aria-label="Tutup peta" onClick={()=>setTrackingTravelBookingId(null)} style={{width:38,height:38,border:0,borderRadius:"50%",background:"#eef2f5",color:"#315366",fontSize:23,cursor:"pointer"}}>×</button>
+          </div>
+          {(()=>{
+            const b=trackingTravelBooking;
+            const driverPoint=b.driver_live_lat!=null&&b.driver_live_lng!=null?{lat:Number(b.driver_live_lat),lng:Number(b.driver_live_lng)}:null;
+            const pickupPoint=b.pickup_lat!=null&&b.pickup_lng!=null?{lat:Number(b.pickup_lat),lng:Number(b.pickup_lng),address:String(b.pickup_address||"Titik jemput")}:null;
+            let distanceText="Menunggu mitra mengirim posisi GPS pertama.";
+            if(driverPoint&&pickupPoint){
+              const rad=(value:number)=>value*Math.PI/180;
+              const dLat=rad(pickupPoint.lat-driverPoint.lat),dLng=rad(pickupPoint.lng-driverPoint.lng);
+              const a=Math.sin(dLat/2)**2+Math.cos(rad(driverPoint.lat))*Math.cos(rad(pickupPoint.lat))*Math.sin(dLng/2)**2;
+              const meters=6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+              distanceText="Jarak mitra ke titik jemput: "+(meters<1000?Math.round(meters)+" meter":(meters/1000).toFixed(1)+" km");
+            }else if(!pickupPoint){
+              distanceText="Koordinat titik jemput belum tersedia pada pesanan ini.";
+            }
+            const updatedAt=b.driver_live_updated_at?new Date(b.driver_live_updated_at):null;
+            return <>
+              <TravelLiveTrackingMap driver={driverPoint} destination={pickupPoint} height={Math.min(440,Math.round(window.innerHeight*.58))}/>
+              <div style={{marginTop:10,padding:"10px 12px",borderRadius:11,background:driverPoint?"#eef8f4":"#fff7e6",color:driverPoint?"#176b5e":"#8a641b"}}>
+                <div style={{fontSize:13,fontWeight:900}}>{driverPoint?"Lokasi GPS Mitra":"Menunggu GPS Mitra"}</div>
+                <div style={{fontSize:12,marginTop:4,lineHeight:1.45}}>{distanceText}</div>
+                {updatedAt&&<div style={{fontSize:10,marginTop:4,color:"#718394"}}>Pembaruan terakhir {updatedAt.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</div>}
+              </div>
+            </>;
+          })()}
+        </section>
+      </div>}
       {travelOrderPhotoPreview&&<div role="dialog" aria-modal="true" aria-label={travelOrderPhotoPreview.alt} onClick={()=>setTravelOrderPhotoPreview(null)} style={{position:"fixed",inset:0,zIndex:2600,background:"rgba(8,20,32,.86)",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
         <button type="button" aria-label="Tutup foto" onClick={()=>setTravelOrderPhotoPreview(null)} style={{position:"absolute",top:"max(18px, env(safe-area-inset-top))",right:18,width:42,height:42,border:0,borderRadius:"50%",background:"rgba(255,255,255,.18)",color:"#fff",fontSize:25,lineHeight:1,cursor:"pointer"}}>×</button>
         <img src={travelOrderPhotoPreview.src} alt={travelOrderPhotoPreview.alt} onClick={e=>e.stopPropagation()} style={{display:"block",maxWidth:"100%",maxHeight:"82vh",objectFit:"contain",borderRadius:14,boxShadow:"0 12px 40px rgba(0,0,0,.35)"}}/>
