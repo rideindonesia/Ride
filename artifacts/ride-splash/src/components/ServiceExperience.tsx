@@ -24,12 +24,13 @@ const VISUALS: Record<RideServiceVisualKey, {
   rental: { eyebrow: "SEWA KENDARAAN", title: "RIDE Rental", headline: "Sewa Mudah & Fleksibel", description: "Temukan kendaraan untuk kebutuhan perjalanan Anda.", icon: "🚙", accent: "#a9cfff" },
 };
 
-export function ServiceExperienceBanner({ service }: { service: RideServiceVisualKey }) {
+export function ServiceExperienceBanner({ service, fullBleed = true }: { service: RideServiceVisualKey; fullBleed?: boolean }) {
   const visual = VISUALS[service];
   return (
     <section aria-label={visual.title + " - " + visual.eyebrow} style={{
-      position: "relative", minHeight: 142, margin: "10px 8px 14px", padding: "15px 16px",
-      boxSizing: "border-box", overflow: "hidden", borderRadius: 22, color: "#fff",
+      position: "relative", minHeight: 158, width: fullBleed ? "calc(100% + 12px)" : "100%",
+      margin: fullBleed ? "0 -6px 14px" : "0 0 14px", padding: "15px 18px",
+      boxSizing: "border-box", overflow: "hidden", borderRadius: "0 0 24px 24px", color: "#fff",
       background: "linear-gradient(112deg,#082d46 0%,#0e5065 58%,#147d72 100%)",
       boxShadow: "0 10px 24px rgba(8,45,70,.18)"
     }}>
