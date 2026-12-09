@@ -221,6 +221,10 @@ export default function DashboardPengguna() {
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
   const activeTravelBookings = travelBookings.filter((booking: any) => !["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
   const travelHistoryBookings = travelBookings.filter((booking: any) => ["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
+  const selectedTravelChatBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(travelChatBookingId));
+  const travelChatReadOnly = !!selectedTravelChatBooking && ["completed","rejected","cancelled","no_show"].includes(String(selectedTravelChatBooking.status||"").toLowerCase());
+  const activeChatConversationCount = (activeOrder ? 1 : 0) + activeTravelBookings.length;
+
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
   const [activeChatCardExpanded, setActiveChatCardExpanded] = useState(true);
 
@@ -1686,8 +1690,8 @@ export default function DashboardPengguna() {
           {/* Sub-tab pills */}
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             {([
-              { id: "aktif" as const, label: "Chat Aktif", count: activeOrder ? 1 : 0 },
-              { id: "riwayat" as const, label: "Riwayat Chat", count: chatHistoryOrders.length },
+              { id: "aktif" as const, label: "Chat Aktif", count: activeChatConversationCount },
+              { id: "riwayat" as const, label: "Riwayat Chat", count: chatHistoryOrders.length + travelHistoryBookings.length },
             ]).map(tab => (
               <button key={tab.id} onClick={() => setChatSubTab(tab.id)}
                 style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 18px", borderRadius: 24, border: chatSubTab === tab.id ? "none" : "1.5px solid #d0dce8", background: chatSubTab === tab.id ? "#1a3a5c" : "#fff", color: chatSubTab === tab.id ? "#fff" : "#7a8a9a", fontWeight: chatSubTab === tab.id ? 700 : 500, fontSize: 13, cursor: "pointer" }}>
@@ -1699,103 +1703,122 @@ export default function DashboardPengguna() {
 
           {/* Chat Aktif */}
           {chatSubTab === "aktif" && (
-            activeOrder ? (
-              <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-                <button type="button" onClick={() => setActiveChatCardExpanded(value => !value)} style={{ width: "100%", padding: "14px 16px", border: "none", background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, textAlign: "left" }}>
-                  <div style={{ width: 48, height: 48, borderRadius: 15, background: "rgba(26,122,106,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 23, flexShrink: 0 }}>{getSvc(activeOrder.serviceType ?? "bengkel").emoji}</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>{activeOrder.mitraName || "Mitra RIDE"}</span>
-                      <span style={{ fontSize: 10, background: "#e5f5ef", color: "#1a7a6a", borderRadius: 10, padding: "2px 8px", fontWeight: 800 }}>Aktif</span>
-                    </div>
-                    <div style={{ fontSize: 12, color: "#7a8a9a", marginTop: 3 }}>{getSvc(activeOrder.serviceType ?? "bengkel").label} · {activeOrder.vehicleModel || ("Pesanan #" + activeOrder.orderNo)}</div>
-                    <div style={{ fontSize: 11, color: "#9aa5b4", marginTop: 2 }}>{activeOrder.createdAt ? fmtDate(activeOrder.createdAt) : ("#" + activeOrder.orderNo)}</div>
+            activeOrder || activeTravelBookings.length > 0 ? (
+              <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
+                {activeOrder && (
+                  <div style={{ background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)" }}>
+                    <button type="button" onClick={() => setActiveChatCardExpanded(value => !value)} style={{ width:"100%",padding:"14px 16px",border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left" }}>
+                      <div style={{ width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flexShrink:0 }}>{getSvc(activeOrder.serviceType ?? "bengkel").emoji}</div>
+                      <div style={{ flex:1,minWidth:0 }}>
+                        <div style={{ display:"flex",alignItems:"center",gap:7,flexWrap:"wrap" }}>
+                          <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{activeOrder.mitraName||"Mitra RIDE"}</span>
+                          <span style={{fontSize:10,background:"#e5f5ef",color:"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>Aktif</span>
+                        </div>
+                        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3}}>{getSvc(activeOrder.serviceType ?? "bengkel").label} · {activeOrder.vehicleModel||("Pesanan #"+activeOrder.orderNo)}</div>
+                        <div style={{fontSize:11,color:"#9aa5b4",marginTop:2}}>{activeOrder.createdAt?fmtDate(activeOrder.createdAt):("#"+activeOrder.orderNo)}</div>
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{activeChatCardExpanded?"▲":"▼"}</span>
+                    </button>
+                    {activeChatCardExpanded && <>
+                      <div style={{height:320,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc",borderTop:"1px solid #f0f4f8"}}>
+                        {chatMsgs.length===0
+                          ?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Belum ada pesan</div>
+                          :chatMsgs.map(m=>{
+                            const isMe=m.senderRole==="pengguna";
+                            return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
+                              <div style={{maxWidth:"78%",padding:"9px 13px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:13,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+                              <span style={{fontSize:10,color:"#b0bec5"}}>{new Date(m.createdAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})}</span>
+                            </div>;
+                          })}
+                        <div ref={chatBottomRef}/>
+                      </div>
+                      <div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
+                        <input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&(e.preventDefault(),sendChat())} placeholder="Tulis pesan..." style={{flex:1,padding:"10px 14px",borderRadius:20,border:"1.5px solid #e0e8f0",outline:"none",fontSize:13,background:"#f8fafc"}}/>
+                        <button onClick={sendChat} disabled={!chatInput.trim()||chatSending} style={{width:38,height:38,borderRadius:12,border:"none",background:chatInput.trim()?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:chatInput.trim()?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
+                      </div>
+                    </>}
                   </div>
-                  <span style={{ fontSize: 14, color: "#1a7a6a", fontWeight: 800 }}>{activeChatCardExpanded ? "▲" : "▼"}</span>
-                </button>
-                {activeChatCardExpanded && <>
-                  <div style={{ height: 320, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc", borderTop: "1px solid #f0f4f8" }}>
-                    {chatMsgs.length === 0
-                      ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
-                      : chatMsgs.map(m => {
-                          const isMe = m.senderRole === "pengguna";
-                          return (
-                            <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                              <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                                {m.message}
-                              </div>
-                              <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                            </div>
-                          );
-                        })
-                    }
-                    <div ref={chatBottomRef} />
-                  </div>
-                  <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
-                    <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
-                      placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
-                    <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
-                      style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
-                  </div>
-                </>}
+                )}
+                {activeTravelBookings.map((booking:any)=>{
+                  const departure=booking.departure_at?new Date(booking.departure_at):booking.created_at?new Date(booking.created_at):null;
+                  const route=(booking.origin||"Kota asal")+" → "+(booking.destination||"Kota tujuan");
+                  const bookingStatus=String(booking.status||"");
+                  const statusLabel=bookingStatus==="pending"?"Menunggu konfirmasi mitra":bookingStatus==="accepted"?"Pesanan diterima":bookingStatus==="pickup_started"?"Mitra menuju lokasi jemput":bookingStatus==="pickup_arrived"?"Mitra sudah tiba di titik jemput":bookingStatus==="picked_up"?"Sudah dijemput":bookingStatus==="in_transit"?"Dalam perjalanan":bookingStatus==="awaiting_customer_confirmation"?"Menunggu konfirmasi selesai":bookingStatus==="issue_reported"?"Sedang ditinjau RIDE":"Chat aktif";
+                  return <div key={"travel-chat-active-"+booking.id} style={{background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
+                    <button type="button" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0}}>🚐</div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
+                          <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{booking.provider_name||booking.driver_name||"Mitra Travel"}</span>
+                          <span style={{fontSize:10,background:"#e5f5ef",color:"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>Travel Aktif</span>
+                        </div>
+                        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{route}</div>
+                        <div style={{fontSize:11,color:"#9aa5b4",marginTop:3}}>{departure?departure.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":("Pesanan #"+booking.booking_code)}</div>
+                        <div style={{fontSize:11,color:"#168b78",fontWeight:700,marginTop:3}}>{statusLabel}</div>
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>›</span>
+                    </button>
+                  </div>;
+                })}
               </div>
             ) : (
-              <div style={{ textAlign: "center", padding: "56px 24px" }}>
-                <div style={{ fontSize: 52, marginBottom: 12 }}>💬</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 6 }}>Tidak ada chat aktif</div>
-                <div style={{ fontSize: 13, color: "#9aa5b4" }}>Chat tersedia saat pesanan berhasil dibuat dan mitra mulai memprosesnya</div>
+              <div style={{textAlign:"center",padding:"56px 24px"}}>
+                <div style={{fontSize:52,marginBottom:12}}>💬</div>
+                <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a",marginBottom:6}}>Tidak ada chat aktif</div>
+                <div style={{fontSize:13,color:"#9aa5b4"}}>Chat akan muncul setelah pesanan layanan atau Travel berhasil dibuat.</div>
               </div>
             )
           )}
 
           {/* Riwayat Chat */}
           {chatSubTab === "riwayat" && (
-            chatHistoryOrders.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "56px 24px" }}>
-                <div style={{ fontSize: 52, marginBottom: 12 }}>🗂️</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 6 }}>Belum ada riwayat chat</div>
-                <div style={{ fontSize: 13, color: "#9aa5b4" }}>Percakapan akan muncul di sini setelah pesanan selesai atau dibatalkan</div>
+            chatHistoryOrders.length===0 && travelHistoryBookings.length===0 ? (
+              <div style={{textAlign:"center",padding:"56px 24px"}}>
+                <div style={{fontSize:52,marginBottom:12}}>🗂️</div>
+                <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a",marginBottom:6}}>Belum ada riwayat chat</div>
+                <div style={{fontSize:13,color:"#9aa5b4"}}>Percakapan akan muncul di sini setelah pesanan selesai, ditolak, dibatalkan, atau no-show.</div>
               </div>
             ) : (
-              <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-                {chatHistoryOrders.map((o, i) => {
-                  const svc = getSvc(o.serviceType);
-                  return (
-                    <div key={o.id}>
-                      {i > 0 && <div style={{ height: 1, background: "#f0f4f8" }} />}
-                      <div>
-                        <button onClick={() => fetchChatHistory(o.id)} style={{ width: "100%", padding: "14px 16px", border: "none", background: "transparent", cursor: "pointer", display: "flex", gap: 12, alignItems: "center", textAlign: "left" as const }}>
-                          <div style={{ width: 44, height: 44, borderRadius: 14, background: "rgba(26,122,106,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>{svc.emoji}</div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a" }}>{svc.label}</div>
-                            <div style={{ fontSize: 12, color: "#7a8a9a" }}>{o.mitraName || "Mitra RIDE"} · {o.vehicleModel || o.orderNo} · {fmtDate(o.createdAt)}</div>
-                            {o.lastMessage && <div style={{ fontSize: 11, color: "#9aa5b4", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.lastMessage}</div>}
-                          </div>
-                          <span style={{ fontSize: 14, color: "#1a7a6a", fontWeight: 700 }}>{chatHistoryOrderId === o.id ? "▲" : "▼"}</span>
-                        </button>
-                        {chatHistoryOrderId === o.id && (
-                          <div style={{ background: "#f8fafc", borderTop: "1px solid #f0f4f8", padding: "10px 14px 14px", maxHeight: 280, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
-                            {loadingChatHistory
-                              ? <div style={{ textAlign: "center", padding: "20px", color: "#9aa5b4", fontSize: 13 }}>Memuat pesan...</div>
-                              : chatHistoryMsgs.length === 0
-                                ? <div style={{ textAlign: "center", padding: "20px", color: "#9aa5b4", fontSize: 13 }}>Tidak ada pesan tersimpan</div>
-                                : chatHistoryMsgs.map(m => {
-                                    const isMe = m.senderRole === "pengguna";
-                                    return (
-                                      <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                                        <div style={{ maxWidth: "78%", padding: "8px 12px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 12, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                                          {m.message}
-                                        </div>
-                                        <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                                      </div>
-                                    );
-                                  })
-                            }
-                          </div>
-                        )}
+              <div style={{background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
+                {chatHistoryOrders.map((o,i)=>{
+                  const svc=getSvc(o.serviceType);
+                  return <div key={"service-chat-history-"+o.id}>
+                    {i>0&&<div style={{height:1,background:"#f0f4f8"}}/>}
+                    <button onClick={()=>fetchChatHistory(o.id)} style={{width:"100%",padding:"14px 16px",border:"none",background:"transparent",cursor:"pointer",display:"flex",gap:12,alignItems:"center",textAlign:"left"}}>
+                      <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>{svc.emoji}</div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:14,fontWeight:700,color:"#1a2a3a"}}>{svc.label}</div>
+                        <div style={{fontSize:12,color:"#7a8a9a"}}>{o.mitraName||"Mitra RIDE"} · {o.vehicleModel||o.orderNo} · {fmtDate(o.createdAt)}</div>
+                        {o.lastMessage&&<div style={{fontSize:11,color:"#9aa5b4",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.lastMessage}</div>}
                       </div>
-                    </div>
-                  );
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:700}}>{chatHistoryOrderId===o.id?"▲":"▼"}</span>
+                    </button>
+                    {chatHistoryOrderId===o.id&&<div style={{background:"#f8fafc",borderTop:"1px solid #f0f4f8",padding:"10px 14px 14px",maxHeight:280,overflowY:"auto",display:"flex",flexDirection:"column",gap:8}}>
+                      {loadingChatHistory?<div style={{textAlign:"center",padding:20,color:"#9aa5b4",fontSize:13}}>Memuat pesan...</div>:chatHistoryMsgs.length===0?<div style={{textAlign:"center",padding:20,color:"#9aa5b4",fontSize:13}}>Tidak ada pesan tersimpan</div>:chatHistoryMsgs.map(m=>{
+                        const isMe=m.senderRole==="pengguna";
+                        return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
+                          <div style={{maxWidth:"78%",padding:"8px 12px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:12,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+                          <span style={{fontSize:10,color:"#b0bec5"}}>{new Date(m.createdAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})}</span>
+                        </div>;
+                      })}
+                    </div>}
+                  </div>;
+                })}
+                {travelHistoryBookings.map((booking:any,index:number)=>{
+                  const departure=booking.departure_at?new Date(booking.departure_at):booking.created_at?new Date(booking.created_at):null;
+                  const route=(booking.origin||"Kota asal")+" → "+(booking.destination||"Kota tujuan");
+                  const isSelected=Number(travelChatBookingId)===Number(booking.id);
+                  return <div key={"travel-chat-history-"+booking.id} style={{borderTop:index===0&&chatHistoryOrders.length===0?"none":"1px solid #f0f4f8"}}>
+                    <button type="button" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:isSelected?"#f7fafb":"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                      <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:14,fontWeight:700,color:"#1a2a3a"}}>Ride Travel · {booking.provider_name||booking.driver_name||"Mitra Travel"}</div>
+                        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{route}</div>
+                        <div style={{fontSize:11,color:"#9aa5b4",marginTop:3}}>{departure?departure.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":("Pesanan #"+booking.booking_code)}</div>
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:700}}>{isSelected?"●":"▼"}</span>
+                    </button>
+                  </div>;
                 })}
               </div>
             )
@@ -2584,7 +2607,7 @@ export default function DashboardPengguna() {
             {!travelChatLoading&&travelChatMessages.length===0&&<div style={{textAlign:"center",color:"#7b8b96",fontSize:12,padding:20}}>Belum ada pesan. Mulai percakapan dengan mitra.</div>}
             {travelChatMessages.map((m:any)=>{const mine=m.sender_role==="pengguna";return <div key={m.id} style={{alignSelf:mine?"flex-end":"flex-start",maxWidth:"84%",background:mine?"#dff5ec":"#fff",color:"#203746",borderRadius:mine?"14px 14px 3px 14px":"14px 14px 14px 3px",padding:"9px 12px"}}><div style={{fontSize:13,lineHeight:1.45}}>{m.message}</div><div style={{fontSize:9,color:"#81909a",marginTop:4,textAlign:"right"}}>{m.created_at?new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):""}</div></div>;})}
           </div>
-          <div style={{display:"flex",gap:8,padding:12,borderTop:"1px solid #e8eef0"}}><input value={travelChatInput} onChange={e=>setTravelChatInput(e.target.value)} placeholder="Tulis pesan ke mitra..." style={{flex:1,minWidth:0,border:"1px solid #dce5e8",borderRadius:22,padding:"11px 14px",fontSize:13}}/><button type="button" disabled={!travelChatInput.trim()||travelChatSending} onClick={sendTravelChatMessage} style={{border:0,borderRadius:22,padding:"0 16px",background:"#168b78",color:"#fff",fontWeight:800}}>Kirim</button></div>
+          {travelChatReadOnly?<div style={{padding:12,borderTop:"1px solid #e8eef0",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center"}}>Pesanan sudah selesai atau tidak aktif. Riwayat chat hanya dapat dibaca.</div>:<div style={{display:"flex",gap:8,padding:12,borderTop:"1px solid #e8eef0"}}><input value={travelChatInput} onChange={e=>setTravelChatInput(e.target.value)} placeholder="Tulis pesan ke mitra..." style={{flex:1,minWidth:0,border:"1px solid #dce5e8",borderRadius:22,padding:"11px 14px",fontSize:13}}/><button type="button" disabled={!travelChatInput.trim()||travelChatSending} onClick={sendTravelChatMessage} style={{border:0,borderRadius:22,padding:"0 16px",background:"#168b78",color:"#fff",fontWeight:800}}>Kirim</button></div>}
         </div>
       </div>}
 
@@ -2620,7 +2643,7 @@ export default function DashboardPengguna() {
         {([
           { id: "beranda" as TabId, icon: "🏠", label: "Beranda", badge: 0 },
           { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: Math.max(activeOrder ? 1 : 0, travelBookings.length) },
-          { id: "chat" as TabId, icon: "💬", label: "Chat", badge: unreadChat > 0 ? unreadChat : (activeOrder ? 1 : 0) },
+          { id: "chat" as TabId, icon: "💬", label: "Chat", badge: Math.max(unreadChat, activeChatConversationCount) },
           { id: "akun" as TabId, icon: "👤", label: "Akun", badge: 0 },
         ]).map(item => {
           const isActive = activeTab === item.id;
