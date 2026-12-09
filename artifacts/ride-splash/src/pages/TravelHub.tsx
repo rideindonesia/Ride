@@ -756,29 +756,39 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
     const date=b.departure_at?new Date(b.departure_at):b.created_at?new Date(b.created_at):null;
     const subline=(b.origin&&b.destination?b.origin+" → "+b.destination:b.title||"Perjalanan Travel")+(date?" · "+date.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":"");
     return <div key={b.id} style={{borderBottom:index===0?"none":"1px solid #f0f4f8"}}>
-     <button type="button" onClick={()=>openTravelChat(Number(b.id))} style={{width:"100%",padding:"13px 14px",border:0,background:isSelected?"#f3faf8":"#fff",display:"flex",alignItems:"center",gap:12,textAlign:"left",cursor:"pointer"}}>
-      <div style={{width:46,height:46,borderRadius:14,background:"rgba(26,122,106,.1)",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>
+     <button type="button" onClick={()=>{if(isSelected){setChatBookingId(null);setTravelMessages([]);setTravelChatDraft("");}else void openTravelChat(Number(b.id));}} style={{width:"100%",padding:"14px 16px",border:0,background:"transparent",display:"flex",alignItems:"center",gap:12,textAlign:"left",cursor:"pointer"}}>
+      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flexShrink:0}}>🚐</div>
       <div style={{flex:1,minWidth:0}}>
-       <div style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{counterpart}</div>
+       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
+        <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{counterpart}</span>
+        <span style={{fontSize:10,background:travelChatReadOnly?"#eef2f5":"#e5f5ef",color:travelChatReadOnly?"#667788":"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>{travelChatReadOnly&&isSelected?"Riwayat":travelChatSubTab==="history"?"Riwayat":"Aktif"}</span>
+       </div>
        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{subline}</div>
        {b.last_message&&<div style={{fontSize:11,color:"#9aa5b4",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.last_message}</div>}
       </div>
       <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{isSelected?"▲":"▼"}</span>
      </button>
+     {isSelected&&<div style={{borderTop:"1px solid #f0f4f8",background:"#fff"}}>
+      <div style={{height:300,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
+       {travelMessages.map(m=>{
+        const isMe=m.sender_role===(travelPartner?"mitra":"pengguna");
+        return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
+         <span style={{fontSize:10,fontWeight:600,color:"#7a8a9a"}}>{isMe?"Anda":(m.sender_name||(travelPartner?"Penumpang":"Mitra Travel"))}</span>
+         <div style={{maxWidth:"78%",padding:"9px 13px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:13,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+         <span style={{fontSize:10,color:"#b0bec5"}}>{m.created_at?new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):""}</span>
+        </div>;
+       })}
+       {!travelMessages.length&&<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Belum ada pesan</div>}
+      </div>
+      {travelChatReadOnly?<div style={{padding:12,borderTop:"1px solid #f0f4f8",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center"}}>Pesanan sudah selesai atau tidak aktif. Riwayat chat hanya dapat dibaca.</div>:<div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
+       <input value={travelChatDraft} onChange={e=>setTravelChatDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&(e.preventDefault(),sendTravelChat())} placeholder="Tulis pesan..." style={{flex:1,padding:"10px 14px",borderRadius:20,border:"1.5px solid #e0e8f0",outline:"none",fontSize:13,background:"#f8fafc"}}/>
+       <button type="button" onClick={sendTravelChat} disabled={!travelChatDraft.trim()||chatSending} style={{width:38,height:38,borderRadius:12,border:"none",background:travelChatDraft.trim()?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:travelChatDraft.trim()?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
+      </div>}
+     </div>}
     </div>;
    })}
  </div>
- {chatBookingId&&<div style={{marginTop:14,border:"1px solid #e7edf1",borderRadius:16,overflow:"hidden",background:"#fff"}}>
-  <div style={{padding:"12px 14px",borderBottom:"1px solid #edf2f4",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-   <div><b style={{fontSize:14,color:"#263c4c"}}>Percakapan #{chatBookingId}</b><div style={{fontSize:11,color:"#718394",marginTop:3}}>{selectedTravelChatBooking?.title||"Pesanan Travel"}</div></div>
-   {travelChatReadOnly?<span style={{fontSize:10,fontWeight:800,padding:"5px 9px",borderRadius:15,background:"#eef2f5",color:"#667788"}}>Hanya baca</span>:<span style={{fontSize:10,fontWeight:800,padding:"5px 9px",borderRadius:15,background:"#e5f5ef",color:"#168b78"}}>Aktif</span>}
-  </div>
-  <div style={{maxHeight:340,overflowY:"auto",display:"grid",gap:8,padding:12,background:"#f7f9fb"}}>
-   {travelMessages.map(m=><div key={m.id} style={{justifySelf:m.sender_role===(travelPartner?"mitra":"pengguna")?"end":"start",maxWidth:"86%",padding:"9px 12px",borderRadius:12,background:m.sender_role===(travelPartner?"mitra":"pengguna")?"#dff4ed":"#fff",color:"#263c4c",boxShadow:"0 1px 3px rgba(0,0,0,.04)"}}><div style={{fontSize:10,color:"#647789",fontWeight:800}}>{m.sender_name|| (m.sender_role===(travelPartner?"mitra":"pengguna")?"Anda":travelPartner?"Penumpang":"Mitra")}</div><div style={{fontSize:13,whiteSpace:"pre-wrap",marginTop:3}}>{m.message}</div><div style={{fontSize:10,color:"#9aa5b4",marginTop:4,textAlign:"right"}}>{m.created_at?new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):""}</div></div>)}
-   {!travelMessages.length&&<div style={{fontSize:12,color:"#8b98a4",textAlign:"center",padding:15}}>Belum ada pesan pada percakapan ini.</div>}
-  </div>
-  {travelChatReadOnly?<div style={{padding:"12px 14px",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center"}}>Pesanan sudah tidak aktif. Riwayat chat hanya dapat dibaca.</div>:<div style={{display:"flex",gap:8,padding:10,borderTop:"1px solid #edf2f4"}}><input value={travelChatDraft} onChange={e=>setTravelChatDraft(e.target.value)} placeholder="Tulis pesan..." style={{...input,margin:0,flex:1}} onKeyDown={e=>{if(e.key==="Enter")sendTravelChat();}}/><button style={btn} disabled={chatSending||!travelChatDraft.trim()} onClick={sendTravelChat}>Kirim</button></div>}
- </div>}
+
 </section>}
  {travelPartner&&tab==="profile"&&<>
 <DashboardMitra initialTab="akun" hideBottomNav />
