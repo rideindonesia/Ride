@@ -97,26 +97,9 @@ async function purgeAccountData(tx: any, user: { id: number; email: string; phon
   // status events) are removed by their booking foreign-key cascade or by the
   // generic user-reference cleanup below.
   await tx.execute(sql`
-    DELETE FROM travel_booking_messages
-    WHERE sender_id = ${id}
-       OR booking_id IN (SELECT id FROM travel_bookings WHERE customer_id = ${id} OR provider_id = ${id})
-  `);
-  await tx.execute(sql`DELETE FROM travel_booking_status_events WHERE actor_id = ${id}`);
-  await tx.execute(sql`
     DELETE FROM travel_bookings WHERE customer_id = ${id} OR provider_id = ${id}
   `);
-  await tx.execute(sql`
-    DELETE FROM travel_listing_drivers
-    WHERE listing_id IN (SELECT id FROM travel_listings WHERE provider_id = ${id})
-       OR driver_id IN (SELECT id FROM travel_drivers WHERE provider_id = ${id})
-  `);
-  await tx.execute(sql`
-    DELETE FROM travel_schedule_trips
-    WHERE provider_id = ${id}
-       OR listing_id IN (SELECT id FROM travel_listings WHERE provider_id = ${id})
-  `);
   await tx.execute(sql`DELETE FROM travel_listings WHERE provider_id = ${id}`);
-  await tx.execute(sql`DELETE FROM travel_vehicles WHERE provider_id = ${id}`);
   await tx.execute(sql`DELETE FROM travel_drivers WHERE provider_id = ${id}`);
 
   // Ride Makan/merchant data owned by this account, including its menu.
