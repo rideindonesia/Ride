@@ -286,7 +286,7 @@ function OtpStep({ phone, resendAvailableAt, onSuccess, onResend }: { phone: str
           {resendMutation.isPending
             ? "Mengirim ulang..."
             : resendCountdown > 0
-              ? `Kirim Ulang dalam 00:${String(resendCountdown).padStart(2, "0")}`
+              ? `Kirim Ulang dalam ${String(Math.floor(resendCountdown / 60)).padStart(2, "0")}:${String(resendCountdown % 60).padStart(2, "0")}`
               : "Kirim Ulang"}
         </button>
       </div>
