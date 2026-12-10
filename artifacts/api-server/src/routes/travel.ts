@@ -266,14 +266,14 @@ async function ensureTravelTripSafetySchema() {
       SELECT 1 FROM travel_bookings active
       WHERE active.listing_id=l.id
        AND active.payment_status IN ('paid','pending_verification')
-       AND active.status IN ('accepted','pickup_started','pickup_arrived','in_transit','picked_up')
+       AND active.status IN ('accepted','pickup_started','pickup_arrived','in_transit','picked_up','awaiting_customer_confirmation','issue_reported')
      ) THEN 'completed' ELSE 'in_transit' END,
      COALESCE(MIN(b.created_at),NOW()),
      CASE WHEN NOT EXISTS (
       SELECT 1 FROM travel_bookings active
       WHERE active.listing_id=l.id
        AND active.payment_status IN ('paid','pending_verification')
-       AND active.status IN ('accepted','pickup_started','pickup_arrived','in_transit','picked_up')
+       AND active.status IN ('accepted','pickup_started','pickup_arrived','in_transit','picked_up','awaiting_customer_confirmation','issue_reported')
      ) THEN NOW() ELSE NULL END
     FROM travel_listings l
     JOIN travel_bookings b ON b.listing_id=l.id
@@ -293,7 +293,7 @@ async function ensureTravelTripSafetySchema() {
        SELECT 1 FROM travel_bookings b
        WHERE b.listing_id=t.listing_id
         AND b.payment_status IN ('paid','pending_verification')
-        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit')
+        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation','issue_reported')
       ) THEN 'in_transit' ELSE 'completed' END
       WHEN EXISTS (
        SELECT 1 FROM travel_bookings b
@@ -310,7 +310,7 @@ async function ensureTravelTripSafetySchema() {
       WHEN NOT EXISTS (
        SELECT 1 FROM travel_bookings b WHERE b.listing_id=t.listing_id
         AND b.payment_status IN ('paid','pending_verification')
-        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit')
+        AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation','issue_reported')
       ) THEN COALESCE(t.completed_at,NOW()) ELSE NULL END,
      updated_at=NOW()
    `));
