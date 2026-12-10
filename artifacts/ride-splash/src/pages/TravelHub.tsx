@@ -657,7 +657,7 @@ const startScheduledTrip=async(listingId:number)=>{
     if(hasPassengers)return;
     const r=await fetch("/api/travel/provider/listings/"+l.id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({isActive:!l.is_active})});
     const d=await r.json();
-    setNotice(r.ok?(l.is_active?"Jadwal ditutup dan dipindahkan ke Riwayat.":"Jadwal dibuka kembali dan muncul di Order Aktif."):d.error||"Tidak dapat mengubah jadwal.");
+    setNotice(r.ok?(l.is_active?"Jadwal ditutup permanen dan dipindahkan ke Riwayat. Untuk beroperasi kembali, buat jadwal baru.":"Jadwal dibuka kembali dan muncul di Order Aktif."):d.error||"Tidak dapat mengubah jadwal.");
     await load();
    }}>{l.is_active?"Tutup Jadwal":"Buka Kembali Jadwal"}</button>}
    {hasPassengers&&<div style={{fontSize:11,color:"#a35b27",fontWeight:700,marginTop:6}}>Jadwal tidak dapat ditutup karena sudah ada penumpang yang memesan.</div>}
@@ -672,13 +672,8 @@ const startScheduledTrip=async(listingId:number)=>{
   return <div key={l.id} style={{padding:"11px 0",borderTop:"1px solid #eee8df"}}>
    <div style={{fontWeight:900,fontSize:14,lineHeight:1.35}}>{l.title}</div>
    <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
-   <div style={{fontSize:12,marginTop:7}}>Status: <b style={{color:"#8b8176"}}>Ditutup mitra</b> · Tanpa pesanan aktif</div>
-   {canReopen&&<button type="button" style={{...btn,marginTop:9,background:"#1a7a6a"}} onClick={async()=>{
-    const response=await fetch("/api/travel/provider/listings/"+l.id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({isActive:true})});
-    const data=await response.json().catch(()=>({}));
-    setNotice(response.ok?"Jadwal dibuka kembali dan dipindahkan ke Order Aktif.":data.error||"Jadwal tidak dapat dibuka kembali.");
-    await load();
-   }}>Buka Kembali Jadwal</button>}
+   <div style={{fontSize:12,marginTop:7}}>Status: <b style={{color:"#8b8176"}}>Ditutup permanen</b> · Tidak dapat dibuka kembali</div>
+
   </div>;
  })}
  {closedTravelListings.length===0&&<div style={{fontSize:12,color:"#85796d"}}>Belum ada jadwal yang ditutup.</div>}
