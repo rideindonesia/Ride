@@ -170,8 +170,7 @@ function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () 
     mutation: {
       onSuccess: () => onSuccess(),
       onError: (err: unknown) => {
-        const e = err as { response?: { data?: { error?: string } } };
-        setError(e?.response?.data?.error ?? "OTP tidak valid");
+        setError(getApiErrorMessage(err, "OTP tidak valid"));
       },
     },
   });
@@ -185,8 +184,7 @@ function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () 
         refs[0].current?.focus();
       },
       onError: (err: unknown) => {
-        const e = err as { response?: { data?: { error?: string } } };
-        setError(e?.response?.data?.error ?? "Gagal mengirim ulang OTP");
+        setError(getApiErrorMessage(err, "Gagal mengirim ulang OTP"));
       },
     },
   });
@@ -248,11 +246,16 @@ function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () 
       <div style={{ marginTop: 16, fontSize: 14, color: "#7a8a9a", fontFamily: "'Inter', sans-serif" }}>
         Tidak menerima kode?{" "}
         <button
-          onClick={() => resendMutation.mutate({ data: { phone } })}
+          type="button"
+          onClick={() => {
+            if (resendMutation.isPending) return;
+            setError(null);
+            resendMutation.mutate({ data: { phone } });
+          }}
           disabled={resendMutation.isPending}
-          style={{ background: "none", border: "none", color: "#1a7a6a", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "'Inter', sans-serif" }}
+          style={{ background: "none", border: "none", color: "#1a7a6a", fontWeight: 700, fontSize: 14, cursor: resendMutation.isPending ? "wait" : "pointer", opacity: resendMutation.isPending ? 0.6 : 1, fontFamily: "'Inter', sans-serif" }}
         >
-          Kirim Ulang
+          {resendMutation.isPending ? "Mengirim ulang..." : "Kirim Ulang"}
         </button>
       </div>
     </div>
