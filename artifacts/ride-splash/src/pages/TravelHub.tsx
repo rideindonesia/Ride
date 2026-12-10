@@ -769,7 +769,15 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
     return <div key={b.id} style={{width:"100%",minWidth:0,boxSizing:"border-box",borderBottom:index===0?"none":"1px solid #f0f4f8"}}>
      <div style={{display:"flex",alignItems:"stretch",width:"100%",minWidth:0,boxSizing:"border-box",background:"transparent"}}>
       <button type="button" disabled={!chatEnabled} onClick={()=>{if(!chatEnabled)return;if(isSelected){setTravelChatCollapsed(value=>!value);}else void openTravelChat(Number(b.id));}} style={{flex:"1 1 0%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",padding:"14px 8px 14px 16px",border:0,background:"transparent",display:"flex",alignItems:"center",gap:12,textAlign:"left",cursor:chatEnabled?"pointer":"not-allowed",opacity:chatEnabled?1:.78}}>
-       <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flex:"0 0 48px"}}>🚐</div>
+       <div style={{width:48,height:48,borderRadius:15,background:"#eaf3f1",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,fontWeight:900,color:"#1a7a6a",flex:"0 0 48px",overflow:"hidden"}}>
+        {travelPartner
+          ? (b.customer_profile_photo
+            ? <img src={b.customer_profile_photo} alt={"Foto penumpang "+counterpart} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} onError={event=>{event.currentTarget.style.display="none";}} />
+            : <span>{String(counterpart).trim().charAt(0).toUpperCase()||"P"}</span>)
+          : (b.driver_photo_url||b.provider_profile_photo
+            ? <img src={b.driver_photo_url||b.provider_profile_photo} alt={"Foto mitra "+counterpart} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} />
+            : <span>{String(counterpart).trim().charAt(0).toUpperCase()||"M"}</span>)}
+       </div>
        <div style={{flex:"1 1 0%",minWidth:0,maxWidth:"100%",overflow:"hidden"}}>
         <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",minWidth:0}}>
          <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{counterpart}</span>
