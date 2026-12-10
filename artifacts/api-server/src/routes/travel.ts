@@ -533,6 +533,7 @@ router.post("/bookings",async(req,res)=>{
   await attachProviderDriversToTravelListings(providerId,Number(req.body?.listingId));
  }
  const listingId=Number(req.body?.listingId),quantity=Math.max(1,Math.min(20,Number(req.body?.quantity)||1)),{startDate,endDate,notes}=req.body??{};
+ const requestedDepartureAt=String(req.body?.requestedDepartureAt??"").trim();
  const driverId=Number(req.body?.driverId)||null,paymentMethod=String(req.body?.paymentMethod??"");
  const pickupAddress=String(req.body?.pickupAddress??"").trim(),destinationAddress=String(req.body?.destinationAddress??"").trim();
  const pickupLat=Number(req.body?.pickupLat),pickupLng=Number(req.body?.pickupLng),destinationLat=Number(req.body?.destinationLat),destinationLng=Number(req.body?.destinationLng);
@@ -548,15 +549,26 @@ router.post("/bookings",async(req,res)=>{
     const rentalConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b WHERE b.driver_id=${driverId} AND b.status NOT IN ('rejected','cancelled','no_show') AND b.start_date < ${new Date(endDate)} AND b.end_date > ${new Date(startDate)}`);
     if(Number(rentalConflict.rows[0]?.total??0)>0)return{error:"Driver sudah memiliki jadwal pada tanggal tersebut. Silakan pilih driver lain."};
    }else{
-    const travelConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b JOIN travel_listings other ON other.id=b.listing_id WHERE b.driver_id=${driverId} AND b.listing_id<>${listingId} AND b.status NOT IN ('rejected','cancelled','no_show') AND other.departure_at IS NOT NULL AND other.departure_at=${l.departure_at}`);
+    const conflictDepartureAt=l.category==="charter"?requestedDepartureAt+":00":l.departure_at;
+    const travelConflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings b JOIN travel_listings other ON other.id=b.listing_id WHERE b.driver_id=${driverId} AND b.listing_id<>${listingId} AND b.status NOT IN ('rejected','cancelled','no_show') AND COALESCE(b.requested_departure_at,other.departure_at) IS NOT NULL AND COALESCE(b.requested_departure_at,other.departure_at)=${conflictDepartureAt}::timestamp`);
     if(Number(travelConflict.rows[0]?.total??0)>0)return{error:"Driver sudah memiliki jadwal pada waktu tersebut. Silakan pilih jadwal lain."};
    }
   }
   if(l.category==="rental"){if(!startDate||!endDate||new Date(endDate)<=new Date(startDate))return{error:"Tanggal rental tidak valid."};units=Math.max(1,Math.ceil((new Date(endDate).getTime()-new Date(startDate).getTime())/86400000));}
-  if(l.category==="schedule"||l.category==="charter"){const used=await tx.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS used FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN (${ "rejected" },${ "cancelled" },${ "no_show" })`);if(l.departure_at&&new Date(l.departure_at)<=new Date())return{error:"Jadwal sudah berangkat dan tidak menerima pesanan."};if(Number(used.rows[0]?.used??0)+Number(l.offline_seats??0)+quantity>Number(l.seats))return{error:"Kapasitas layanan tidak mencukupi. Sebagian kursi sudah terisi offline atau online."};}
+  if(l.category==="charter"){
+   if(!/^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d$/.test(requestedDepartureAt))return{error:"Pilih jam keberangkatan Carter terlebih dahulu."};
+   const [requestedDate,requestedTime]=requestedDepartureAt.split("T");
+   if(requestedDate!==String(l.charter_date).slice(0,10))return{error:"Tanggal Carter sudah berubah. Silakan cari ulang dan pilih tanggal yang tersedia."};
+   if(String(l.charter_availability_mode||"24_hours")==="specific_hours"){
+    const start=String(l.charter_start_time||"").slice(0,5),end=String(l.charter_end_time||"").slice(0,5);
+    if(!start||!end||requestedTime<start||requestedTime>end)return{error:"Jam yang dipilih berada di luar jam operasional mitra."};
+   }
+   if(requestedDate<new Date().toISOString().slice(0,10)||(requestedDate===new Date().toISOString().slice(0,10)&&requestedTime<=new Date().toISOString().slice(11,16)))return{error:"Waktu keberangkatan Carter sudah lewat."};
+  }
+  if(l.category==="schedule"||l.category==="charter"){const used=await tx.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS used FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN (${ "rejected" },${ "cancelled" },${ "no_show" })`);if(l.category==="schedule"&&l.departure_at&&new Date(l.departure_at)<=new Date())return{error:"Jadwal sudah berangkat dan tidak menerima pesanan."};if(Number(used.rows[0]?.used??0)+Number(l.offline_seats??0)+quantity>Number(l.seats))return{error:"Kapasitas layanan tidak mencukupi. Sebagian kursi sudah terisi offline atau online."};}
   if(l.category==="rental"){const conflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings WHERE listing_id=${listingId} AND status <> ${"rejected"} AND status <> ${"cancelled"} AND start_date < ${new Date(endDate)} AND end_date > ${new Date(startDate)}`);if(Number(conflict.rows[0]?.total??0)>0)return{error:"Kendaraan sudah dipesan pada rentang tanggal tersebut."};}
   const bookingCode=`RVT${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2,6).toUpperCase()}`;
-  const booking=await tx.execute(sql`INSERT INTO travel_bookings(booking_code,listing_id,customer_id,provider_id,driver_id,quantity,start_date,end_date,total_amount,payment_method,payment_status,notes,pickup_address,pickup_lat,pickup_lng,destination_address,destination_lat,destination_lng) VALUES(${bookingCode},${listingId},${customerId},${Number(l.provider_id)},${driverId},${quantity},${startDate?new Date(startDate):null},${endDate?new Date(endDate):null},${Number(l.price)*units},${paymentMethod},${"unpaid"},${notes??null},${l.category==="rental"?null:pickupAddress||null},${l.category==="rental"?null:pickupLat},${l.category==="rental"?null:pickupLng},${l.category==="rental"?null:destinationAddress||null},${l.category==="rental"?null:destinationLat},${l.category==="rental"?null:destinationLng}) RETURNING *`);
+  const booking=await tx.execute(sql`INSERT INTO travel_bookings(booking_code,listing_id,customer_id,provider_id,driver_id,quantity,start_date,end_date,requested_departure_at,total_amount,payment_method,payment_status,notes,pickup_address,pickup_lat,pickup_lng,destination_address,destination_lat,destination_lng) VALUES(${bookingCode},${listingId},${customerId},${Number(l.provider_id)},${driverId},${quantity},${startDate?new Date(startDate):null},${endDate?new Date(endDate):null},${l.category==="charter"?requestedDepartureAt.replace("T"," ")+":00":null}::timestamp,${Number(l.price)*units},${paymentMethod},${"unpaid"},${notes??null},${l.category==="rental"?null:pickupAddress||null},${l.category==="rental"?null:pickupLat},${l.category==="rental"?null:pickupLng},${l.category==="rental"?null:destinationAddress||null},${l.category==="rental"?null:destinationLat},${l.category==="rental"?null:destinationLng}) RETURNING *`);
   return{booking:booking.rows[0]};
  });
  if("error"in result)return res.status(400).json(result);res.status(201).json(result);
