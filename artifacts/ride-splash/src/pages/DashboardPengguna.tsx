@@ -1818,7 +1818,7 @@ export default function DashboardPengguna() {
                   const route=(booking.origin||"Kota asal")+" → "+(booking.destination||"Kota tujuan");
                   const isSelected=Number(travelChatBookingId)===Number(booking.id);
                   return <div key={"travel-chat-history-"+booking.id} style={{borderTop:index===0&&chatHistoryOrders.length===0?"none":"1px solid #f0f4f8"}}>
-                    <button type="button" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:isSelected?"#f7fafb":"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                    <button type="button" onClick={()=>{if(Number(travelChatBookingId)===Number(booking.id)){setTravelChatBookingId(null);return;}setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:isSelected?"#f7fafb":"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
                       <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"grid",placeItems:"center",fontSize:22,flexShrink:0,overflow:"hidden"}}>
                         {(booking.driver_photo_url||booking.provider_profile_photo)
                           ? <img src={booking.driver_photo_url||booking.provider_profile_photo} alt={"Foto mitra "+(booking.provider_name||booking.driver_name||"Travel")} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} />
