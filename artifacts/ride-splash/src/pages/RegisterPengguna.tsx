@@ -4,6 +4,40 @@ import { useRegisterPengguna, useVerifyOtpPengguna, useResendOtpPengguna } from 
 
 type Step = "form" | "otp" | "success";
 
+type ApiErrorLike = {
+  status?: number;
+  data?: unknown;
+  response?: { status?: number; data?: unknown };
+};
+
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  const apiError = (error ?? {}) as ApiErrorLike;
+  const payload = (apiError.data ?? apiError.response?.data) as
+    | { error?: unknown; message?: unknown }
+    | null
+    | undefined;
+  const message =
+    typeof payload?.error === "string"
+      ? payload.error.trim()
+      : typeof payload?.message === "string"
+        ? payload.message.trim()
+        : "";
+
+  if (message) {
+    if (/vendor is down/i.test(message)) {
+      return "Layanan pengiriman OTP sedang mengalami gangguan. Silakan coba beberapa saat lagi.";
+    }
+    return message;
+  }
+
+  const status = apiError.status ?? apiError.response?.status;
+  if (status === 502 || status === 503) {
+    return "Layanan pengiriman OTP sedang mengalami gangguan. Silakan coba beberapa saat lagi.";
+  }
+
+  return fallback;
+}
+
 export default function RegisterPengguna() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("form");
@@ -69,8 +103,7 @@ function FormStep({ onSuccess }: { onSuccess: (phone: string) => void }) {
         onSuccess(data.phone);
       },
       onError: (err: unknown) => {
-        const e = err as { response?: { data?: { error?: string } } };
-        setError(e?.response?.data?.error ?? "Terjadi kesalahan");
+        setError(getApiErrorMessage(err, "Terjadi kesalahan"));
       },
     },
   });
