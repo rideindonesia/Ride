@@ -1750,7 +1750,11 @@ export default function DashboardPengguna() {
                   const statusLabel=bookingStatus==="pending"?"Menunggu konfirmasi mitra":bookingStatus==="accepted"?"Pesanan diterima":bookingStatus==="pickup_started"?"Mitra menuju lokasi jemput":bookingStatus==="pickup_arrived"?"Mitra sudah tiba di titik jemput":bookingStatus==="picked_up"?"Sudah dijemput":bookingStatus==="in_transit"?"Dalam perjalanan":bookingStatus==="awaiting_customer_confirmation"?"Menunggu konfirmasi selesai":bookingStatus==="issue_reported"?"Sedang ditinjau RIDE":"Chat aktif";
                   return <div key={"travel-chat-active-"+booking.id} style={{background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
                     <button type="button" disabled={!chatEnabled} title={chatEnabled?"Buka chat dengan mitra":"Chat aktif setelah pembayaran diverifikasi admin"} onClick={()=>{if(!chatEnabled)return;if(Number(travelChatBookingId)===Number(booking.id)){setTravelChatBookingId(null);return;}setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:"transparent",cursor:chatEnabled?"pointer":"not-allowed",opacity:chatEnabled?1:.78,display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
-                      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0}}>🚐</div>
+                      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0,overflow:"hidden"}}>
+                        {(booking.driver_photo_url||booking.provider_profile_photo)
+                          ? <img src={booking.driver_photo_url||booking.provider_profile_photo} alt={"Foto mitra "+(booking.provider_name||booking.driver_name||"Travel")} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} />
+                          : <span>🚐</span>}
+                      </div>
                       <div style={{flex:1,minWidth:0}}>
                         <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
                           <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{booking.provider_name||booking.driver_name||"Mitra Travel"}</span>
@@ -1815,7 +1819,11 @@ export default function DashboardPengguna() {
                   const isSelected=Number(travelChatBookingId)===Number(booking.id);
                   return <div key={"travel-chat-history-"+booking.id} style={{borderTop:index===0&&chatHistoryOrders.length===0?"none":"1px solid #f0f4f8"}}>
                     <button type="button" onClick={()=>{setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:isSelected?"#f7fafb":"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
-                      <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>
+                      <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"grid",placeItems:"center",fontSize:22,flexShrink:0,overflow:"hidden"}}>
+                        {(booking.driver_photo_url||booking.provider_profile_photo)
+                          ? <img src={booking.driver_photo_url||booking.provider_profile_photo} alt={"Foto mitra "+(booking.provider_name||booking.driver_name||"Travel")} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} />
+                          : <span>🚐</span>}
+                      </div>
                       <div style={{flex:1,minWidth:0}}>
                         <div style={{fontSize:14,fontWeight:700,color:"#1a2a3a"}}>Ride Travel · {booking.provider_name||booking.driver_name||"Mitra Travel"}</div>
                         <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{route}</div>
