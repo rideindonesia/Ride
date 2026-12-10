@@ -152,7 +152,7 @@ async function purgeAccountData(tx: any, user: { id: number; email: string; phon
   `);
 
   for (const reference of references.rows as Array<{ schema_name: string; table_name: string; column_name: string; not_null: boolean }>) {
-    const table = sql.identifier(reference.schema_name, reference.table_name);
+    const table = sql`${sql.identifier(reference.schema_name)}.${sql.identifier(reference.table_name)}`;
     const column = sql.identifier(reference.column_name);
     if (reference.not_null) {
       await tx.execute(sql`DELETE FROM ${table} WHERE ${column} = ${id}`);
