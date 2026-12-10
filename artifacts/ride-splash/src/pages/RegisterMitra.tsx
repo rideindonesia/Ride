@@ -157,7 +157,7 @@ export default function RegisterMitra() {
             navigate("/register/merchant");
           } else setStep(3);
         }} onBack={() => setStep(1)} />}
-        {step === 3 && <Step3 form={form} setField={setField} onNext={() => form.serviceType === "travel" ? handleSubmit() : setStep(4)} onBack={() => setStep(2)} />}
+        {step === 3 && <Step3 form={form} setField={setField} onNext={() => form.serviceType === "travel" ? (submitting ? undefined : handleSubmit()) : setStep(4)} onBack={() => setStep(2)} submitError={form.serviceType === "travel" ? submitError : null} submitting={submitting} />}
         {step === 4 && <Step4 form={form} setField={setField} onSubmit={handleSubmit} onBack={() => setStep(3)} submitting={submitting} error={submitError} />}
         {step === 5 && <Step5 form={form} onLogin={() => navigate("/login")} />}
       </div>
@@ -313,7 +313,7 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
   );
 }
 
-function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <K extends keyof FormData>(k: K, v: FormData[K]) => void; onNext: () => void; onBack: () => void }) {
+function Step3({ form, setField, onNext, onBack, submitError, submitting }: { form: FormData; setField: <K extends keyof FormData>(k: K, v: FormData[K]) => void; onNext: () => void; onBack: () => void; submitError?: string | null; submitting?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const ktpRef = useRef<HTMLInputElement>(null);
   const selfieRef = useRef<HTMLInputElement>(null);
@@ -408,10 +408,10 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
           </div>
         ))}
       </Card>
-      {error && <ErrorMsg>{error}</ErrorMsg>}
+      {(error || submitError) && <ErrorMsg>{error || submitError}</ErrorMsg>}
       <BottomBar>
         <BackBtn onClick={onBack}>Kembali</BackBtn>
-        <NextBtn onClick={handleNext}>Lanjut</NextBtn>
+        <NextBtn onClick={handleNext}>{submitting ? "Mengirim..." : "Lanjut"}</NextBtn>
       </BottomBar>
     </div>
   );
