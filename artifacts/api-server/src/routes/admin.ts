@@ -5,6 +5,7 @@ import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import { sendPushToUsers } from "./push";
 import { io } from "../socket";
+import { cloudinary } from "../lib/cloudinary";
 
 const router = Router();
 
@@ -454,16 +455,58 @@ router.patch("/mitra/:email/suspend", requireAdmin, async (req, res) => {
 // tagihan platform fee, chat, & aplikasi mitra ikut dihapus. Aksi tidak bisa dibatalkan.
 router.delete("/mitra/:email", requireAdmin, async (req, res) => {
   const email = decodeURIComponent(req.params.email);
-  const [user] = await db.select({ id: usersTable.id, email: usersTable.email, phone: usersTable.phone, isAdmin: usersTable.isAdmin, role: usersTable.role })
-    .from(usersTable).where(eq(usersTable.email, email)).limit(1);
-  if (!user) { res.status(404).json({ error: "Mitra tidak ditemukan" }); return; }
-  if (user.isAdmin) { res.status(400).json({ error: "Akun admin tidak dapat dihapus dari sini" }); return; }
-  if (user.role !== "mitra") { res.status(400).json({ error: "Akun ini bukan mitra. Gunakan menu yang sesuai." }); return; }
+  const [application] = await db.select().from(mitraApplicationsTable)
+    .where(eq(mitraApplicationsTable.email, email)).limit(1);
+  if (!application) { res.status(404).json({ error: "Pendaftaran mitra tidak ditemukan" }); return; }
+
+  const [user] = await db.select({
+    id: usersTable.id,
+    email: usersTable.email,
+    phone: usersTable.phone,
+    isAdmin: usersTable.isAdmin,
+    role: usersTable.role,
+  }).from(usersTable).where(eq(usersTable.email, email)).limit(1);
+
+  if (user?.isAdmin) {
+    res.status(400).json({ error: "Akun admin tidak dapat dihapus dari menu mitra." });
+    return;
+  }
+
+  // An existing passenger account may legitimately share this email when a
+  // partner application was submitted by mistake. Delete only the application
+  // and its uploaded documents; never delete the passenger account or its data.
+  if (!user || user.role !== "mitra") {
+    const documentUrls = [
+      application.ktpPath,
+      application.selfieKtpPath,
+      application.simPath,
+      application.certPath,
+      typeof application.details?.vehiclePhotoPath === "string" ? application.details.vehiclePhotoPath : null,
+    ].filter((url): url is string => typeof url === "string" && url.startsWith("https://"));
+
+    await db.transaction(async (tx) => {
+      await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.id, application.id));
+    });
+
+    // Cloudinary cleanup is best-effort; account data deletion must not touch
+    // the separate pengguna account with the same email.
+    await Promise.all(documentUrls.map(async (url) => {
+      try {
+        const publicId = cloudinary.utils.extractPublicId(url);
+        if (publicId) await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+      } catch (error) {
+        console.error("[admin] Gagal menghapus dokumen pendaftaran mitra dari Cloudinary:", error);
+      }
+    }));
+
+    res.json({ ok: true, deleted: "mitra_application_only", preservedUserAccount: !!user });
+    return;
+  }
 
   await db.transaction(async (tx) => {
     await purgeAccountData(tx, { id: user.id, email: user.email, phone: user.phone });
   });
-  res.json({ ok: true });
+  res.json({ ok: true, deleted: "mitra_account" });
 });
 
 // ── Merchant / Warung Management ──────────────────────────────────────────────
