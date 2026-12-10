@@ -659,7 +659,7 @@ const startScheduledTrip=async(listingId:number)=>{
     const d=await r.json();
     setNotice(r.ok?(l.is_active?"Jadwal ditutup permanen dan dipindahkan ke Riwayat. Untuk beroperasi kembali, buat jadwal baru.":"Jadwal dibuka kembali dan muncul di Order Aktif."):d.error||"Tidak dapat mengubah jadwal.");
     await load();
-   }}>{l.is_active?"Tutup Jadwal":"Buka Kembali Jadwal"}</button>}
+   }}>Tutup Jadwal</button>}
    {hasPassengers&&<div style={{fontSize:11,color:"#a35b27",fontWeight:700,marginTop:6}}>Jadwal tidak dapat ditutup karena sudah ada penumpang yang memesan.</div>}
   </div>;
  })}
@@ -668,7 +668,6 @@ const startScheduledTrip=async(listingId:number)=>{
 {providerOrdersView==="history"&&<section style={{background:"#fff",border:"1px solid #e6e0d5",borderRadius:15,padding:14,marginBottom:13,color:"#26221d"}}>
  <h3 style={{fontSize:16,fontWeight:900,margin:"0 0 10px",color:"#263c4c"}}>Jadwal Ditutup</h3>
  {closedTravelListings.map((l:any)=>{
-  const canReopen=!l.departure_at||new Date(l.departure_at).getTime()>Date.now();
   return <div key={l.id} style={{padding:"11px 0",borderTop:"1px solid #eee8df"}}>
    <div style={{fontWeight:900,fontSize:14,lineHeight:1.35}}>{l.title}</div>
    <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
