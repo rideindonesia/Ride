@@ -411,7 +411,7 @@ function Step3({ form, setField, onNext, onBack, submitError, submitting }: { fo
       {(error || submitError) && <ErrorMsg>{error || submitError}</ErrorMsg>}
       <BottomBar>
         <BackBtn onClick={onBack}>Kembali</BackBtn>
-        <NextBtn onClick={handleNext}>{submitting ? "Mengirim..." : "Lanjut"}</NextBtn>
+        <NextBtn onClick={handleNext} disabled={!!submitting}>{submitting ? "Mengirim..." : form.serviceType === "travel" ? "Kirim Pendaftaran" : "Lanjut"}</NextBtn>
       </BottomBar>
     </div>
   );
@@ -596,9 +596,9 @@ function BackBtn({ onClick, children }: { onClick: () => void; children: React.R
   );
 }
 
-function NextBtn({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+function NextBtn({ onClick, children, disabled = false }: { onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
   return (
-    <button onClick={onClick} style={{ flex: 1, padding: "16px", borderRadius: 14, border: "none", background: "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)", color: "#fff", fontWeight: 700, fontSize: 16, fontFamily: "'Inter', sans-serif", cursor: "pointer" }}>
+    <button onClick={onClick} disabled={disabled} style={{ flex: 1, padding: "16px", borderRadius: 14, border: "none", background: disabled ? "#9ab1b9" : "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)", color: "#fff", fontWeight: 700, fontSize: 16, fontFamily: "'Inter', sans-serif", cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.75 : 1 }}>
       {children}
     </button>
   );
