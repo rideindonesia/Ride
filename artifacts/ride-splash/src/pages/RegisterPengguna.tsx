@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useRegisterPengguna, useVerifyOtpPengguna, useResendOtpPengguna } from "@workspace/api-client-react";
 
@@ -42,6 +42,7 @@ export default function RegisterPengguna() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("form");
   const [phone, setPhone] = useState("");
+  const [resendAvailableAt, setResendAvailableAt] = useState(Date.now() + 60_000);
 
   return (
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#0d2137", overflow: "hidden" }}>
@@ -49,12 +50,17 @@ export default function RegisterPengguna() {
       <div style={{ flex: 1, background: "#f0f4f8", borderRadius: "28px 28px 0 0", overflow: "auto" }}>
         {step === "form" && (
           <FormStep
-            onSuccess={(p) => { setPhone(p); setStep("otp"); }}
+            onSuccess={(p, availableAt) => {
+              setPhone(p);
+              setResendAvailableAt(availableAt ?? Date.now() + 60_000);
+              setStep("otp");
+            }}
           />
         )}
         {step === "otp" && (
           <OtpStep
             phone={phone}
+            resendAvailableAt={resendAvailableAt}
             onSuccess={() => setStep("success")}
             onResend={() => {}}
           />
@@ -88,7 +94,7 @@ function Header({ onBack }: { onBack?: () => void }) {
   );
 }
 
-function FormStep({ onSuccess }: { onSuccess: (phone: string) => void }) {
+function FormStep({ onSuccess }: { onSuccess: (phone: string, resendAvailableAt?: number) => void }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -100,7 +106,9 @@ function FormStep({ onSuccess }: { onSuccess: (phone: string) => void }) {
   const mutation = useRegisterPengguna({
     mutation: {
       onSuccess: (data) => {
-        onSuccess(data.phone);
+        const response = data as typeof data & { resendAvailableAt?: string };
+        const availableAt = response.resendAvailableAt ? Date.parse(response.resendAvailableAt) : undefined;
+        onSuccess(data.phone, availableAt && Number.isFinite(availableAt) ? availableAt : undefined);
       },
       onError: (err: unknown) => {
         setError(getApiErrorMessage(err, "Terjadi kesalahan"));
@@ -161,9 +169,18 @@ function FormStep({ onSuccess }: { onSuccess: (phone: string) => void }) {
   );
 }
 
-function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () => void; onResend: () => void }) {
+function OtpStep({ phone, resendAvailableAt, onSuccess, onResend }: { phone: string; resendAvailableAt: number; onSuccess: () => void; onResend: () => void }) {
   const [digits, setDigits] = useState(["", "", "", "", "", ""]);
   const [error, setError] = useState<string | null>(null);
+  const [resendUntil, setResendUntil] = useState(resendAvailableAt);
+  const [clock, setClock] = useState(Date.now());
+  const resendCountdown = Math.max(0, Math.ceil((resendUntil - clock) / 1000));
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCountdown > 0]);
   const refs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   const verifyMutation = useVerifyOtpPengguna({
@@ -177,13 +194,24 @@ function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () 
 
   const resendMutation = useResendOtpPengguna({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (data) => {
+        const response = data as typeof data & { resendAvailableAt?: string };
+        const availableAt = response.resendAvailableAt ? Date.parse(response.resendAvailableAt) : Date.now() + 60_000;
+        setResendUntil(Number.isFinite(availableAt) ? availableAt : Date.now() + 60_000);
+        setClock(Date.now());
         onResend();
         setDigits(["", "", "", "", "", ""]);
         setError(null);
         refs[0].current?.focus();
       },
       onError: (err: unknown) => {
+        const apiError = err as ApiErrorLike;
+        const payload = (apiError.data ?? apiError.response?.data) as { retryAfterSeconds?: unknown } | null | undefined;
+        const retryAfter = Number(payload?.retryAfterSeconds);
+        if (Number.isFinite(retryAfter) && retryAfter > 0) {
+          setResendUntil(Date.now() + retryAfter * 1000);
+          setClock(Date.now());
+        }
         setError(getApiErrorMessage(err, "Gagal mengirim ulang OTP"));
       },
     },
@@ -248,14 +276,18 @@ function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () 
         <button
           type="button"
           onClick={() => {
-            if (resendMutation.isPending) return;
+            if (resendMutation.isPending || resendCountdown > 0) return;
             setError(null);
             resendMutation.mutate({ data: { phone } });
           }}
-          disabled={resendMutation.isPending}
-          style={{ background: "none", border: "none", color: "#1a7a6a", fontWeight: 700, fontSize: 14, cursor: resendMutation.isPending ? "wait" : "pointer", opacity: resendMutation.isPending ? 0.6 : 1, fontFamily: "'Inter', sans-serif" }}
+          disabled={resendMutation.isPending || resendCountdown > 0}
+          style={{ background: "none", border: "none", color: resendCountdown > 0 || resendMutation.isPending ? "#7a8a9a" : "#1a7a6a", fontWeight: 700, fontSize: 14, cursor: resendMutation.isPending ? "wait" : resendCountdown > 0 ? "not-allowed" : "pointer", opacity: resendMutation.isPending ? 0.6 : 1, fontFamily: "'Inter', sans-serif" }}
         >
-          {resendMutation.isPending ? "Mengirim ulang..." : "Kirim Ulang"}
+          {resendMutation.isPending
+            ? "Mengirim ulang..."
+            : resendCountdown > 0
+              ? `Kirim Ulang dalam 00:${String(resendCountdown).padStart(2, "0")}`
+              : "Kirim Ulang"}
         </button>
       </div>
     </div>
