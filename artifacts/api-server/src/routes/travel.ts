@@ -542,6 +542,9 @@ router.get("/bookings/:bookingId/live-route",async(req,res)=>{
  if(!booking)return res.status(404).json({error:"Pesanan Travel tidak ditemukan."});
  if(booking.payment_status!=="paid")return res.status(403).json({error:"Pelacakan aktif setelah pembayaran diverifikasi admin."});
  if(!["pickup_started","pickup_arrived"].includes(String(booking.status)))return res.status(409).json({error:"Rute menuju titik jemput hanya tersedia saat mitra sedang menuju atau sudah tiba di lokasi jemput."});
+ if(booking.driver_lat==null||booking.driver_lng==null||booking.pickup_lat==null||booking.pickup_lng==null){
+  return res.status(425).json({error:"Menunggu koordinat GPS mitra dan titik jemput."});
+ }
  const driverLat=Number(booking.driver_lat),driverLng=Number(booking.driver_lng);
  const pickupLat=Number(booking.pickup_lat),pickupLng=Number(booking.pickup_lng);
  if(![driverLat,driverLng,pickupLat,pickupLng].every(Number.isFinite)||Math.abs(driverLat)>90||Math.abs(pickupLat)>90||Math.abs(driverLng)>180||Math.abs(pickupLng)>180){
