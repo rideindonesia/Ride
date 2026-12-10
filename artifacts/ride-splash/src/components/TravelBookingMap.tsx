@@ -161,12 +161,14 @@ export function TravelLiveTrackingMap({
   bookingId,
   driver,
   destination,
+  destinationLabel="titik jemput",
   driverUpdatedAt,
   height=235,
 }:{
   bookingId:number;
   driver:{lat:number;lng:number}|null;
   destination:TravelGeoPoint|null;
+  destinationLabel?:string;
   driverUpdatedAt?:string|null;
   height?:number;
 }) {
@@ -224,7 +226,7 @@ export function TravelLiveTrackingMap({
       cancelled=true;
       window.clearInterval(timer);
     };
-  },[bookingId,hasDriver,hasDestination]);
+  },[bookingId,hasDriver,hasDestination,destination?.lat,destination?.lng,destinationLabel]);
 
   const first=driver||destination;
   const center:[number,number]=first?[first.lat,first.lng]:DEFAULT_CENTER;
@@ -245,7 +247,7 @@ export function TravelLiveTrackingMap({
       </div>
       <div style={{marginTop:10,padding:"11px 12px",borderRadius:12,background:roadRoute?"#eef8f4":"#fff7e6",color:roadRoute?"#176b5e":"#8a641b"}}>
         {roadRoute?<>
-          <div style={{fontSize:11,fontWeight:900,letterSpacing:.35}}>RUTE JALAN MITRA KE TITIK JEMPUT</div>
+          <div style={{fontSize:11,fontWeight:900,letterSpacing:.35}}>RUTE JALAN MITRA KE {destinationLabel.toUpperCase()}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:8}}>
             <div><div style={{fontSize:11,color:"#668079"}}>Jarak melalui jalan</div><div style={{fontSize:18,fontWeight:900,marginTop:2}}>{formatTravelDistance(roadRoute.distanceMeters)}</div></div>
             <div><div style={{fontSize:11,color:"#668079"}}>Estimasi waktu</div><div style={{fontSize:18,fontWeight:900,marginTop:2}}>{formatTravelDuration(roadRoute.durationSeconds)}</div></div>
@@ -255,7 +257,7 @@ export function TravelLiveTrackingMap({
           <div style={{fontSize:10,color:"#71877f",marginTop:4}}>Estimasi berdasarkan rute dan kecepatan jalan; belum memperhitungkan kondisi lalu lintas langsung.</div>
         </>:<>
           <div style={{fontSize:12,fontWeight:900}}>{!hasDriver?"Menunggu GPS Mitra":routeLoading?"Menghitung rute jalan...":"Rute jalan belum tersedia"}</div>
-          <div style={{fontSize:11,marginTop:4,lineHeight:1.45}}>{routeError||(!hasDestination?"Koordinat titik jemput belum tersedia.":!hasDriver?"Peta akan menampilkan posisi setelah GPS mitra diterima.":"Sedang meminta rute jalan menuju titik jemput.")}</div>
+          <div style={{fontSize:11,marginTop:4,lineHeight:1.45}}>{routeError||(!hasDestination?"Koordinat "+destinationLabel+" belum tersedia.":!hasDriver?"Peta akan menampilkan posisi setelah GPS mitra diterima.":"Sedang meminta rute jalan menuju "+destinationLabel+".")}</div>
           {gpsTime&&<div style={{fontSize:10,color:"#8a7a5b",marginTop:4}}>GPS mitra diperbarui {gpsTime}</div>}
         </>}
       </div>

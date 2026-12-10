@@ -121,7 +121,7 @@ router.patch("/provider/drivers/:id",async(req,res)=>{const id=getId(req,"mitraI
 const proofUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Bukti pembayaran harus berupa gambar.")) });
 const getId = (req: any, key: "penggunaId" | "mitraId" | "adminId"): number | null => req.session?.[key] ? Number(req.session[key]) : null;
 
-type CachedTravelRoadRoute = { generatedAtMs:number; driverLat:number; driverLng:number; payload:{coordinates:[number,number][];distanceMeters:number;durationSeconds:number;generatedAt:string} };
+type CachedTravelRoadRoute = { generatedAtMs:number; driverLat:number; driverLng:number; targetLat:number; targetLng:number; targetType:"pickup"|"destination"; payload:{coordinates:[number,number][];distanceMeters:number;durationSeconds:number;generatedAt:string;targetType:"pickup"|"destination";targetAddress:string} };
 const liveTravelRoadRouteCache = new Map<number,CachedTravelRoadRoute>();
 const providerBookingRoadRouteCache = new Map<number,{
  generatedAtMs:number;
@@ -539,9 +539,11 @@ router.get("/bookings/:bookingId/live-route",async(req,res)=>{
  const bookingId=Number(req.params.bookingId);
  if(!Number.isSafeInteger(bookingId)||bookingId<=0)return res.status(400).json({error:"ID pesanan tidak valid."});
  const found=await db.execute(sql`
-  SELECT b.id,b.status,b.payment_status,b.pickup_lat,b.pickup_lng,
+  SELECT b.id,b.status,b.payment_status,b.pickup_address,b.pickup_lat,b.pickup_lng,
+   b.destination_address,b.destination_lat,b.destination_lng,l.destination AS listing_destination,
    loc.latitude AS driver_lat,loc.longitude AS driver_lng,loc.updated_at AS driver_updated_at
   FROM travel_bookings b
+  JOIN travel_listings l ON l.id=b.listing_id
   LEFT JOIN travel_booking_live_locations loc ON loc.booking_id=b.id AND loc.provider_id=b.provider_id
   WHERE b.id=${bookingId} AND b.customer_id=${customerId}
   LIMIT 1
@@ -549,28 +551,33 @@ router.get("/bookings/:bookingId/live-route",async(req,res)=>{
  const booking:any=found.rows[0];
  if(!booking)return res.status(404).json({error:"Pesanan Travel tidak ditemukan."});
  if(booking.payment_status!=="paid")return res.status(403).json({error:"Pelacakan aktif setelah pembayaran diverifikasi admin."});
- if(!["pickup_started","pickup_arrived"].includes(String(booking.status)))return res.status(409).json({error:"Rute menuju titik jemput hanya tersedia saat mitra sedang menuju atau sudah tiba di lokasi jemput."});
- if(booking.driver_lat==null||booking.driver_lng==null||booking.pickup_lat==null||booking.pickup_lng==null){
-  return res.status(425).json({error:"Menunggu koordinat GPS mitra dan titik jemput."});
- }
+ // Sebelum dijemput, arahkan peta ke titik jemput. Setelah dijemput, arahkan ke titik antar.
+ const status=String(booking.status||"");
+ const routeToDestination=["picked_up","in_transit","awaiting_customer_confirmation"].includes(status);
+ const targetType:"pickup"|"destination"=routeToDestination?"destination":"pickup";
+ const allowedStatuses=["pickup_started","pickup_arrived","picked_up","in_transit","awaiting_customer_confirmation"];
+ if(!allowedStatuses.includes(status))return res.status(409).json({error:"Pelacakan rute tidak tersedia untuk status pesanan ini."});
+ if(booking.driver_lat==null||booking.driver_lng==null)return res.status(425).json({error:"Menunggu koordinat GPS mitra."});
  const driverLat=Number(booking.driver_lat),driverLng=Number(booking.driver_lng);
- const pickupLat=Number(booking.pickup_lat),pickupLng=Number(booking.pickup_lng);
- if(![driverLat,driverLng,pickupLat,pickupLng].every(Number.isFinite)||Math.abs(driverLat)>90||Math.abs(pickupLat)>90||Math.abs(driverLng)>180||Math.abs(pickupLng)>180){
-  return res.status(425).json({error:"Menunggu koordinat GPS mitra dan titik jemput."});
+ const targetLat=Number(routeToDestination?booking.destination_lat:booking.pickup_lat);
+ const targetLng=Number(routeToDestination?booking.destination_lng:booking.pickup_lng);
+ const targetAddress=String(routeToDestination?(booking.destination_address||booking.listing_destination||"Kota tujuan"):(booking.pickup_address||"Titik jemput"));
+ if(![driverLat,driverLng,targetLat,targetLng].every(Number.isFinite)||Math.abs(driverLat)>90||Math.abs(targetLat)>90||Math.abs(driverLng)>180||Math.abs(targetLng)>180){
+  return res.status(425).json({error:routeToDestination?"Koordinat kota tujuan belum tersedia pada pesanan ini.":"Koordinat titik jemput belum tersedia pada pesanan ini."});
  }
  const apiKey=String(process.env.OPENROUTESERVICE_API_KEY||"").trim();
  if(!apiKey)return res.status(503).json({error:"Layanan rute jalan belum dikonfigurasi pada server RIDE."});
  const now=Date.now();
  for(const [cachedId,cached] of liveTravelRoadRouteCache){if(now-cached.generatedAtMs>120000)liveTravelRoadRouteCache.delete(cachedId);}
  const cached=liveTravelRoadRouteCache.get(bookingId);
- if(cached&&now-cached.generatedAtMs<25000&&Math.abs(cached.driverLat-driverLat)<0.00015&&Math.abs(cached.driverLng-driverLng)<0.00015){
+ if(cached&&cached.targetType===targetType&&Math.abs(cached.targetLat-targetLat)<0.000001&&Math.abs(cached.targetLng-targetLng)<0.000001&&now-cached.generatedAtMs<25000&&Math.abs(cached.driverLat-driverLat)<0.00015&&Math.abs(cached.driverLng-driverLng)<0.00015){
   return res.json(cached.payload);
  }
  try{
   const upstream=await fetch("https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson",{
    method:"POST",
    headers:{Authorization:apiKey,"Content-Type":"application/json","Accept":"application/geo+json, application/json"},
-   body:JSON.stringify({coordinates:[[driverLng,driverLat],[pickupLng,pickupLat]],instructions:false,geometry_simplify:true}),
+   body:JSON.stringify({coordinates:[[driverLng,driverLat],[targetLng,targetLat]],instructions:false,geometry_simplify:true}),
    signal:AbortSignal.timeout(12000)
   });
   const data:any=await upstream.json().catch(()=>null);
@@ -585,8 +592,8 @@ router.get("/bookings/:bookingId/live-route",async(req,res)=>{
   if(!Array.isArray(coordinates)||coordinates.length<2||!Number.isFinite(distanceMeters)||!Number.isFinite(durationSeconds)||distanceMeters<=0||durationSeconds<=0){
    return res.status(502).json({error:"Penyedia rute tidak mengembalikan jalur jalan yang valid."});
   }
-  const payload={coordinates,distanceMeters,durationSeconds,generatedAt:new Date().toISOString(),driverUpdatedAt:booking.driver_updated_at??null};
-  liveTravelRoadRouteCache.set(bookingId,{generatedAtMs:now,driverLat,driverLng,payload});
+  const payload={coordinates,distanceMeters,durationSeconds,generatedAt:new Date().toISOString(),driverUpdatedAt:booking.driver_updated_at??null,targetType,targetAddress};
+  liveTravelRoadRouteCache.set(bookingId,{generatedAtMs:now,driverLat,driverLng,targetLat,targetLng,targetType,payload});
   res.setHeader("Cache-Control","no-store");
   return res.json(payload);
  }catch(error){
