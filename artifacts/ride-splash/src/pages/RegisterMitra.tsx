@@ -141,7 +141,7 @@ export default function RegisterMitra() {
 
   return (
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(180deg, #0d2137 0%, #1a3a5c 50%, #1c4a5a 100%)", overflow: "hidden" }}>
-      <Header step={step} onBack={step < 5 ? handleBack : undefined} />
+      <Header step={step} isTravel={form.serviceType === "travel"} onBack={step < 5 ? handleBack : undefined} />
       <div style={{ flex: 1, background: "#f0f4f8", borderRadius: "28px 28px 0 0", overflow: "auto" }}>
         {step === 1 && <Step1 form={form} setField={setField} onNext={() => setStep(2)} />}
         {step === 2 && <Step2 form={form} setField={setField} onNext={() => {
@@ -157,7 +157,7 @@ export default function RegisterMitra() {
             navigate("/register/merchant");
           } else setStep(3);
         }} onBack={() => setStep(1)} />}
-        {step === 3 && <Step3 form={form} setField={setField} onNext={() => setStep(4)} onBack={() => setStep(2)} />}
+        {step === 3 && <Step3 form={form} setField={setField} onNext={() => form.serviceType === "travel" ? handleSubmit() : setStep(4)} onBack={() => setStep(2)} />}
         {step === 4 && <Step4 form={form} setField={setField} onSubmit={handleSubmit} onBack={() => setStep(3)} submitting={submitting} error={submitError} />}
         {step === 5 && <Step5 form={form} onLogin={() => navigate("/login")} />}
       </div>
@@ -165,7 +165,7 @@ export default function RegisterMitra() {
   );
 }
 
-function Header({ step, onBack }: { step: Step; onBack?: () => void }) {
+function Header({ step, isTravel, onBack }: { step: Step; isTravel: boolean; onBack?: () => void }) {
   return (
     <div style={{ paddingTop: 48, paddingBottom: 24, display: "flex", flexDirection: "column", alignItems: "center", position: "relative", flex: "0 0 auto" }}>
       {onBack && (
@@ -180,28 +180,30 @@ function Header({ step, onBack }: { step: Step; onBack?: () => void }) {
         <text x="60" y="78" textAnchor="middle" fill="rgba(255,255,255,0.9)" fontSize="38" fontWeight="700" fontFamily="'Inter', sans-serif">R</text>
       </svg>
       <div style={{ marginTop: 8, color: "#fff", fontSize: 18, fontWeight: 700, fontFamily: "'Inter', sans-serif" }}>Daftar Mitra</div>
-      <StepIndicator current={step} />
+      <StepIndicator current={step} isTravel={isTravel} />
     </div>
   );
 }
 
-function StepIndicator({ current }: { current: Step }) {
+function StepIndicator({ current, isTravel }: { current: Step; isTravel: boolean }) {
+  // Travel has no separate Area Operasi step: step 3 sends the application.
+  const steps: Step[] = isTravel ? [1, 2, 3, 5] : [1, 2, 3, 4, 5];
   return (
     <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 0 }}>
-      {([1, 2, 3, 4, 5] as Step[]).map((s, i) => (
+      {steps.map((s, i) => (
         <div key={s} style={{ display: "flex", alignItems: "center" }}>
           {i > 0 && (
-            <div style={{ width: 28, height: 2, background: s <= current ? "#2ecc71" : "rgba(255,255,255,0.3)" }} />
+            <div style={{ width: isTravel ? 36 : 28, height: 2, background: s <= current ? "#2ecc71" : "rgba(255,255,255,0.3)" }} />
           )}
           <div style={{
             width: 34, height: 34, borderRadius: "50%",
             display: "flex", alignItems: "center", justifyContent: "center",
             background: s < current ? "#2ecc71" : s === current ? "#fff" : "rgba(255,255,255,0.25)",
-            border: s === current ? "none" : "none",
+            border: "none",
             fontFamily: "'Inter', sans-serif", fontWeight: 700, fontSize: 14,
             color: s < current ? "#fff" : s === current ? "#1a3a5c" : "rgba(255,255,255,0.6)",
           }}>
-            {s < current ? "✓" : s}
+            {s < current ? "✓" : isTravel ? steps.indexOf(s) + 1 : s}
           </div>
         </div>
       ))}
