@@ -714,6 +714,7 @@ router.get("/provider/bookings/:bookingId/road-route",async(req,res)=>{
 router.get("/bookings/mine",async(req,res)=>{
  const id=getId(req,"penggunaId");
  if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ await ensureTravelCharterAvailabilitySchema();
  await ensureTravelTripSafetySchema();
  const rows=await db.execute(sql`
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.charter_date,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
@@ -738,6 +739,7 @@ router.get("/bookings/mine",async(req,res)=>{
 router.get("/provider/bookings",async(req,res)=>{
  const id=getId(req,"mitraId");
  if(!id)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ await ensureTravelCharterAvailabilitySchema();
  await ensureTravelTripSafetySchema();
  const rows=await db.execute(sql`
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.charter_date,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
@@ -1113,6 +1115,7 @@ router.patch("/admin/bookings/:id",async(req,res)=>{if(!getAdminId(req))return r
 router.get("/bookings/:id/ticket",async(req,res)=>{
  const id=getId(req,"penggunaId");
  if(!id)return res.status(401).json({error:"Login sebagai pengguna diperlukan."});
+ await ensureTravelCharterAvailabilitySchema();
  const r=await db.execute(sql`SELECT b.booking_code,b.status,b.payment_status,b.total_amount,b.quantity,b.start_date,b.end_date,b.requested_departure_time,b.pickup_address,b.pickup_lat,b.pickup_lng,b.destination_address,b.destination_lat,b.destination_lng,l.title,l.category,l.origin,l.destination,l.departure_at,l.charter_date,l.vehicle_type,l.rental_mode,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,u.name AS provider_name,COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id JOIN users u ON u.id=b.provider_id LEFT JOIN travel_drivers d ON d.id=b.driver_id WHERE b.id=${Number(req.params.id)} AND b.customer_id=${id}`);
  if(!r.rows.length)return res.status(404).json({error:"Tiket tidak ditemukan."});
  const ticket:any=r.rows[0];
