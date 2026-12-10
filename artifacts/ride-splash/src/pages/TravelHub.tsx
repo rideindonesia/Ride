@@ -606,7 +606,7 @@ const startScheduledTrip=async(listingId:number)=>{
    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><b style={{fontSize:12,letterSpacing:1,color:"#176b5e"}}>E-TIKET RIDE TRAVEL</b><span style={{fontSize:11,fontWeight:800,color:"#168b78",background:"#dff5eb",padding:"5px 8px",borderRadius:20}}>PEMBAYARAN LUNAS</span></div>
    <div style={{fontSize:22,fontWeight:900,color:"#163247",letterSpacing:1,marginTop:12}}>{b.booking_code}</div>
    <div style={{fontSize:15,fontWeight:800,color:"#263f50",marginTop:8}}>{b.origin} → {b.destination}</div>
-   <div style={{fontSize:12,color:"#607487",marginTop:6}}>{b.departure_at?new Date(b.departure_at).toLocaleString("id-ID"):"Jadwal sesuai pesanan"} · {b.quantity} kursi</div>
+   <div style={{fontSize:12,color:"#607487",marginTop:6}}>{(b.requested_departure_at||b.departure_at)?new Date(b.requested_departure_at||b.departure_at).toLocaleString("id-ID"):"Jadwal sesuai pesanan"} · {b.quantity} kursi</div>
    <div style={{fontSize:13,fontWeight:900,color:"#b95d19",marginTop:9}}>{money(Number(b.total_amount))}</div>
    <div style={{fontSize:11,color:"#176b5e",marginTop:10}}>Tiket elektronik berlaku setelah pembayaran diverifikasi admin.</div>
   </section>}
@@ -695,7 +695,7 @@ const startScheduledTrip=async(listingId:number)=>{
   const hasPassengers=Number(l.online_seats||0)>0;
   return <div key={l.id} style={{padding:"11px 0",borderTop:"1px solid #eee8df"}}>
    <div style={{fontWeight:900,fontSize:14,lineHeight:1.35}}>{l.title}</div>
-   <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
+   <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.category==="charter"&&l.charter_date?" · "+new Date(String(l.charter_date).slice(0,10)+"T00:00:00").toLocaleDateString("id-ID")+" · "+(l.charter_availability_mode==="specific_hours"?"Jam operasional "+String(l.charter_start_time||"").slice(0,5)+"–"+String(l.charter_end_time||"").slice(0,5):"24 Jam"):l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
    <div style={{fontSize:12,marginTop:7}}>Status: <b>{l.schedule_status==="departed"?"Sudah berangkat":l.schedule_status==="full"?"Kapasitas penuh":l.schedule_status==="closed"?"Ditutup mitra":"Tersedia"}</b></div>
    <div style={{fontSize:12,marginTop:4}}>Kursi dipesan: {Number(l.online_seats||0)} · Sisa: {Number(l.available_seats||0)}</div>
    {l.schedule_status!=="departed"&&<button type="button" disabled={hasPassengers} title={hasPassengers?"Jadwal tidak dapat diubah karena sudah ada penumpang yang memesan.":""} style={{...btn,marginTop:9,background:l.is_active?"#a33":"#1a7a6a",opacity:hasPassengers?0.45:1,cursor:hasPassengers?"not-allowed":"pointer"}} onClick={async()=>{
@@ -715,7 +715,7 @@ const startScheduledTrip=async(listingId:number)=>{
  {closedTravelListings.map((l:any)=>{
   return <div key={l.id} style={{padding:"11px 0",borderTop:"1px solid #eee8df"}}>
    <div style={{fontWeight:900,fontSize:14,lineHeight:1.35}}>{l.title}</div>
-   <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
+   <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.category==="charter"&&l.charter_date?" · "+new Date(String(l.charter_date).slice(0,10)+"T00:00:00").toLocaleDateString("id-ID")+" · "+(l.charter_availability_mode==="specific_hours"?"Jam operasional "+String(l.charter_start_time||"").slice(0,5)+"–"+String(l.charter_end_time||"").slice(0,5):"24 Jam"):l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
    <div style={{fontSize:12,marginTop:7}}>Status: <b style={{color:"#8b8176"}}>Ditutup permanen</b> · Tidak dapat dibuka kembali</div>
 
   </div>;
@@ -727,7 +727,7 @@ const isTerminal=(booking:any)=>["completed","rejected","cancelled","no_show"].i
 const totalSeats=members.reduce((sum:number,booking:any)=>sum+Math.max(1,Number(booking.quantity)||1),0);
 const totalTrip=members.reduce((sum:number,booking:any)=>sum+Number(booking.total_amount||0),0);
 const representative=members.find((booking:any)=>booking.payment_status==="paid")??members[0];
-const departure=representative?.departure_at?new Date(representative.departure_at):null;
+const departure=(representative?.requested_departure_at||representative?.departure_at)?new Date(representative.requested_departure_at||representative.departure_at):null;
 const tripStatus=String(representative?.schedule_trip_status||"boarding");
 const eligiblePassengers=members.filter((booking:any)=>["paid","pending_verification"].includes(String(booking.payment_status))&&!isTerminal(booking));
 const onboardPassengers=eligiblePassengers.filter((booking:any)=>booking.status==="picked_up");
@@ -756,6 +756,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
   <div style={{flex:1,minWidth:105}}>
    <div style={{fontSize:15,fontWeight:800,color:"#27231f"}}>{b.customer_name||"Penumpang"}</div>
    <div style={{fontSize:12,color:"#8b8176",marginTop:3}}>{qty===1?"Kursi 1":qty+" kursi"} <span style={{margin:"0 5px"}}>·</span><b style={{color:"#29241f"}}>{money(Number(b.total_amount||0))}</b></div>
+   {b.category==="charter"&&b.requested_departure_at&&<div style={{fontSize:10,color:"#526b7a",fontWeight:700,marginTop:4}}>Jam keberangkatan penumpang: {new Date(b.requested_departure_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",hour12:false})}</div>}
    {b.status==="pending"&&b.payment_status!=="paid"&&<div style={{fontSize:10,color:"#927b5b",fontWeight:700,marginTop:4}}>Menunggu verifikasi pembayaran admin.</div>}
    {b.status==="pickup_started"&&<div style={{fontSize:10,color:"#607487",fontWeight:700,marginTop:4}}>Mitra sedang menuju titik jemput penumpang ini.</div>}
    {b.status==="pickup_arrived"&&<div style={{fontSize:10,color:"#946200",fontWeight:700,marginTop:4}}>{waitRemaining>0?"Mitra tiba. Waktu tunggu 5 menit: "+waitLabel:"Masa tunggu 5 menit selesai. Penumpang dapat ditandai tidak hadir bila belum datang."}</div>}
@@ -810,7 +811,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
     const isSelected=Number(chatBookingId)===Number(b.id);
     const chatEnabled=b.payment_status==="paid";
     const counterpart=travelPartner?(b.customer_name||"Penumpang"):(b.provider_name||"Mitra Travel");
-    const date=b.departure_at?new Date(b.departure_at):b.created_at?new Date(b.created_at):null;
+    const date=(b.requested_departure_at||b.departure_at)?new Date(b.requested_departure_at||b.departure_at):b.created_at?new Date(b.created_at):null;
     const subline=(b.origin&&b.destination?b.origin+" → "+b.destination:b.title||"Perjalanan Travel")+(date?" · "+date.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":"");
     return <div key={b.id} style={{width:"100%",minWidth:0,boxSizing:"border-box",borderBottom:index===0?"none":"1px solid #f0f4f8"}}>
      <div style={{display:"flex",alignItems:"stretch",width:"100%",minWidth:0,boxSizing:"border-box",background:"transparent"}}>
