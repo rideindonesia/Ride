@@ -22,6 +22,8 @@ const uploadOrderPhoto = multer({ storage: memStorage, limits: { fileSize: 8 * 1
 
 const router = Router();
 
+const OTP_RESEND_COOLDOWN_MS = 60_000;
+
 /** Read pengguna userId from session penggunaId key */
 function getPenggunaId(req: any): number | null {
   const fromSession = req.session?.penggunaId;
@@ -100,6 +102,7 @@ router.post("/register", async (req, res) => {
   res.json({
     message: "Kode OTP telah dikirim ke WhatsApp Anda",
     phone,
+    resendAvailableAt: new Date(Date.now() + OTP_RESEND_COOLDOWN_MS).toISOString(),
   });
 });
 
@@ -198,35 +201,69 @@ router.post("/resend-otp", async (req, res) => {
 
   const phone = normalizePhone(parsed.data.phone);
 
-  const [lastOtp] = await db.select()
-    .from(otpCodesTable)
-    .where(and(eq(otpCodesTable.phone, phone), eq(otpCodesTable.used, false)))
-    .orderBy(desc(otpCodesTable.createdAt))
-    .limit(1);
+  // Lock per nomor agar dua request bersamaan tidak bisa melewati cooldown.
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${phone}))`);
 
-  if (!lastOtp || !lastOtp.pendingData) {
+    const [lastOtp] = await tx.select()
+      .from(otpCodesTable)
+      .where(and(eq(otpCodesTable.phone, phone), eq(otpCodesTable.used, false)))
+      .orderBy(desc(otpCodesTable.createdAt))
+      .limit(1);
+
+    if (!lastOtp || !lastOtp.pendingData) {
+      return { kind: "missing" as const };
+    }
+
+    const elapsedMs = Date.now() - lastOtp.createdAt.getTime();
+    const remainingMs = OTP_RESEND_COOLDOWN_MS - elapsedMs;
+    if (remainingMs > 0) {
+      return {
+        kind: "cooldown" as const,
+        retryAfterSeconds: Math.ceil(remainingMs / 1000),
+      };
+    }
+
+    const sent = await sendOtp(phone);
+    if (!sent.ok) {
+      return { kind: "failed" as const, error: sent.error };
+    }
+
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await tx.insert(otpCodesTable).values({
+      phone,
+      code: sent.otpId,
+      pendingData: lastOtp.pendingData,
+      expiresAt,
+      used: false,
+    });
+
+    return {
+      kind: "success" as const,
+      resendAvailableAt: new Date(Date.now() + OTP_RESEND_COOLDOWN_MS).toISOString(),
+    };
+  });
+
+  if (result.kind === "missing") {
     res.status(400).json({ error: "Tidak ada pendaftaran aktif untuk nomor ini" });
     return;
   }
-
-  const sent = await sendOtp(phone);
-  if (!sent.ok) {
-    res.status(502).json({ error: sent.error });
+  if (result.kind === "cooldown") {
+    res.status(429).json({
+      error: `Mohon tunggu ${result.retryAfterSeconds} detik sebelum meminta OTP lagi.`,
+      retryAfterSeconds: result.retryAfterSeconds,
+    });
     return;
   }
-
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-  await db.insert(otpCodesTable).values({
-    phone,
-    code: sent.otpId,
-    pendingData: lastOtp.pendingData,
-    expiresAt,
-    used: false,
-  });
+  if (result.kind === "failed") {
+    res.status(502).json({ error: result.error });
+    return;
+  }
 
   res.json({
     message: "Kode OTP baru telah dikirim ke WhatsApp Anda",
     phone,
+    resendAvailableAt: result.resendAvailableAt,
   });
 });
 
