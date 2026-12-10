@@ -767,18 +767,22 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
     const date=b.departure_at?new Date(b.departure_at):b.created_at?new Date(b.created_at):null;
     const subline=(b.origin&&b.destination?b.origin+" → "+b.destination:b.title||"Perjalanan Travel")+(date?" · "+date.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":"");
     return <div key={b.id} style={{width:"100%",minWidth:0,boxSizing:"border-box",borderBottom:index===0?"none":"1px solid #f0f4f8"}}>
-     <button type="button" disabled={!chatEnabled} onClick={()=>{if(!chatEnabled)return;if(isSelected){setTravelChatCollapsed(value=>!value);}else void openTravelChat(Number(b.id));}} style={{width:"100%",maxWidth:"100%",minWidth:0,boxSizing:"border-box",padding:"14px 16px",border:0,background:"transparent",display:"flex",alignItems:"center",gap:12,textAlign:"left",cursor:chatEnabled?"pointer":"not-allowed",opacity:chatEnabled?1:.78}}>
-      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flex:"0 0 48px"}}>🚐</div>
-      <div style={{flex:"1 1 0%",minWidth:0,maxWidth:"100%",overflow:"hidden"}}>
-       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",minWidth:0}}>
-        <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{counterpart}</span>
-        <span style={{fontSize:10,background:!chatEnabled?"#eef1f3":travelChatReadOnly?"#eef2f5":"#e5f5ef",color:!chatEnabled?"#77848c":travelChatReadOnly?"#667788":"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>{!chatEnabled?"Menunggu Verifikasi":travelChatReadOnly&&isSelected?"Riwayat":travelChatSubTab==="history"?"Riwayat":"Aktif"}</span>
+     <div style={{display:"flex",alignItems:"stretch",width:"100%",minWidth:0,boxSizing:"border-box",background:"transparent"}}>
+      <button type="button" disabled={!chatEnabled} onClick={()=>{if(!chatEnabled)return;if(isSelected){setTravelChatCollapsed(value=>!value);}else void openTravelChat(Number(b.id));}} style={{flex:"1 1 0%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",padding:"14px 8px 14px 16px",border:0,background:"transparent",display:"flex",alignItems:"center",gap:12,textAlign:"left",cursor:chatEnabled?"pointer":"not-allowed",opacity:chatEnabled?1:.78}}>
+       <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flex:"0 0 48px"}}>🚐</div>
+       <div style={{flex:"1 1 0%",minWidth:0,maxWidth:"100%",overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",minWidth:0}}>
+         <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{counterpart}</span>
+         <span style={{fontSize:10,background:!chatEnabled?"#eef1f3":travelChatReadOnly?"#eef2f5":"#e5f5ef",color:!chatEnabled?"#77848c":travelChatReadOnly?"#667788":"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>{!chatEnabled?"Menunggu Verifikasi":travelChatReadOnly&&isSelected?"Riwayat":travelChatSubTab==="history"?"Riwayat":"Aktif"}</span>
+        </div>
+        <div style={{display:"block",width:"100%",maxWidth:"100%",minWidth:0,fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{subline}</div>
+        {b.last_message&&<div style={{fontSize:11,color:"#9aa5b4",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.last_message}</div>}
        </div>
-       <div style={{display:"block",width:"100%",maxWidth:"100%",minWidth:0,fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{subline}</div>
-       {b.last_message&&<div style={{fontSize:11,color:"#9aa5b4",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.last_message}</div>}
-      </div>
-      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800,flex:"0 0 14px",textAlign:"center"}}>{isSelected&&!travelChatCollapsed?"▲":"▼"}</span>
-     </button>
+      </button>
+      <button type="button" disabled={!chatEnabled} aria-label={isSelected&&!travelChatCollapsed?"Tutup percakapan":"Buka percakapan"} aria-expanded={isSelected&&!travelChatCollapsed} onClick={event=>{event.stopPropagation();if(!chatEnabled)return;if(!isSelected){void openTravelChat(Number(b.id));return;}setTravelChatCollapsed(value=>!value);}} style={{flex:"0 0 54px",width:54,minWidth:54,border:0,background:"transparent",display:"grid",placeItems:"center",padding:0,color:chatEnabled?"#1a7a6a":"#a0aab4",fontSize:18,fontWeight:900,cursor:chatEnabled?"pointer":"not-allowed",touchAction:"manipulation"}}>
+       {isSelected&&!travelChatCollapsed?"▲":"▼"}
+      </button>
+     </div>
      {isSelected&&chatEnabled&&!travelChatCollapsed&&<div style={{borderTop:"1px solid #f0f4f8",background:"#fff",width:"100%",minWidth:0,boxSizing:"border-box",overflow:"hidden"}}>
       <div style={{height:320,boxSizing:"border-box",width:"100%",minWidth:0,overflowY:"auto",overflowX:"hidden",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
        {travelMessages.map(m=>{
