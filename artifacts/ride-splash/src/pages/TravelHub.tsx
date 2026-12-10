@@ -709,7 +709,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
   <div style={{fontSize:12,color:"#8e8174",alignSelf:"flex-start",paddingTop:2,minWidth:17}}>{index+1}.</div>
   <div style={{flex:1,minWidth:105}}>
    <div style={{fontSize:15,fontWeight:800,color:"#27231f"}}>{b.customer_name||"Penumpang"}</div>
-   <div style={{fontSize:12,color:"#8b8176",marginTop:3}}>{qty===1?"Kursi 1":qty+" kursi"} <span style={{margin:"0 5px"}}>·</span><b style={{color:"#29241f"}}>{money(Number(b.total_amount||0)/qty)}</b></div>
+   <div style={{fontSize:12,color:"#8b8176",marginTop:3}}>{qty===1?"Kursi 1":qty+" kursi"} <span style={{margin:"0 5px"}}>·</span><b style={{color:"#29241f"}}>{money(Number(b.total_amount||0))}</b></div>
    {b.status==="pending"&&b.payment_status!=="paid"&&<div style={{fontSize:10,color:"#927b5b",fontWeight:700,marginTop:4}}>Menunggu verifikasi pembayaran admin.</div>}
    {b.status==="pickup_started"&&<div style={{fontSize:10,color:"#607487",fontWeight:700,marginTop:4}}>Mitra sedang menuju titik jemput penumpang ini.</div>}
    {b.status==="pickup_arrived"&&<div style={{fontSize:10,color:"#946200",fontWeight:700,marginTop:4}}>{waitRemaining>0?"Mitra tiba. Waktu tunggu 5 menit: "+waitLabel:"Masa tunggu 5 menit selesai. Penumpang dapat ditandai tidak hadir bila belum datang."}</div>}
