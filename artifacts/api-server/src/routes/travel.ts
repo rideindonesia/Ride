@@ -694,7 +694,7 @@ router.get("/provider/bookings",async(req,res)=>{
   SELECT b.*,l.title,l.category,l.origin,l.destination,l.departure_at,l.selected_vehicle_brand,l.selected_vehicle_model,l.selected_vehicle_plate,l.selected_vehicle_photo_url,
    COALESCE((SELECT t.status FROM travel_schedule_trips t WHERE t.listing_id=l.id),'boarding') AS schedule_trip_status,
    (SELECT e.created_at FROM travel_booking_status_events e WHERE e.booking_id=b.id AND e.to_status='pickup_arrived' ORDER BY e.created_at DESC LIMIT 1) AS pickup_arrived_at,
-   u.name AS customer_name,CASE WHEN b.payment_status=${"paid"} THEN u.phone ELSE NULL END AS customer_phone,
+   u.name AS customer_name,u.profile_photo_path AS customer_profile_photo,CASE WHEN b.payment_status=${"paid"} THEN u.phone ELSE NULL END AS customer_phone,
    d.name AS driver_name,d.photo_url AS driver_photo_url,d.vehicle_photo_url AS driver_vehicle_photo_url,d.vehicle_brand AS driver_vehicle_brand,d.vehicle_model AS driver_vehicle_model,d.plate_number AS driver_plate_number,
    CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.latitude ELSE NULL END AS driver_live_lat,
    CASE WHEN b.status IN ('pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation') AND l.category IN ('schedule','charter') THEN loc.longitude ELSE NULL END AS driver_live_lng,
