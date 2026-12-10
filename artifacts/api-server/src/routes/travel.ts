@@ -1046,16 +1046,17 @@ router.patch("/provider/listings/:id",async(req,res)=>{
   const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=seats THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);
   return res.json({listing:r.rows[0]});
  }
- if(typeof req.body?.isActive!=="boolean")return res.status(400).json({error:"Pilih tindakan jadwal."});
+ if(req.body?.isActive!==false)return res.status(409).json({error:"Jadwal yang sudah ditutup bersifat permanen dan tidak dapat dibuka kembali. Silakan buat jadwal baru."});
  const existing=await db.execute(sql`SELECT id,is_active,departure_at FROM travel_listings WHERE id=${listingId} AND provider_id=${id} LIMIT 1`);
  if(!existing.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});
  const current:any=existing.rows[0];
+ if(!current.is_active)return res.status(409).json({error:"Jadwal ini sudah ditutup permanen. Silakan buat jadwal baru."});
  if(current.departure_at&&new Date(current.departure_at).getTime()<=Date.now())return res.status(409).json({error:"Jadwal sudah melewati waktu keberangkatan dan tidak dapat diubah."});
  const booked=await db.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS online_seats FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN ('rejected','cancelled','no_show')`);
- if(Number((booked.rows[0] as any)?.online_seats||0)>0)return res.status(409).json({error:"Jadwal tidak dapat ditutup atau dibuka kembali karena sudah ada penumpang yang memesan."});
- const r=await db.execute(sql`UPDATE travel_listings SET is_active=${req.body.isActive} WHERE id=${listingId} AND provider_id=${id} AND (departure_at IS NULL OR departure_at>now()) AND NOT EXISTS(SELECT 1 FROM travel_bookings b WHERE b.listing_id=${listingId} AND b.status NOT IN ('rejected','cancelled','no_show')) RETURNING *`);
- if(!r.rows.length)return res.status(409).json({error:"Jadwal tidak dapat diubah. Muat ulang daftar jadwal."});
- res.json({listing:r.rows[0]});
+ if(Number((booked.rows[0] as any)?.online_seats||0)>0)return res.status(409).json({error:"Jadwal tidak dapat ditutup karena sudah ada penumpang yang memesan."});
+ const r=await db.execute(sql`UPDATE travel_listings SET is_active=false WHERE id=${listingId} AND provider_id=${id} AND is_active=true AND (departure_at IS NULL OR departure_at>now()) AND NOT EXISTS(SELECT 1 FROM travel_bookings b WHERE b.listing_id=${listingId} AND b.status NOT IN ('rejected','cancelled','no_show')) RETURNING *`);
+ if(!r.rows.length)return res.status(409).json({error:"Jadwal tidak dapat ditutup. Muat ulang daftar jadwal."});
+ res.json({listing:r.rows[0],closedPermanently:true});
 });
 router.patch("/admin/listings/:id",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const active=Boolean(req.body?.isActive);const r=await db.execute(sql`UPDATE travel_listings SET is_active=${active} WHERE id=${Number(req.params.id)} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Layanan tidak ditemukan."});res.json({listing:r.rows[0]});});
 router.patch("/admin/bookings/:id",async(req,res)=>{if(!getAdminId(req))return res.status(401).json({error:"Akses admin diperlukan."});const status=String(req.body?.status??"");if(!statuses.has(status))return res.status(400).json({error:"Status tidak valid."});if(status==="accepted"){const paid=await db.execute(sql`SELECT id FROM travel_bookings WHERE id=${Number(req.params.id)} AND payment_status=${"paid"}`);if(!paid.rows.length)return res.status(409).json({error:"Pembayaran belum diverifikasi admin."});}const r=await db.execute(sql`UPDATE travel_bookings SET status=${status} WHERE id=${Number(req.params.id)} RETURNING *`);if(!r.rows.length)return res.status(404).json({error:"Pesanan tidak ditemukan."});res.json({booking:r.rows[0]});});
