@@ -373,7 +373,7 @@ export default function Mitra() {
               </div>
             </div>
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
-              Tindakan ini <strong>tidak dapat dibatalkan</strong>. Seluruh data akun mitra akan dibersihkan di semua layanan RIDE, termasuk order, booking Travel/Rental, jadwal, kendaraan, chat, tagihan platform fee, lokasi, dokumen, dan notifikasi. Order dan chat terkait juga akan hilang dari riwayat penumpang/pelanggan yang terlibat. Jika hanya ingin menonaktifkan sementara, gunakan <strong>Suspend</strong>.
+              Tindakan ini <strong>tidak dapat dibatalkan</strong>. Pendaftaran mitra dan dokumen yang diunggah akan dihapus. Jika email ini ternyata terhubung ke akun Pengguna, akun Pengguna beserta order dan chat-nya akan <strong>tetap aman</strong>. Jika akun tersebut memang ber-role Mitra, seluruh data mitra di layanan RIDE, termasuk order, booking Travel/Rental, jadwal, kendaraan, chat, tagihan platform fee, lokasi, dokumen, dan notifikasi akan dihapus; riwayat order/chat terkait juga hilang dari pihak pelanggan. Untuk menonaktifkan sementara, gunakan <strong>Suspend</strong>.
             </div>
             {deleteMut.isError && <div className="mb-3 px-3 py-2 bg-red-50 border border-red-200 rounded-lg text-red-600 text-xs">{(deleteMut.error as any)?.message}</div>}
             <div className="flex gap-2 justify-end">
