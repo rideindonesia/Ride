@@ -2732,25 +2732,7 @@ export default function DashboardPengguna() {
             const b=trackingTravelBooking;
             const driverPoint=b.driver_live_lat!=null&&b.driver_live_lng!=null?{lat:Number(b.driver_live_lat),lng:Number(b.driver_live_lng)}:null;
             const pickupPoint=b.pickup_lat!=null&&b.pickup_lng!=null?{lat:Number(b.pickup_lat),lng:Number(b.pickup_lng),address:String(b.pickup_address||"Titik jemput")}:null;
-            let distanceText="Menunggu mitra mengirim posisi GPS pertama.";
-            if(driverPoint&&pickupPoint){
-              const rad=(value:number)=>value*Math.PI/180;
-              const dLat=rad(pickupPoint.lat-driverPoint.lat),dLng=rad(pickupPoint.lng-driverPoint.lng);
-              const a=Math.sin(dLat/2)**2+Math.cos(rad(driverPoint.lat))*Math.cos(rad(pickupPoint.lat))*Math.sin(dLng/2)**2;
-              const meters=6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
-              distanceText="Jarak mitra ke titik jemput: "+(meters<1000?Math.round(meters)+" meter":(meters/1000).toFixed(1)+" km");
-            }else if(!pickupPoint){
-              distanceText="Koordinat titik jemput belum tersedia pada pesanan ini.";
-            }
-            const updatedAt=b.driver_live_updated_at?new Date(b.driver_live_updated_at):null;
-            return <>
-              <TravelLiveTrackingMap driver={driverPoint} destination={pickupPoint} height={Math.min(440,Math.round(window.innerHeight*.58))}/>
-              <div style={{marginTop:10,padding:"10px 12px",borderRadius:11,background:driverPoint?"#eef8f4":"#fff7e6",color:driverPoint?"#176b5e":"#8a641b"}}>
-                <div style={{fontSize:13,fontWeight:900}}>{driverPoint?"Lokasi GPS Mitra":"Menunggu GPS Mitra"}</div>
-                <div style={{fontSize:12,marginTop:4,lineHeight:1.45}}>{distanceText}</div>
-                {updatedAt&&<div style={{fontSize:10,marginTop:4,color:"#718394"}}>Pembaruan terakhir {updatedAt.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</div>}
-              </div>
-            </>;
+            return <TravelLiveTrackingMap bookingId={Number(b.id)} driver={driverPoint} destination={pickupPoint} driverUpdatedAt={b.driver_live_updated_at||null} height={Math.min(440,Math.round(window.innerHeight*.58))}/>;;
           })()}
         </section>
       </div>}

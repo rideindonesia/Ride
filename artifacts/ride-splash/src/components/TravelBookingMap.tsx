@@ -87,17 +87,19 @@ export function TravelRouteMap({
   );
 }
 
-function LiveTrackingViewport({driver,destination}:{driver:{lat:number;lng:number}|null;destination:TravelGeoPoint|null}) {
+function LiveTrackingViewport({driver,destination,routeCoordinates}:{driver:{lat:number;lng:number}|null;destination:TravelGeoPoint|null;routeCoordinates:[number,number][]|null}) {
   const map=useMap();
   useEffect(()=>{
-    if(driver&&destination){
+    if(routeCoordinates&&routeCoordinates.length>1){
+      map.fitBounds(L.latLngBounds(routeCoordinates),{padding:[34,34],maxZoom:15});
+    }else if(driver&&destination){
       map.fitBounds(L.latLngBounds([driver.lat,driver.lng],[destination.lat,destination.lng]),{padding:[34,34],maxZoom:14});
     }else if(driver){
       map.setView([driver.lat,driver.lng],15,{animate:true});
     }else if(destination){
       map.setView([destination.lat,destination.lng],13,{animate:true});
     }
-  },[map,driver?.lat,driver?.lng,destination?.lat,destination?.lng]);
+  },[map,routeCoordinates]);
   return null;
 }
 
@@ -106,27 +108,128 @@ const travelVehicleIcon=L.divIcon({
   iconSize:[38,38],iconAnchor:[19,19],className:""
 });
 
+type TravelRoadRoute = {
+  coordinates:[number,number][];
+  distanceMeters:number;
+  durationSeconds:number;
+  generatedAt:string;
+};
+
+function formatTravelDistance(meters:number):string {
+  return meters<1000?Math.round(meters)+" m":(meters/1000).toFixed(1).replace(".",",")+" km";
+}
+
+function formatTravelDuration(seconds:number):string {
+  const minutes=Math.max(1,Math.ceil(seconds/60));
+  const hours=Math.floor(minutes/60);
+  const remainder=minutes%60;
+  if(hours&&remainder)return hours+" jam "+remainder+" menit";
+  if(hours)return hours+" jam";
+  return minutes+" menit";
+}
+
 export function TravelLiveTrackingMap({
+  bookingId,
   driver,
   destination,
+  driverUpdatedAt,
   height=235,
 }:{
+  bookingId:number;
   driver:{lat:number;lng:number}|null;
   destination:TravelGeoPoint|null;
+  driverUpdatedAt?:string|null;
   height?:number;
 }) {
+  const [roadRoute,setRoadRoute]=useState<TravelRoadRoute|null>(null);
+  const [routeLoading,setRouteLoading]=useState(false);
+  const [routeError,setRouteError]=useState("");
+  const hasDriver=Boolean(driver);
+  const hasDestination=Boolean(destination);
+
+  useEffect(()=>{
+    let cancelled=false;
+    let inFlight=false;
+    setRoadRoute(null);
+    setRouteError("");
+    if(!bookingId||!hasDriver||!hasDestination){
+      setRouteLoading(false);
+      return;
+    }
+    const loadRoute=async()=>{
+      if(inFlight||cancelled)return;
+      inFlight=true;
+      if(!roadRoute)setRouteLoading(true);
+      try{
+        const response=await fetch("/api/travel/bookings/"+encodeURIComponent(String(bookingId))+"/live-route",{
+          method:"GET",credentials:"include",cache:"no-store"
+        });
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(String(payload?.error||"Rute jalan belum dapat dihitung."));
+        const raw=Array.isArray(payload?.coordinates)?payload.coordinates:[];
+        const coordinates:[number,number][] = raw
+          .map((point:any)=>[Number(point?.[1]),Number(point?.[0])] as [number,number])
+          .filter((point:[number,number])=>Number.isFinite(point[0])&&Number.isFinite(point[1]));
+        const distanceMeters=Number(payload?.distanceMeters);
+        const durationSeconds=Number(payload?.durationSeconds);
+        if(coordinates.length<2||!Number.isFinite(distanceMeters)||!Number.isFinite(durationSeconds)||distanceMeters<=0||durationSeconds<=0){
+          throw new Error("Data rute jalan dari penyedia tidak lengkap.");
+        }
+        if(!cancelled){
+          setRoadRoute({coordinates,distanceMeters,durationSeconds,generatedAt:String(payload.generatedAt||new Date().toISOString())});
+          setRouteError("");
+        }
+      }catch(error){
+        if(!cancelled){
+          const message=error instanceof Error?error.message:"Gagal memuat rute jalan.";
+          setRouteError(roadRoute?"Pembaruan rute gagal. Menampilkan rute jalan terakhir.":message);
+        }
+      }finally{
+        inFlight=false;
+        if(!cancelled)setRouteLoading(false);
+      }
+    };
+    void loadRoute();
+    const timer=window.setInterval(()=>{void loadRoute();},30000);
+    return ()=>{
+      cancelled=true;
+      window.clearInterval(timer);
+    };
+  },[bookingId,hasDriver,hasDestination]);
+
   const first=driver||destination;
   const center:[number,number]=first?[first.lat,first.lng]:DEFAULT_CENTER;
-  const line:[number,number][]=driver&&destination?[[driver.lat,driver.lng],[destination.lat,destination.lng]]:[];
+  const routeCoordinates=roadRoute?.coordinates||null;
+  const arrivalTime=roadRoute?new Date(Date.now()+roadRoute.durationSeconds*1000).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"";
+  const gpsTime=driverUpdatedAt?new Date(driverUpdatedAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
+
   return (
-    <div style={{height,width:"100%",overflow:"hidden",borderRadius:14,border:"1px solid #dce7eb",background:"#eef4f5"}}>
-      <MapContainer center={center} zoom={first?13:10} style={{height:"100%",width:"100%"}} scrollWheelZoom={false}>
-        <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-        <LiveTrackingViewport driver={driver} destination={destination}/>
-        {driver&&<Marker position={[driver.lat,driver.lng]} icon={travelVehicleIcon}/>}
-        {destination&&<Marker position={[destination.lat,destination.lng]}/>}
-        {line.length===2&&<Polyline positions={line} pathOptions={{color:"#168b78",weight:4,opacity:.88,dashArray:"8 7"}}/>}
-      </MapContainer>
+    <div style={{width:"100%"}}>
+      <div style={{height,width:"100%",overflow:"hidden",borderRadius:14,border:"1px solid #dce7eb",background:"#eef4f5"}}>
+        <MapContainer center={center} zoom={first?13:10} style={{height:"100%",width:"100%"}} scrollWheelZoom={false}>
+          <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · Routing by OpenRouteService' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+          <LiveTrackingViewport driver={driver} destination={destination} routeCoordinates={routeCoordinates}/>
+          {driver&&<Marker position={[driver.lat,driver.lng]} icon={travelVehicleIcon}/>}
+          {destination&&<Marker position={[destination.lat,destination.lng]}/>}
+          {routeCoordinates&&routeCoordinates.length>1&&<Polyline positions={routeCoordinates} pathOptions={{color:"#168b78",weight:5,opacity:.92,lineCap:"round",lineJoin:"round"}}/>}
+        </MapContainer>
+      </div>
+      <div style={{marginTop:10,padding:"11px 12px",borderRadius:12,background:roadRoute?"#eef8f4":"#fff7e6",color:roadRoute?"#176b5e":"#8a641b"}}>
+        {roadRoute?<>
+          <div style={{fontSize:11,fontWeight:900,letterSpacing:.35}}>RUTE JALAN MITRA KE TITIK JEMPUT</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:8}}>
+            <div><div style={{fontSize:11,color:"#668079"}}>Jarak melalui jalan</div><div style={{fontSize:18,fontWeight:900,marginTop:2}}>{formatTravelDistance(roadRoute.distanceMeters)}</div></div>
+            <div><div style={{fontSize:11,color:"#668079"}}>Estimasi waktu</div><div style={{fontSize:18,fontWeight:900,marginTop:2}}>{formatTravelDuration(roadRoute.durationSeconds)}</div></div>
+          </div>
+          <div style={{fontSize:12,fontWeight:800,marginTop:8}}>Perkiraan mitra tiba pukul {arrivalTime}</div>
+          {gpsTime&&<div style={{fontSize:10,color:"#71877f",marginTop:4}}>GPS mitra diperbarui {gpsTime}</div>}
+          <div style={{fontSize:10,color:"#71877f",marginTop:4}}>Estimasi berdasarkan rute dan kecepatan jalan; belum memperhitungkan kondisi lalu lintas langsung.</div>
+        </>:<>
+          <div style={{fontSize:12,fontWeight:900}}>{!hasDriver?"Menunggu GPS Mitra":routeLoading?"Menghitung rute jalan...":"Rute jalan belum tersedia"}</div>
+          <div style={{fontSize:11,marginTop:4,lineHeight:1.45}}>{routeError||(!hasDestination?"Koordinat titik jemput belum tersedia.":!hasDriver?"Peta akan menampilkan posisi setelah GPS mitra diterima.":"Sedang meminta rute jalan menuju titik jemput.")}</div>
+          {gpsTime&&<div style={{fontSize:10,color:"#8a7a5b",marginTop:4}}>GPS mitra diperbarui {gpsTime}</div>}
+        </>}
+      </div>
     </div>
   );
 }
