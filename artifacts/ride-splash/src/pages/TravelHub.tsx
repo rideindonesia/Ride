@@ -288,6 +288,8 @@ const startScheduledTrip=async(listingId:number)=>{
   .filter(({members})=>providerOrdersView==="active"
    ?members.some((booking:any)=>!isTerminalTravelBooking(booking))
    :members.every((booking:any)=>isTerminalTravelBooking(booking)));
+ const activeTravelListings=providerListings.filter((listing:any)=>listing.category!=="rental"&&listing.is_active);
+ const closedTravelListings=providerListings.filter((listing:any)=>listing.category!=="rental"&&!listing.is_active&&Number(listing.online_seats||0)===0);
  const passengerMapPickup=passengerMapBooking?pointFromBooking(passengerMapBooking,"pickup"):null;
  const passengerMapDestination=passengerMapBooking?pointFromBooking(passengerMapBooking,"destination"):null;
  const passengerPickupAddress=String(passengerMapBooking?.pickup_address||passengerMapPickup?.address||"").trim();
@@ -638,13 +640,13 @@ const startScheduledTrip=async(listingId:number)=>{
  {travelPartner&&tab==="orders"&&<section style={{background:"transparent",border:0,boxShadow:"none",padding:0,margin:0}}>
 <h2 style={{fontSize:22,fontWeight:800,color:"#1a2a3a",margin:"0 0 16px",lineHeight:1.25}}>Pesanan</h2>
 <div style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
-{([{id:"active",label:"Order Aktif",count:providerBookings.filter((b:any)=>!["completed","rejected","cancelled","no_show"].includes(String(b.status||"").toLowerCase())).length},{id:"history",label:"Riwayat Order",count:providerBookings.filter((b:any)=>["completed","rejected","cancelled","no_show"].includes(String(b.status||"").toLowerCase())).length}] as const).map(item=><button key={item.id} type="button" onClick={()=>setProviderOrdersView(item.id)} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 18px",borderRadius:24,border:providerOrdersView===item.id?"none":"1.5px solid #d0dce8",background:providerOrdersView===item.id?"#1a3a5c":"#fff",color:providerOrdersView===item.id?"#fff":"#7a8a9a",fontWeight:providerOrdersView===item.id?700:500,fontSize:13,cursor:"pointer"}}>
+{([{id:"active",label:"Order Aktif",count:providerBookings.filter((b:any)=>!["completed","rejected","cancelled","no_show"].includes(String(b.status||"").toLowerCase())).length},{id:"history",label:"Riwayat",count:providerBookings.filter((b:any)=>["completed","rejected","cancelled","no_show"].includes(String(b.status||"").toLowerCase())).length+closedTravelListings.length}] as const).map(item=><button key={item.id} type="button" onClick={()=>setProviderOrdersView(item.id)} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 18px",borderRadius:24,border:providerOrdersView===item.id?"none":"1.5px solid #d0dce8",background:providerOrdersView===item.id?"#1a3a5c":"#fff",color:providerOrdersView===item.id?"#fff":"#7a8a9a",fontWeight:providerOrdersView===item.id?700:500,fontSize:13,cursor:"pointer"}}>
 {item.label}<span style={{minWidth:20,height:20,borderRadius:10,background:providerOrdersView===item.id?"rgba(255,255,255,.25)":"#e8f0f8",color:providerOrdersView===item.id?"#fff":"#4a5a6a",fontSize:11,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 5px"}}>{item.count}</span></button>)}
 </div>
 {inTransitTrackingKey&&<div style={{margin:"0 0 12px",padding:11,borderRadius:12,background:trackingGpsError?"#fff2ef":"#eaf7f3",color:trackingGpsError?"#a43c33":"#176b5e",fontSize:12,fontWeight:700,lineHeight:1.45}}>{trackingGpsError||"GPS aktif. Posisi kendaraan sedang dibagikan kepada penumpang — saat menuju titik jemput maupun saat menuju kota tujuan."}</div>}
 {providerOrdersView==="active"&&<section style={{background:"#fff",border:"1px solid #e6e0d5",borderRadius:15,padding:14,marginBottom:13,color:"#26221d"}}>
  <h3 style={{fontSize:16,fontWeight:900,margin:"0 0 10px",color:"#263c4c"}}>Jadwal Saya</h3>
- {providerListings.filter((l:any)=>l.category!=="rental").map((l:any)=>{
+ {activeTravelListings.map((l:any)=>{
   const hasPassengers=Number(l.online_seats||0)>0;
   return <div key={l.id} style={{padding:"11px 0",borderTop:"1px solid #eee8df"}}>
    <div style={{fontWeight:900,fontSize:14,lineHeight:1.35}}>{l.title}</div>
@@ -655,13 +657,31 @@ const startScheduledTrip=async(listingId:number)=>{
     if(hasPassengers)return;
     const r=await fetch("/api/travel/provider/listings/"+l.id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({isActive:!l.is_active})});
     const d=await r.json();
-    setNotice(r.ok?(l.is_active?"Jadwal ditutup dan tidak tampil untuk pengguna.":"Jadwal dibuka kembali."):d.error||"Tidak dapat mengubah jadwal.");
-    load();
+    setNotice(r.ok?(l.is_active?"Jadwal ditutup dan dipindahkan ke Riwayat.":"Jadwal dibuka kembali dan muncul di Order Aktif."):d.error||"Tidak dapat mengubah jadwal.");
+    await load();
    }}>{l.is_active?"Tutup Jadwal":"Buka Kembali Jadwal"}</button>}
    {hasPassengers&&<div style={{fontSize:11,color:"#a35b27",fontWeight:700,marginTop:6}}>Jadwal tidak dapat ditutup karena sudah ada penumpang yang memesan.</div>}
   </div>;
  })}
- {providerListings.filter((l:any)=>l.category!=="rental").length===0&&<div style={{fontSize:12,color:"#85796d"}}>Belum ada jadwal aktif atau jadwal yang dapat dikelola.</div>}
+ {activeTravelListings.length===0&&<div style={{fontSize:12,color:"#85796d"}}>Belum ada jadwal aktif.</div>}
+</section>}
+{providerOrdersView==="history"&&<section style={{background:"#fff",border:"1px solid #e6e0d5",borderRadius:15,padding:14,marginBottom:13,color:"#26221d"}}>
+ <h3 style={{fontSize:16,fontWeight:900,margin:"0 0 10px",color:"#263c4c"}}>Jadwal Ditutup</h3>
+ {closedTravelListings.map((l:any)=>{
+  const canReopen=!l.departure_at||new Date(l.departure_at).getTime()>Date.now();
+  return <div key={l.id} style={{padding:"11px 0",borderTop:"1px solid #eee8df"}}>
+   <div style={{fontWeight:900,fontSize:14,lineHeight:1.35}}>{l.title}</div>
+   <div style={{fontSize:12,color:"#8b8176",marginTop:4}}>{l.origin?l.origin+" → "+l.destination:l.city||"Rute Travel"}{l.departure_at?" · "+new Date(l.departure_at).toLocaleString("id-ID"):""}</div>
+   <div style={{fontSize:12,marginTop:7}}>Status: <b style={{color:"#8b8176"}}>Ditutup mitra</b> · Tanpa pesanan aktif</div>
+   {canReopen&&<button type="button" style={{...btn,marginTop:9,background:"#1a7a6a"}} onClick={async()=>{
+    const response=await fetch("/api/travel/provider/listings/"+l.id,{method:"PATCH",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({isActive:true})});
+    const data=await response.json().catch(()=>({}));
+    setNotice(response.ok?"Jadwal dibuka kembali dan dipindahkan ke Order Aktif.":data.error||"Jadwal tidak dapat dibuka kembali.");
+    await load();
+   }}>Buka Kembali Jadwal</button>}
+  </div>;
+ })}
+ {closedTravelListings.length===0&&<div style={{fontSize:12,color:"#85796d"}}>Belum ada jadwal yang ditutup.</div>}
 </section>}
 {visibleTravelGroups.map(({key,members}:any)=>{
 const isTerminal=(booking:any)=>["completed","rejected","cancelled","no_show"].includes(String(booking.status||""));
@@ -733,7 +753,7 @@ return <section key={key} style={{background:"#fff",border:"1px solid #e6e0d5",b
 {providerOrdersView==="active"&&tripStatus==="in_transit"&&<div style={{marginTop:10,padding:11,borderRadius:12,background:"#eaf4ff",color:"#285b8e",fontSize:12,fontWeight:800,textAlign:"center"}}>Perjalanan bersama sudah dimulai. Selesaikan pengantaran setiap penumpang melalui tombol pada baris masing-masing.</div>}
 {providerOrdersView==="active"&&members.some((booking:any)=>booking.status==="issue_reported")&&<div style={{marginTop:9,padding:10,borderRadius:10,background:"#fff0ef",color:"#a43c33",fontSize:12,fontWeight:800,textAlign:"center"}}>Ada penumpang yang melaporkan masalah. Admin sedang meninjau laporan tersebut.</div>}
 </section>;
-})}{visibleTravelGroups.length===0&&<div style={{padding:"56px 24px",textAlign:"center",color:"#9aa5b4"}}><div style={{fontSize:52,marginBottom:12}}>📋</div><div style={{fontSize:15,fontWeight:700,color:"#1a2a3a",marginBottom:6}}>{providerOrdersView==="active"?"Belum ada order aktif":"Belum ada riwayat order"}</div><div style={{fontSize:13,color:"#9aa5b4"}}>{providerOrdersView==="active"?"Pesanan Travel akan muncul di sini saat penumpang berhasil memesan.":"Pesanan yang selesai, ditolak, dibatalkan, atau no-show akan tersimpan di sini."}</div></div>}
+})}{visibleTravelGroups.length===0&&(providerOrdersView==="active"||closedTravelListings.length===0)&&<div style={{padding:"56px 24px",textAlign:"center",color:"#9aa5b4"}}><div style={{fontSize:52,marginBottom:12}}>📋</div><div style={{fontSize:15,fontWeight:700,color:"#1a2a3a",marginBottom:6}}>{providerOrdersView==="active"?"Belum ada order aktif":"Belum ada riwayat order"}</div><div style={{fontSize:13,color:"#9aa5b4"}}>{providerOrdersView==="active"?"Pesanan Travel akan muncul di sini saat penumpang berhasil memesan.":"Pesanan yang selesai, ditolak, dibatalkan, atau no-show akan tersimpan di sini."}</div></div>}
 </section>}
 {(travelPartner||!partnerOnly)&&tab==="chat"&&<section style={{background:"transparent",border:0,boxShadow:"none",padding:0,margin:0}}>
  <h2 style={{margin:"0 0 16px",fontSize:22,fontWeight:800,color:"#1a2a3a",lineHeight:1.25}}>Chat</h2>
