@@ -226,8 +226,7 @@ async function ensureTravelCharterAvailabilitySchema() {
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS charter_availability_mode VARCHAR(20) NOT NULL DEFAULT '24_hours'`),
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS charter_start_time TIME`),
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS charter_end_time TIME`),
-   db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS requested_departure_time VARCHAR(5)`),
-   db.execute(sql`UPDATE travel_bookings SET requested_departure_time=to_char(requested_departure_at,'HH24:MI') WHERE requested_departure_time IS NULL AND requested_departure_at IS NOT NULL`)
+   db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS requested_departure_time VARCHAR(5)`)
   ]).then(async () => {
    await db.execute(sql`UPDATE travel_listings SET charter_date=departure_at::date, charter_availability_mode='24_hours' WHERE category='charter' AND charter_date IS NULL AND departure_at IS NOT NULL`);
   });
