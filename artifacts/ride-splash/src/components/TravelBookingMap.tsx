@@ -49,39 +49,68 @@ function MapViewport({ center, zoom = 15 }: { center: [number, number]; zoom?: n
   return null;
 }
 
-function FitRoute({ pickup, destination }: { pickup: TravelGeoPoint | null; destination: TravelGeoPoint | null }) {
+function FitRoute({ pickup, destination, routePositions }: { pickup: TravelGeoPoint | null; destination: TravelGeoPoint | null; routePositions?:[number,number][]|null }) {
   const map = useMap();
   useEffect(() => {
-    if (pickup && destination) {
+    if (routePositions&&routePositions.length>1) {
+      map.fitBounds(L.latLngBounds(routePositions), { padding: [28, 28], maxZoom: 15 });
+    } else if (pickup && destination) {
       map.fitBounds(L.latLngBounds([pickup.lat, pickup.lng], [destination.lat, destination.lng]), { padding: [28, 28], maxZoom: 14 });
     } else if (pickup || destination) {
       const point = pickup || destination!;
       map.setView([point.lat, point.lng], 15);
     }
-  }, [map, pickup?.lat, pickup?.lng, destination?.lat, destination?.lng]);
+  }, [map, pickup?.lat, pickup?.lng, destination?.lat, destination?.lng, routePositions]);
   return null;
 }
 
 export function TravelRouteMap({
   pickup,
   destination,
+  bookingId,
   height = 250,
 }: {
   pickup: TravelGeoPoint | null;
   destination: TravelGeoPoint | null;
+  bookingId?:number;
   height?: number;
 }) {
+  const [bookingRoadRoute,setBookingRoadRoute]=useState<[number,number][]|null>(null);
+  useEffect(()=>{
+    let cancelled=false;
+    setBookingRoadRoute(null);
+    if(!bookingId)return;
+    const loadRoadRoute=async()=>{
+      try{
+        const response=await fetch("/api/travel/provider/bookings/"+encodeURIComponent(String(bookingId))+"/road-route",{
+          method:"GET",credentials:"include",cache:"no-store"
+        });
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(String(payload?.error||"Rute jalan tidak tersedia."));
+        const raw=Array.isArray(payload?.coordinates)?payload.coordinates:[];
+        const route:[number,number][] = raw
+          .map((point:any)=>[Number(point?.[1]),Number(point?.[0])] as [number,number])
+          .filter((point:[number,number])=>Number.isFinite(point[0])&&Number.isFinite(point[1]));
+        if(route.length>=2&&!cancelled)setBookingRoadRoute(route);
+      }catch{
+        if(!cancelled)setBookingRoadRoute(null);
+      }
+    };
+    void loadRoadRoute();
+    return ()=>{cancelled=true;};
+  },[bookingId,pickup?.lat,pickup?.lng,destination?.lat,destination?.lng]);
   const first = pickup || destination;
   const center: [number, number] = first ? [first.lat, first.lng] : DEFAULT_CENTER;
-  const positions: [number, number][] = pickup && destination ? [[pickup.lat, pickup.lng], [destination.lat, destination.lng]] : [];
+  const previewPositions: [number, number][] = pickup && destination ? [[pickup.lat, pickup.lng], [destination.lat, destination.lng]] : [];
+  const positions=bookingId?(bookingRoadRoute||[]):previewPositions;
   return (
     <div style={{ height, width: "100%", overflow: "hidden", borderRadius: 14, border: "1px solid #dce7eb", background: "#eef4f5" }}>
       <MapContainer center={center} zoom={first ? 13 : 10} style={{ height: "100%", width: "100%" }} scrollWheelZoom={false}>
         <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-        <FitRoute pickup={pickup} destination={destination} />
+        <FitRoute pickup={pickup} destination={destination} routePositions={bookingId?bookingRoadRoute:null}/>
         {pickup && <Marker position={[pickup.lat, pickup.lng]} icon={pickupMarkerIcon} title="Titik jemput" /> }
         {destination && <Marker position={[destination.lat, destination.lng]} icon={destinationMarkerIcon} title="Titik antar" /> }
-        {positions.length === 2 && <Polyline positions={positions} pathOptions={{ color: "#168b78", weight: 4, opacity: 0.85, dashArray: "8 7" }} /> }
+        {positions.length > 1 && <Polyline positions={positions} pathOptions={{ color: "#168b78", weight: 5, opacity: 0.92, lineCap: "round", lineJoin: "round" }} /> }
       </MapContainer>
     </div>
   );

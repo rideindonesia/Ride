@@ -123,6 +123,14 @@ const getId = (req: any, key: "penggunaId" | "mitraId" | "adminId"): number | nu
 
 type CachedTravelRoadRoute = { generatedAtMs:number; driverLat:number; driverLng:number; payload:{coordinates:[number,number][];distanceMeters:number;durationSeconds:number;generatedAt:string} };
 const liveTravelRoadRouteCache = new Map<number,CachedTravelRoadRoute>();
+const providerBookingRoadRouteCache = new Map<number,{
+ generatedAtMs:number;
+ pickupLat:number;
+ pickupLng:number;
+ destinationLat:number;
+ destinationLng:number;
+ payload:{coordinates:[number,number][];distanceMeters:number;durationSeconds:number;generatedAt:string};
+}>();
 
 function getAdminId(req: any): number | null {
  const sessionId = req.session?.adminId;
@@ -583,6 +591,67 @@ router.get("/bookings/:bookingId/live-route",async(req,res)=>{
   return res.json(payload);
  }catch(error){
   const message=error instanceof Error&&error.name==="TimeoutError"?"Permintaan rute jalan melewati batas waktu.": "Layanan rute jalan sedang tidak dapat dihubungi.";
+  return res.status(502).json({error:message});
+ }
+});
+router.get("/provider/bookings/:bookingId/road-route",async(req,res)=>{
+ const providerId=getId(req,"mitraId");
+ if(!providerId)return res.status(401).json({error:"Login sebagai mitra diperlukan."});
+ const bookingId=Number(req.params.bookingId);
+ if(!Number.isSafeInteger(bookingId)||bookingId<=0)return res.status(400).json({error:"ID pesanan tidak valid."});
+ const found=await db.execute(sql`
+  SELECT b.id,b.payment_status,b.pickup_lat,b.pickup_lng,b.destination_lat,b.destination_lng,l.category
+  FROM travel_bookings b
+  JOIN travel_listings l ON l.id=b.listing_id
+  WHERE b.id=${bookingId} AND b.provider_id=${providerId}
+  LIMIT 1
+ `);
+ const booking:any=found.rows[0];
+ if(!booking)return res.status(404).json({error:"Pesanan tidak ditemukan."});
+ if(booking.payment_status!=="paid")return res.status(403).json({error:"Peta rute aktif setelah pembayaran diverifikasi admin."});
+ if(!["schedule","charter"].includes(String(booking.category)))return res.status(400).json({error:"Rute jalan ini hanya tersedia untuk pesanan Travel."});
+ if(booking.pickup_lat==null||booking.pickup_lng==null||booking.destination_lat==null||booking.destination_lng==null){
+  return res.status(425).json({error:"Koordinat titik jemput dan titik antar belum lengkap."});
+ }
+ const pickupLat=Number(booking.pickup_lat),pickupLng=Number(booking.pickup_lng);
+ const destinationLat=Number(booking.destination_lat),destinationLng=Number(booking.destination_lng);
+ if(![pickupLat,pickupLng,destinationLat,destinationLng].every(Number.isFinite)||Math.abs(pickupLat)>90||Math.abs(destinationLat)>90||Math.abs(pickupLng)>180||Math.abs(destinationLng)>180){
+  return res.status(425).json({error:"Koordinat titik jemput dan titik antar tidak valid."});
+ }
+ const apiKey=String(process.env.OPENROUTESERVICE_API_KEY||"").trim();
+ if(!apiKey)return res.status(503).json({error:"Layanan rute jalan belum dikonfigurasi pada server RIDE."});
+ const now=Date.now();
+ for(const [cachedId,cached] of providerBookingRoadRouteCache){if(now-cached.generatedAtMs>600000)providerBookingRoadRouteCache.delete(cachedId);}
+ const cached=providerBookingRoadRouteCache.get(bookingId);
+ if(cached&&now-cached.generatedAtMs<300000&&Math.abs(cached.pickupLat-pickupLat)<0.000001&&Math.abs(cached.pickupLng-pickupLng)<0.000001&&Math.abs(cached.destinationLat-destinationLat)<0.000001&&Math.abs(cached.destinationLng-destinationLng)<0.000001){
+  res.setHeader("Cache-Control","no-store");
+  return res.json(cached.payload);
+ }
+ try{
+  const upstream=await fetch("https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson",{
+   method:"POST",
+   headers:{Authorization:apiKey,"Content-Type":"application/json","Accept":"application/geo+json, application/json"},
+   body:JSON.stringify({coordinates:[[pickupLng,pickupLat],[destinationLng,destinationLat]],instructions:false,geometry_simplify:true}),
+   signal:AbortSignal.timeout(12000)
+  });
+  const data:any=await upstream.json().catch(()=>null);
+  if(!upstream.ok){
+   const reason=String(data?.error?.message||data?.message||"Penyedia rute jalan tidak dapat menghitung rute.");
+   return res.status(upstream.status===429?429:502).json({error:reason});
+  }
+  const feature=data?.features?.[0];
+  const coordinates=feature?.geometry?.coordinates;
+  const distanceMeters=Number(feature?.properties?.summary?.distance);
+  const durationSeconds=Number(feature?.properties?.summary?.duration);
+  if(!Array.isArray(coordinates)||coordinates.length<2||!Number.isFinite(distanceMeters)||!Number.isFinite(durationSeconds)||distanceMeters<=0||durationSeconds<=0){
+   return res.status(502).json({error:"Penyedia rute tidak mengembalikan jalur jalan yang valid."});
+  }
+  const payload={coordinates,distanceMeters,durationSeconds,generatedAt:new Date().toISOString()};
+  providerBookingRoadRouteCache.set(bookingId,{generatedAtMs:now,pickupLat,pickupLng,destinationLat,destinationLng,payload});
+  res.setHeader("Cache-Control","no-store");
+  return res.json(payload);
+ }catch(error){
+  const message=error instanceof Error&&error.name==="TimeoutError"?"Permintaan rute jalan melewati batas waktu.":"Layanan rute jalan sedang tidak dapat dihubungi.";
   return res.status(502).json({error:message});
  }
 });
