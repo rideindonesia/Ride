@@ -1,6 +1,47 @@
 import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { CITIES } from "@/data/indonesian-cities";
+
+const INDONESIAN_PROVINCES = [
+  "Aceh",
+  "Sumatera Utara",
+  "Sumatera Barat",
+  "Riau",
+  "Jambi",
+  "Sumatera Selatan",
+  "Bengkulu",
+  "Lampung",
+  "Kepulauan Bangka Belitung",
+  "Kepulauan Riau",
+  "Daerah Khusus Jakarta",
+  "Jawa Barat",
+  "Jawa Tengah",
+  "Daerah Istimewa Yogyakarta",
+  "Jawa Timur",
+  "Banten",
+  "Bali",
+  "Nusa Tenggara Barat",
+  "Nusa Tenggara Timur",
+  "Kalimantan Barat",
+  "Kalimantan Tengah",
+  "Kalimantan Selatan",
+  "Kalimantan Timur",
+  "Kalimantan Utara",
+  "Sulawesi Utara",
+  "Sulawesi Tengah",
+  "Sulawesi Selatan",
+  "Sulawesi Tenggara",
+  "Gorontalo",
+  "Sulawesi Barat",
+  "Maluku",
+  "Maluku Utara",
+  "Papua Barat",
+  "Papua Barat Daya",
+  "Papua",
+  "Papua Selatan",
+  "Papua Tengah",
+  "Papua Pegunungan",
+] as const;
 import { setWarungHandoff } from "@/lib/warungHandoff";
 
 type Step = 1 | 2 | 3 | 4 | 5;
@@ -75,8 +116,9 @@ export default function RegisterMitra() {
       fd.append("email", form.email);
       fd.append("password", form.password);
       fd.append("serviceType", form.serviceType);
-      fd.append("operatingCity", form.operatingCity);
-      if (["travel", "rental"].includes(form.serviceType)) fd.append("details", JSON.stringify({ vehicleType: form.vehicleType, vehicleBrand: form.vehicleBrand, vehicleModel: form.vehicleModel, plateNumber: form.plateNumber, serviceMode: form.serviceMode, routes: form.routes }));
+      // Travel uses the selected province as its operating area; no city is required.
+      fd.append("operatingCity", form.serviceType === "travel" ? form.routes : form.operatingCity);
+      if (["travel", "rental"].includes(form.serviceType)) fd.append("details", JSON.stringify({ vehicleType: form.serviceType === "travel" ? "Mobil" : form.vehicleType, vehicleBrand: form.vehicleBrand, vehicleModel: form.vehicleModel, plateNumber: form.plateNumber.toUpperCase(), serviceMode: form.serviceMode, routes: form.routes }));
       if (form.ktpFile) fd.append("ktp", form.ktpFile);
       if (form.selfieKtpFile) fd.append("selfieKtp", form.selfieKtpFile);
       if (form.simFile) fd.append("sim", form.simFile);
@@ -281,12 +323,12 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
     if (!form.ktpFile) { setError("Foto KTP wajib diunggah"); return; }
     if (!form.selfieKtpFile) { setError("Foto diri wajib diunggah"); return; }
     if (["travel", "rental"].includes(form.serviceType)) {
-      if (!form.vehicleType.trim()) { setError("Jenis kendaraan wajib diisi"); return; }
+      if (form.serviceType === "rental" && !form.vehicleType.trim()) { setError("Jenis kendaraan wajib diisi"); return; }
       if (!form.vehicleBrand.trim()) { setError("Merek kendaraan wajib diisi"); return; }
       if (!form.vehicleModel.trim()) { setError("Model kendaraan wajib diisi"); return; }
       if (!form.plateNumber.trim()) { setError("Nomor polisi wajib diisi"); return; }
       if (!form.vehiclePhotoFile) { setError("Foto kendaraan wajib diunggah"); return; }
-      if (form.serviceType === "travel" && !form.routes.trim()) { setError("Rute / wilayah layanan wajib diisi"); return; }
+      if (form.serviceType === "travel" && !INDONESIAN_PROVINCES.includes(form.routes as typeof INDONESIAN_PROVINCES[number])) { setError("Pilih provinsi wilayah layanan"); return; }
       if (form.serviceType === "rental" && !form.serviceMode.trim()) { setError("Jenis rental wajib diisi"); return; }
     }
     if (form.serviceType === "travel" && !form.certFile) { setError("STNK kendaraan wajib diunggah"); return; }
@@ -313,12 +355,21 @@ function Step3({ form, setField, onNext, onBack }: { form: FormData; setField: <
         <Card>
           <SectionTitle>{form.serviceType === "travel" ? "Data Armada Travel" : "Data Kendaraan Rental"}</SectionTitle>
           <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 12 }}>Seluruh data kendaraan wajib diisi</div>
-          <Field label="Jenis Kendaraan *"><Input value={form.vehicleType} onChange={v => setField("vehicleType", v)} placeholder="Mobil / Motor" /></Field>
+          {form.serviceType === "rental" && <Field label="Jenis Kendaraan *"><Input value={form.vehicleType} onChange={v => setField("vehicleType", v)} placeholder="Mobil / Motor" /></Field>}
           <Field label="Merek Kendaraan *"><Input value={form.vehicleBrand} onChange={v => setField("vehicleBrand", v)} placeholder="Toyota, Honda, dll." /></Field>
-          <Field label="Model Kendaraan *"><Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder="Avanza, Innova, Vario, dll." /></Field>
-          <Field label="Nomor Polisi *"><Input value={form.plateNumber} onChange={v => setField("plateNumber", v)} placeholder="KT 1234 XX" /></Field>
+          <Field label="Model Kendaraan *"><Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder="Avanza, Innova, dll." /></Field>
+          <Field label="Nomor Polisi *"><Input value={form.plateNumber} onChange={v => setField("plateNumber", v.toUpperCase())} placeholder="KT 1234 VC" /></Field>
           {form.serviceType === "travel"
-            ? <Field label="Rute / Wilayah Layanan *"><Input value={form.routes} onChange={v => setField("routes", v)} placeholder="Contoh: Samarinda–Balikpapan" /></Field>
+            ? <Field label="Rute / Wilayah Layanan *">
+                <select
+                  value={form.routes}
+                  onChange={e => setField("routes", e.target.value)}
+                  style={{ width: "100%", padding: "13px 14px", borderRadius: 10, border: "1.5px solid #d0dce8", fontSize: 15, fontFamily: "'Inter', sans-serif", outline: "none", background: "#f8fafc", color: form.routes ? "#1a2a3a" : "#7a8a9a" }}
+                >
+                  <option value="">Pilih provinsi</option>
+                  {INDONESIAN_PROVINCES.map(province => <option key={province} value={province}>{province}</option>)}
+                </select>
+              </Field>
             : <Field label="Jenis Rental *"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}
         </Card>
       )}
@@ -385,47 +436,63 @@ function Step4({ form, setField, onSubmit, onBack, submitting, error }: {
     setShowDropdown(false);
   };
 
-  const canSubmit = !!form.operatingCity && !submitting;
+  const isTravel = form.serviceType === "travel";
+  const canSubmit = !!(isTravel ? form.routes : form.operatingCity) && !submitting;
 
   return (
     <div style={{ padding: "24px 20px 100px" }}>
       <SectionTitle>Area Operasi</SectionTitle>
-      <Card>
-        <div style={{ fontSize: 13, fontWeight: 600, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", marginBottom: 8 }}>
-          Cari Kota / Kabupaten
-        </div>
-        <div style={{ position: "relative" }}>
-          <input
-            type="text"
-            value={query}
-            onChange={e => { setQuery(e.target.value); setShowDropdown(true); setField("operatingCity", ""); }}
-            onFocus={() => setShowDropdown(true)}
-            placeholder="Ketik nama kota atau kabupaten..."
-            style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "1.5px solid #d0dce8", fontSize: 15, fontFamily: "'Inter', sans-serif", outline: "none", background: "#fff", color: "#1a2a3a" }}
-          />
-          {showDropdown && filtered.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "#fff", borderRadius: 10, boxShadow: "0 8px 24px rgba(0,0,0,0.12)", zIndex: 100, overflow: "hidden", maxHeight: 240, overflowY: "auto", marginTop: 4 }}>
-              {filtered.map(city => (
-                <button
-                  key={city}
-                  onClick={() => handleSelect(city)}
-                  style={{ display: "block", width: "100%", padding: "12px 16px", textAlign: "left", background: "none", border: "none", cursor: "pointer", fontSize: 14, fontFamily: "'Inter', sans-serif", color: "#1a2a3a", borderBottom: "1px solid #f0f4f8" }}
-                >
-                  {city}
-                </button>
-              ))}
-              <div style={{ padding: "8px 16px", fontSize: 12, color: "#7a8a9a", fontFamily: "'Inter', sans-serif", textAlign: "center" }}>
-                {CITIES.length} kota tersedia
+      {isTravel ? (
+        <Card>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", marginBottom: 8 }}>
+            Provinsi Wilayah Layanan
+          </div>
+          <div style={{ padding: "12px 14px", borderRadius: 10, border: "1.5px solid #d0dce8", background: "#f8fafc", color: "#1a2a3a", fontSize: 15 }}>
+            {form.routes}
+          </div>
+          <div style={{ color: "#7a8a9a", fontSize: 12, marginTop: 8 }}>
+            Pendaftaran RIDE Travel menggunakan provinsi sebagai wilayah layanan. Anda tidak perlu memilih kota atau kabupaten.
+          </div>
+        </Card>
+      ) : (
+        <Card>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", marginBottom: 8 }}>
+            Cari Kota / Kabupaten
+          </div>
+          <div style={{ position: "relative" }}>
+            <input
+              type="text"
+              value={query}
+              onChange={e => { setQuery(e.target.value); setShowDropdown(true); setField("operatingCity", ""); }}
+              onFocus={() => setShowDropdown(true)}
+              placeholder="Ketik nama kota atau kabupaten..."
+              style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "1.5px solid #d0dce8", fontSize: 15, fontFamily: "'Inter', sans-serif", outline: "none", background: "#fff", color: "#1a2a3a" }}
+            />
+            {showDropdown && filtered.length > 0 && (
+              <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "#fff", borderRadius: 10, boxShadow: "0 8px 24px rgba(0,0,0,0.12)", zIndex: 100, overflow: "hidden", maxHeight: 240, overflowY: "auto", marginTop: 4 }}>
+                {filtered.map(city => (
+                  <button
+                    key={city}
+                    type="button"
+                    onClick={() => handleSelect(city)}
+                    style={{ display: "block", width: "100%", padding: "12px 16px", textAlign: "left", background: "none", border: "none", cursor: "pointer", fontSize: 14, fontFamily: "'Inter', sans-serif", color: "#1a2a3a", borderBottom: "1px solid #f0f4f8" }}
+                  >
+                    {city}
+                  </button>
+                ))}
+                <div style={{ padding: "8px 16px", fontSize: 12, color: "#7a8a9a", fontFamily: "'Inter', sans-serif", textAlign: "center" }}>
+                  {CITIES.length} kota tersedia
+                </div>
               </div>
+            )}
+          </div>
+          {form.operatingCity && (
+            <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 10, background: "rgba(26,122,106,0.08)", fontSize: 14, fontWeight: 600, color: "#1a7a6a", fontFamily: "'Inter', sans-serif" }}>
+              ✓ {form.operatingCity}
             </div>
           )}
-        </div>
-        {form.operatingCity && (
-          <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 10, background: "rgba(26,122,106,0.08)", fontSize: 14, fontWeight: 600, color: "#1a7a6a", fontFamily: "'Inter', sans-serif" }}>
-            ✓ {form.operatingCity}
-          </div>
-        )}
-      </Card>
+        </Card>
+      )}
       {error && <ErrorMsg>{error}</ErrorMsg>}
       <BottomBar>
         <BackBtn onClick={onBack}>Kembali</BackBtn>
@@ -462,7 +529,7 @@ function Step5({ form, onLogin }: { form: FormData; onLogin: () => void }) {
           { label: "Data Diri", status: "Lengkap", color: "#2ecc71" },
           { label: "Layanan", status: serviceLabel, color: "#2ecc71" },
           { label: "Dokumen", status: "Dalam Review", color: "#f39c12" },
-          { label: "Area Operasi", status: form.operatingCity, color: "#2ecc71" },
+          { label: form.serviceType === "travel" ? "Provinsi Layanan" : "Area Operasi", status: form.serviceType === "travel" ? form.routes : form.operatingCity, color: "#2ecc71" },
         ].map(row => (
           <div key={row.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: "1px solid #f0f4f8" }}>
             <span style={{ fontSize: 14, color: "#1a2a3a", fontFamily: "'Inter', sans-serif" }}>{row.label}</span>
