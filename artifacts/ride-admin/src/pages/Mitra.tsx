@@ -14,7 +14,7 @@ interface MitraDetail extends MitraItem {
   userId: number; isSuspended: boolean; lastActiveAt?: string | null;
   orders: { id: number; orderNo: string; serviceType: string; status: string; totalAmount: number; platformFee: number; createdAt: string }[];
   platformFeeTotal: number;
-  ktpPath?: string | null; selfieKtpPath?: string | null; simPath?: string | null; certPath?: string | null;
+  ktpPath?: string | null; selfieKtpPath?: string | null; simPath?: string | null; certPath?: string | null; details?: Record<string, unknown> | null;
 }
 
 const STATUS_OPTIONS = [
@@ -38,7 +38,7 @@ export default function Mitra() {
     queryFn: () => api.get(`/admin/mitra?page=${page}&limit=20&status=${status}&search=${encodeURIComponent(search)}`),
   });
 
-  const { data: detail } = useQuery<MitraDetail>({
+  const { data: detail, isLoading: detailLoading, isError: detailError } = useQuery<MitraDetail>({
     queryKey: ["admin-mitra-detail", selected?.email],
     queryFn: () => api.get(`/admin/mitra/${encodeURIComponent(selected!.email)}`),
     enabled: !!selected,
@@ -66,6 +66,10 @@ export default function Mitra() {
   });
 
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
+  const missingTravelStnk = selected?.serviceType === "travel" && !detail?.certPath;
+  const vehiclePhotoPath = typeof detail?.details?.vehiclePhotoPath === "string" ? detail.details.vehiclePhotoPath : null;
+  const missingVehiclePhoto = ["travel", "rental", "gocar", "ojol"].includes(selected?.serviceType ?? "") && !vehiclePhotoPath;
+  const canApprove = !!detail && !detailLoading && !detailError && !missingTravelStnk && !missingVehiclePhoto;
 
   return (
     <div className="space-y-5">
@@ -198,6 +202,18 @@ export default function Mitra() {
                 ))}
               </div>
 
+              {detailLoading && <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700">Memuat detail dan dokumen pendaftaran...</div>}
+              {detailError && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Gagal memuat detail mitra. Tutup lalu buka kembali detailnya.</div>}
+              {["travel", "rental", "gocar", "ojol"].includes(selected.serviceType) && detail && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-gray-800">Detail Pengajuan {selected.serviceType === "travel" ? "Travel" : selected.serviceType === "rental" ? "Rental" : selected.serviceType === "gocar" ? "Ride Mobil" : "Ride Ojol"}</h3>
+                  {Object.entries(detail?.details ?? {}).map(([key, value]) => (
+                    <div key={key} className="flex justify-between gap-4 text-sm"><span className="text-gray-500">{({vehicleType:"Jenis kendaraan",vehicleBrand:"Merek",vehicleModel:"Model",vehicleColor:"Warna kendaraan",plateNumber:"Nomor polisi",serviceMode:"Jenis rental",routes:"Rute layanan"} as Record<string,string>)[key] ?? key}</span><span className="font-medium text-gray-800 text-right">{String(value ?? "–")}</span></div>
+                  ))}
+                  {Object.keys(detail?.details ?? {}).length === 0 && <p className="text-xs text-amber-700">Belum ada detail kendaraan pada pengajuan ini.</p>}
+                </div>
+              )}
+
               {/* Stats highlight */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-[#1a3a5c]/5 border border-[#1a3a5c]/10 rounded-xl p-3 text-center">
@@ -230,6 +246,24 @@ export default function Mitra() {
                 {detail?.isSuspended && <span className="px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Disuspend</span>}
               </div>
 
+              {["travel", "rental", "gocar", "ojol"].includes(selected.serviceType) && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-gray-800">
+                    {selected.serviceType === "gocar" ? "Foto Mobil Tampak Depan" : selected.serviceType === "ojol" ? "Foto Motor Tampak Depan" : "Foto Kendaraan untuk Verifikasi"}
+                  </h3>
+                  {vehiclePhotoPath ? (
+                    <a href={vehiclePhotoPath} target="_blank" rel="noopener noreferrer" className="block">
+                      <img src={vehiclePhotoPath} alt={selected.serviceType === "gocar" ? "Foto mobil tampak depan" : selected.serviceType === "ojol" ? "Foto motor tampak depan" : "Foto kendaraan mitra"} className="w-full max-h-72 object-contain rounded-lg bg-white" />
+                      <span className="block mt-2 text-center text-xs font-medium text-blue-700">Lihat / Unduh Foto Kendaraan</span>
+                    </a>
+                  ) : (
+                    <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                      {selected.serviceType === "gocar" ? "Foto mobil tampak depan belum tersedia." : selected.serviceType === "ojol" ? "Foto motor tampak depan belum tersedia." : "Foto kendaraan belum tersedia."} Persetujuan mitra dinonaktifkan.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Dokumen verifikasi */}
               <div>
                 <h3 className="text-sm font-semibold text-gray-700 mb-2">Dokumen Verifikasi</h3>
@@ -237,30 +271,38 @@ export default function Mitra() {
                   {([
                     ["Foto KTP", detail?.ktpPath],
                     ["Foto Diri", detail?.selfieKtpPath],
-                    ...(detail?.simPath ? [["SIM", detail.simPath]] as const : []),
-                    ...(detail?.certPath ? [["Sertifikat", detail.certPath]] as const : []),
+                    ["SIM", detail?.simPath],
+                    ...(!["gocar", "ojol"].includes(selected.serviceType)
+                      ? [[selected.serviceType === "travel" ? "STNK Kendaraan" : selected.serviceType === "rental" ? "Legalitas Badan Usaha" : "Sertifikat", detail?.certPath] as [string, string | null | undefined][]]
+                      : []),
                   ] as [string, string | null | undefined][]).map(([label, url]) => (
                     <div key={label} className="border border-gray-100 rounded-lg overflow-hidden">
                       <div className="px-2.5 py-1.5 bg-gray-50 text-xs font-medium text-gray-600 border-b border-gray-100">{label}</div>
                       {url ? (
-                        <a href={url} target="_blank" rel="noopener noreferrer" className="block group">
-                          <img src={url} alt={label} className="w-full h-32 object-cover group-hover:opacity-90 transition-opacity"
-                            onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; (e.currentTarget.parentElement as HTMLElement).innerHTML = '<div class=\"h-32 flex items-center justify-center text-xs text-[#1a3a5c] underline\">Buka dokumen</div>'; }} />
-                        </a>
+                        <div>
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="block group" title={`Buka ${label} di tab baru`}>
+                            <img src={url} alt={label} className="w-full h-32 object-cover group-hover:opacity-90 transition-opacity"
+                              onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                          </a>
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="block px-2 py-2 text-center text-xs font-medium text-blue-700 hover:bg-blue-50">Lihat / Unduh dokumen</a>
+                        </div>
                       ) : (
-                        <div className="h-32 flex items-center justify-center text-xs text-gray-300">Tidak ada</div>
+                        <div className="h-32 flex flex-col items-center justify-center gap-1 text-xs text-gray-400"><span>Belum diunggah</span></div>
                       )}
                     </div>
                   ))}
                 </div>
               </div>
 
+              {missingTravelStnk && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">STNK wajib diunggah. Persetujuan mitra Travel dinonaktifkan sampai STNK tersedia.</div>}
+              {statusMut.isError && <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">{(statusMut.error as any)?.message ?? "Gagal mengubah status mitra."}</div>}
+              {statusMut.isSuccess && <div className="rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700">Status mitra berhasil diperbarui.</div>}
               {/* Actions */}
               <div className="flex flex-wrap gap-2">
                 {selected.status === "pending" && (
                   <>
-                    <button onClick={() => statusMut.mutate({ email: selected.email, status: "approved" })}
-                      className="flex items-center gap-1.5 px-4 py-2 bg-green-500 text-white rounded-lg text-sm font-medium hover:bg-green-600 transition-colors">
+                    <button onClick={() => statusMut.mutate({ email: selected.email, status: "approved" })} disabled={!canApprove || statusMut.isPending}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-green-500 text-white rounded-lg text-sm font-medium hover:bg-green-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                       <CheckCircle size={15} /> Setujui
                     </button>
                     <button onClick={() => statusMut.mutate({ email: selected.email, status: "rejected" })}
@@ -337,7 +379,7 @@ export default function Mitra() {
               </div>
             </div>
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
-              Tindakan ini <strong>tidak dapat dibatalkan</strong>. Akun mitra, lokasi, tagihan platform fee, chat, dan dokumen aplikasi akan dihapus permanen. Riwayat order pelanggan tetap tersimpan (tanpa nama mitra). Jika hanya ingin memblokir sementara, gunakan <strong>Suspend</strong>.
+              Tindakan ini <strong>tidak dapat dibatalkan</strong>. Pendaftaran mitra dan dokumen yang diunggah akan dihapus. Jika email ini ternyata terhubung ke akun Pengguna, akun Pengguna beserta order dan chat-nya akan <strong>tetap aman</strong>. Jika akun tersebut memang ber-role Mitra, seluruh data mitra di layanan RIDE, termasuk order, booking Travel/Rental, jadwal, kendaraan, chat, tagihan platform fee, lokasi, dokumen, dan notifikasi akan dihapus; riwayat order/chat terkait juga hilang dari pihak pelanggan. Untuk menonaktifkan sementara, gunakan <strong>Suspend</strong>.
             </div>
             {deleteMut.isError && <div className="mb-3 px-3 py-2 bg-red-50 border border-red-200 rounded-lg text-red-600 text-xs">{(deleteMut.error as any)?.message}</div>}
             <div className="flex gap-2 justify-end">

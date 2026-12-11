@@ -1,10 +1,11 @@
 import { Router } from "express";
-import { db, usersTable, ordersTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable } from "@workspace/db";
+import { db, usersTable, ordersTable, otpCodesTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable } from "@workspace/db";
 import { eq, and, or, desc, asc, sql, count, sum, ilike, gte, lte, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import { sendPushToUsers } from "./push";
 import { io } from "../socket";
+import { cloudinary } from "../lib/cloudinary";
 
 const router = Router();
 
@@ -65,6 +66,105 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
 }
 
 const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
+
+// Delete all account-owned and account-linked data across RIDE services.
+// Runs inside the caller's transaction so a constraint failure rolls back the
+// entire deletion instead of leaving a partially-cleaned account.
+async function purgeAccountData(tx: any, user: { id: number; email: string; phone: string | null }) {
+  const { id, email, phone } = user;
+
+  // Legacy orders are shared between the customer and the partner. Removing
+  // either account removes the linked order and its entire conversation from
+  // both sides, preventing orphaned order/chat history.
+  await tx.execute(sql`
+    DELETE FROM chat_messages
+    WHERE sender_id = ${id}
+       OR order_id IN (SELECT id FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id})
+  `);
+  await tx.execute(sql`
+    DELETE FROM reports
+    WHERE user_id = ${id}
+       OR order_id IN (SELECT id FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id})
+  `);
+  await tx.execute(sql`
+    DELETE FROM voucher_usage
+    WHERE pengguna_id = ${id}
+       OR order_id IN (SELECT id FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id})
+  `);
+  await tx.execute(sql`DELETE FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id}`);
+
+  // Travel/Rental: remove bookings first, then their schedules, vehicles and
+  // drivers. Booking child records (tickets, location, issues, messages and
+  // status events) are removed by their booking foreign-key cascade or by the
+  // generic user-reference cleanup below.
+  await tx.execute(sql`
+    DELETE FROM travel_bookings WHERE customer_id = ${id} OR provider_id = ${id}
+  `);
+  await tx.execute(sql`DELETE FROM travel_listings WHERE provider_id = ${id}`);
+  await tx.execute(sql`DELETE FROM travel_drivers WHERE provider_id = ${id}`);
+
+  // Ride Makan/merchant data owned by this account, including its menu.
+  await tx.execute(sql`
+    DELETE FROM menu_items
+    WHERE merchant_id IN (SELECT id FROM merchants WHERE owner_user_id = ${id})
+  `);
+  await tx.execute(sql`DELETE FROM merchants WHERE owner_user_id = ${id}`);
+
+  // Registration, OTP and account-specific records.
+  await tx.delete(otpCodesTable).where(phone ? eq(otpCodesTable.phone, phone) : sql`false`);
+  await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.email, email));
+  await tx.delete(merchantApplicationsTable).where(eq(merchantApplicationsTable.email, email));
+  await tx.delete(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.mitraId, id));
+  await tx.delete(mitraLocationsTable).where(eq(mitraLocationsTable.userId, id));
+  await tx.delete(userAddressesTable).where(eq(userAddressesTable.penggunaId, id));
+  await tx.delete(voucherUsageTable).where(eq(voucherUsageTable.penggunaId, id));
+  await tx.delete(reportsTable).where(eq(reportsTable.userId, id));
+  await tx.delete(notificationsTable).where(eq(notificationsTable.userId, id));
+  await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, id));
+  await tx.delete(loginHistoryTable).where(eq(loginHistoryTable.userId, id));
+
+  // Safety net for current and future service tables that have a direct FK to
+  // users.id. Mandatory owner rows are deleted; optional actor/approver links
+  // are nulled so unrelated records are retained without retaining this user.
+  const references = await tx.execute(sql`
+    SELECT child_ns.nspname AS schema_name,
+           child_table.relname AS table_name,
+           child_column.attname AS column_name,
+           child_column.attnotnull AS not_null
+    FROM pg_constraint fk
+    JOIN pg_class child_table ON child_table.oid = fk.conrelid
+    JOIN pg_namespace child_ns ON child_ns.oid = child_table.relnamespace
+    JOIN pg_attribute child_column
+      ON child_column.attrelid = child_table.oid
+     AND child_column.attnum = fk.conkey[1]
+    JOIN pg_class parent_table ON parent_table.oid = fk.confrelid
+    JOIN pg_namespace parent_ns ON parent_ns.oid = parent_table.relnamespace
+    JOIN pg_attribute parent_column
+      ON parent_column.attrelid = parent_table.oid
+     AND parent_column.attnum = fk.confkey[1]
+    WHERE fk.contype = 'f'
+      AND array_length(fk.conkey, 1) = 1
+      AND array_length(fk.confkey, 1) = 1
+      AND parent_ns.nspname = 'public'
+      AND parent_table.relname = 'users'
+      AND parent_column.attname = 'id'
+      AND child_ns.nspname = 'public'
+      AND child_table.relname <> 'users'
+  `);
+
+  for (const reference of references.rows as Array<{ schema_name: string; table_name: string; column_name: string; not_null: boolean }>) {
+    const table = sql`${sql.identifier(reference.schema_name)}.${sql.identifier(reference.table_name)}`;
+    const column = sql.identifier(reference.column_name);
+    if (reference.not_null) {
+      await tx.execute(sql`DELETE FROM ${table} WHERE ${column} = ${id}`);
+    } else {
+      await tx.execute(sql`UPDATE ${table} SET ${column} = NULL WHERE ${column} = ${id}`);
+    }
+  }
+
+  await tx.delete(usersTable).where(eq(usersTable.id, id));
+}
+
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -259,7 +359,8 @@ router.get("/mitra/:email", requireAdmin, async (req, res) => {
     platformFeeTotal = Number(feeRow.total ?? 0);
     totalOrders = Number(feeRow.cnt ?? 0);
   }
-  res.json({ ...app, userId: user?.id, isSuspended: user?.isSuspended ?? false, lastActiveAt: user?.lastActiveAt ?? null, orders, platformFeeTotal, totalOrders });
+  const { passwordHash: _passwordHash, ...safeApplication } = app;
+  res.json({ ...safeApplication, userId: user?.id, isSuspended: user?.isSuspended ?? false, lastActiveAt: user?.lastActiveAt ?? null, orders, platformFeeTotal, totalOrders });
 });
 
 // PATCH /api/admin/mitra/:email/status
@@ -273,6 +374,22 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
   if (!application) { res.status(404).json({ error: "Lamaran mitra tidak ditemukan" }); return; }
 
   if (status === "approved") {
+    if (application.serviceType === "travel" && !application.certPath) {
+      res.status(400).json({ error: "STNK kendaraan wajib tersedia sebelum mitra Travel disetujui." });
+      return;
+    }
+    if (["travel", "rental"].includes(application.serviceType) && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto kendaraan wajib tersedia sebelum mitra Travel atau Rental disetujui." });
+      return;
+    }
+    if (application.serviceType === "gocar" && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto mobil tampak depan wajib tersedia sebelum mitra Ride Mobil disetujui." });
+      return;
+    }
+    if (application.serviceType === "ojol" && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto motor tampak depan wajib tersedia sebelum mitra Ride Ojol disetujui." });
+      return;
+    }
     // Email unik di tabel users — pastikan tidak bentrok dengan akun non-mitra
     const [existingUser] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
       .where(eq(usersTable.email, application.email)).limit(1);
@@ -290,6 +407,7 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
             email: application.email,
             phone: application.phone,
             passwordHash: application.passwordHash,
+            profilePhotoPath: application.selfieKtpPath ?? null,
             role: "mitra",
           });
         }
@@ -345,27 +463,58 @@ router.patch("/mitra/:email/suspend", requireAdmin, async (req, res) => {
 // tagihan platform fee, chat, & aplikasi mitra ikut dihapus. Aksi tidak bisa dibatalkan.
 router.delete("/mitra/:email", requireAdmin, async (req, res) => {
   const email = decodeURIComponent(req.params.email);
-  const [user] = await db.select({ id: usersTable.id, isAdmin: usersTable.isAdmin, role: usersTable.role })
-    .from(usersTable).where(eq(usersTable.email, email)).limit(1);
-  if (!user) { res.status(404).json({ error: "Mitra tidak ditemukan" }); return; }
-  if (user.isAdmin) { res.status(400).json({ error: "Akun admin tidak dapat dihapus dari sini" }); return; }
-  if (user.role !== "mitra") { res.status(400).json({ error: "Akun ini bukan mitra. Gunakan menu yang sesuai." }); return; }
-  const id = user.id;
+  const [application] = await db.select().from(mitraApplicationsTable)
+    .where(eq(mitraApplicationsTable.email, email)).limit(1);
+  if (!application) { res.status(404).json({ error: "Pendaftaran mitra tidak ditemukan" }); return; }
+
+  const [user] = await db.select({
+    id: usersTable.id,
+    email: usersTable.email,
+    phone: usersTable.phone,
+    isAdmin: usersTable.isAdmin,
+    role: usersTable.role,
+  }).from(usersTable).where(eq(usersTable.email, email)).limit(1);
+
+  if (user?.isAdmin) {
+    res.status(400).json({ error: "Akun admin tidak dapat dihapus dari menu mitra." });
+    return;
+  }
+
+  // An existing passenger account may legitimately share this email when a
+  // partner application was submitted by mistake. Delete only the application
+  // and its uploaded documents; never delete the passenger account or its data.
+  if (!user || user.role !== "mitra") {
+    const documentUrls = [
+      application.ktpPath,
+      application.selfieKtpPath,
+      application.simPath,
+      application.certPath,
+      typeof application.details?.vehiclePhotoPath === "string" ? application.details.vehiclePhotoPath : null,
+    ].filter((url): url is string => typeof url === "string" && url.startsWith("https://"));
+
+    await db.transaction(async (tx) => {
+      await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.id, application.id));
+    });
+
+    // Cloudinary cleanup is best-effort; account data deletion must not touch
+    // the separate pengguna account with the same email.
+    await Promise.all(documentUrls.map(async (url) => {
+      try {
+        const publicId = cloudinary.utils.extractPublicId(url);
+        if (publicId) await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+      } catch (error) {
+        console.error("[admin] Gagal menghapus dokumen pendaftaran mitra dari Cloudinary:", error);
+      }
+    }));
+
+    res.json({ ok: true, deleted: "mitra_application_only", preservedUserAccount: !!user });
+    return;
+  }
 
   await db.transaction(async (tx) => {
-    // Lepas keterkaitan order agar riwayat & keuangan pengguna tetap utuh
-    await tx.update(ordersTable).set({ mitraId: null }).where(eq(ordersTable.mitraId, id));
-    await tx.delete(chatMessagesTable).where(eq(chatMessagesTable.senderId, id));
-    await tx.delete(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.mitraId, id));
-    await tx.delete(mitraLocationsTable).where(eq(mitraLocationsTable.userId, id));
-    await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.email, email));
-    await tx.delete(reportsTable).where(eq(reportsTable.userId, id));
-    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, id));
-    await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, id));
-    await tx.delete(loginHistoryTable).where(eq(loginHistoryTable.userId, id));
-    await tx.delete(usersTable).where(eq(usersTable.id, id));
+    await purgeAccountData(tx, { id: user.id, email: user.email, phone: user.phone });
   });
-  res.json({ ok: true });
+  res.json({ ok: true, deleted: "mitra_account" });
 });
 
 // ── Merchant / Warung Management ──────────────────────────────────────────────
@@ -539,30 +688,14 @@ router.patch("/pengguna/:id/suspend", requireAdmin, async (req, res) => {
 // menghapus seluruh riwayat order mereka (tidak bisa disisakan). Aksi tidak bisa dibatalkan.
 router.delete("/pengguna/:id", requireAdmin, async (req, res) => {
   const id = parseInt(String(req.params.id));
-  const [user] = await db.select({ id: usersTable.id, isAdmin: usersTable.isAdmin, role: usersTable.role })
+  const [user] = await db.select({ id: usersTable.id, email: usersTable.email, phone: usersTable.phone, isAdmin: usersTable.isAdmin, role: usersTable.role })
     .from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) { res.status(404).json({ error: "Pengguna tidak ditemukan" }); return; }
   if (user.isAdmin) { res.status(400).json({ error: "Akun admin tidak dapat dihapus dari sini" }); return; }
   if (user.role !== "pengguna") { res.status(400).json({ error: "Akun ini bukan pengguna. Gunakan menu yang sesuai." }); return; }
 
   await db.transaction(async (tx) => {
-    const userOrders = await tx.select({ id: ordersTable.id }).from(ordersTable).where(eq(ordersTable.penggunaId, id));
-    const orderIds = userOrders.map(o => o.id);
-    // Chat pada order milik pengguna (dari sisi manapun) + chat yang dia kirim
-    if (orderIds.length > 0) {
-      await tx.delete(chatMessagesTable).where(inArray(chatMessagesTable.orderId, orderIds as [number, ...number[]]));
-    }
-    await tx.delete(chatMessagesTable).where(eq(chatMessagesTable.senderId, id));
-    // orders (FK notNull) — harus dihapus
-    await tx.delete(ordersTable).where(eq(ordersTable.penggunaId, id));
-    // Data non-FK
-    await tx.delete(userAddressesTable).where(eq(userAddressesTable.penggunaId, id));
-    await tx.delete(voucherUsageTable).where(eq(voucherUsageTable.penggunaId, id));
-    await tx.delete(reportsTable).where(eq(reportsTable.userId, id));
-    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, id));
-    await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, id));
-    await tx.delete(loginHistoryTable).where(eq(loginHistoryTable.userId, id));
-    await tx.delete(usersTable).where(eq(usersTable.id, id));
+    await purgeAccountData(tx, { id: user.id, email: user.email, phone: user.phone });
   });
   res.json({ ok: true });
 });
@@ -885,18 +1018,43 @@ router.patch("/keuangan/fee-payments/:id/verify", requireAdmin, async (req, res)
   if (isNaN(amt) || amt <= 0) {
     res.status(400).json({ error: "Jumlah verifikasi harus lebih dari 0" }); return;
   }
+  const [existing] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
+  if (!existing) { res.status(404).json({ error: "Pembayaran fee tidak ditemukan" }); return; }
+  const isTravelFee = String(existing.notes ?? "").startsWith("RIDE_TRAVEL|");
+  const preservedNotes = isTravelFee
+    ? `${existing.notes}|admin_note=${String(notes ?? "").replace(/\|/g, " ")}`
+    : (notes ?? null);
   await db.update(platformFeePaymentsTable)
-    .set({ status: "verified", amountVerified: amt, notes: notes ?? null, verifiedAt: new Date(), verifiedById: adminId ?? undefined })
+    .set({ status: "verified", amountVerified: amt, notes: preservedNotes, verifiedAt: new Date(), verifiedById: adminId ?? undefined })
     .where(eq(platformFeePaymentsTable.id, id));
 
-  // Cek apakah mitra sudah lunas → unsuspend
   const [payment] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
-  if (payment) {
+  if (payment && isTravelFee) {
+    const [[feeRow], [paidRow]] = await Promise.all([
+      db.execute(sql`SELECT COALESCE(SUM(fee),0)::int AS total FROM (
+        SELECT CASE WHEN l.category='schedule' THEN ROUND(l.price*0.05)::int*b.quantity
+                    ELSE ROUND(b.total_amount*0.05)::int END AS fee
+        FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id
+        WHERE b.provider_id=${payment.mitraId} AND b.status IN ('accepted','completed')
+      ) travel_fees`),
+      db.execute(sql`SELECT COALESCE(SUM(amount_verified),0)::int AS total
+        FROM platform_fee_payments WHERE mitra_id=${payment.mitraId}
+        AND status='verified' AND notes LIKE 'RIDE_TRAVEL|%'`),
+    ]);
+    const pending = Math.max(0, Number(feeRow?.total ?? 0) - Number(paidRow?.total ?? 0));
+    sendPushToUsers([payment.mitraId], {
+      title: "✅ Pembayaran Platform Fee Travel Diverifikasi",
+      body: pending === 0
+        ? "Pembayaran platform fee Travel Anda telah lunas."
+        : `Pembayaran fee Travel diterima. Sisa tagihan: Rp ${pending.toLocaleString("id-ID")}.`,
+      url: "/mitra/travel",
+    });
+  } else if (payment) {
     const [[allFeeRow], verifiedRows] = await Promise.all([
       db.select({ fee: sum(ordersTable.platformFee) }).from(ordersTable)
         .where(and(eq(ordersTable.mitraId, payment.mitraId), eq(ordersTable.status, "done"))),
       db.select({ total: sum(platformFeePaymentsTable.amountVerified) }).from(platformFeePaymentsTable)
-        .where(and(eq(platformFeePaymentsTable.mitraId, payment.mitraId), eq(platformFeePaymentsTable.status, "verified"))),
+        .where(and(eq(platformFeePaymentsTable.mitraId, payment.mitraId), eq(platformFeePaymentsTable.status, "verified"), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`)),
     ]);
     const pending = Math.max(0, Number(allFeeRow?.fee ?? 0) - Number(verifiedRows[0]?.total ?? 0));
     if (pending === 0) {
@@ -922,15 +1080,20 @@ router.patch("/keuangan/fee-payments/:id/verify", requireAdmin, async (req, res)
 router.patch("/keuangan/fee-payments/:id/reject", requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id);
   const { notes } = req.body;
+  const [existing] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
+  const isTravelFee = String(existing?.notes ?? "").startsWith("RIDE_TRAVEL|");
+  const preservedNotes = isTravelFee
+    ? `${existing?.notes}|admin_reject_note=${String(notes ?? "").replace(/\|/g, " ")}`
+    : (notes ?? null);
   const [updated] = await db.update(platformFeePaymentsTable)
-    .set({ status: "rejected", notes: notes ?? null })
+    .set({ status: "rejected", notes: preservedNotes })
     .where(eq(platformFeePaymentsTable.id, id))
     .returning({ mitraId: platformFeePaymentsTable.mitraId });
   if (updated?.mitraId) {
     sendPushToUsers([updated.mitraId], {
       title: "❌ Bukti Pembayaran Ditolak",
       body: notes ? `Alasan: ${notes}` : "Bukti pembayaran fee Anda ditolak admin. Silakan kirim ulang.",
-      url: "/",
+      url: isTravelFee ? "/mitra/travel" : "/",
     });
   }
   res.json({ ok: true });

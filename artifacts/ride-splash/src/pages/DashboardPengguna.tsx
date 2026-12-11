@@ -6,6 +6,7 @@ import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/so
 import { usePushNotification } from "../hooks/usePushNotification";
 import { useRideToast, RideToastContainer } from "../components/RideToast";
 import { loadTarif } from "../utils/pricing";
+import { TravelLiveTrackingMap } from "../components/TravelBookingMap";
 
 const SERVICE_ROUTES: Record<string, string> = {
   ride_auto: "/order/bengkel",
@@ -195,18 +196,42 @@ export default function DashboardPengguna() {
   const [activeOrder, setActiveOrder] = useState<null | {
     id: number; orderNo: string; status: string; trackingPhase: string;
     vehicleModel: string; damageCategories: string[]; mitraName: string | null;
-    serviceType?: string;
+    serviceType?: string; createdAt?: string;
   }>(null);
   const [showAllServices, setShowAllServices] = useState(false);
 
   // Tab navigation
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [travelBookings, setTravelBookings] = useState<any[]>([]);
+  const lastTravelBookingStatusesRef = useRef<Record<number,string>>({});
+  const [travelProofBusyId, setTravelProofBusyId] = useState<number | null>(null);
+  const [travelConfirmBusyId, setTravelConfirmBusyId] = useState<number | null>(null);
+  const [travelPickupReportBusyId, setTravelPickupReportBusyId] = useState<number | null>(null);
+  const [travelIssueBookingId, setTravelIssueBookingId] = useState<number | null>(null);
+  const [travelIssueReason, setTravelIssueReason] = useState("Pengantaran belum selesai");
+  const [travelIssueDescription, setTravelIssueDescription] = useState("");
+  const [travelIssueSubmitting, setTravelIssueSubmitting] = useState(false);
+  const [expandedTravelTicketId, setExpandedTravelTicketId] = useState<number | null>(null);
+  const [travelChatBookingId,setTravelChatBookingId]=useState<number|null>(null);
+  const [travelChatMessages,setTravelChatMessages]=useState<any[]>([]);
+  const [travelChatInput,setTravelChatInput]=useState("");
+  const [travelChatLoading,setTravelChatLoading]=useState(false);
+  const [travelChatSending,setTravelChatSending]=useState(false);
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
+  const activeTravelBookings = travelBookings.filter((booking: any) => !["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
+  const travelHistoryBookings = travelBookings.filter((booking: any) => ["completed", "rejected", "cancelled", "no_show"].includes(String(booking.status || "").toLowerCase()));
+  const selectedTravelChatBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(travelChatBookingId));
+  const travelChatReadOnly = !!selectedTravelChatBooking && ["completed","rejected","cancelled","no_show"].includes(String(selectedTravelChatBooking.status||"").toLowerCase());
+  const selectedTravelChatPaymentReady = selectedTravelChatBooking?.payment_status === "paid";
+  const activeChatConversationCount = (activeOrder ? 1 : 0) + activeTravelBookings.length;
+
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
+  const [activeChatCardExpanded, setActiveChatCardExpanded] = useState(true);
 
   // Order history
   const [orderHistory, setOrderHistory] = useState<OrderHistory[]>([]);
+  const [chatHistoryOrders, setChatHistoryOrders] = useState<any[]>([]);
   const [expandedHistoryId, setExpandedHistoryId] = useState<number | null>(null);
 
   // Chat
@@ -258,6 +283,9 @@ export default function DashboardPengguna() {
   // Profile photo
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [travelOrderPhotoPreview, setTravelOrderPhotoPreview] = useState<{src:string;alt:string}|null>(null);
+  const [trackingTravelBookingId, setTrackingTravelBookingId] = useState<number|null>(null);
+  const trackingTravelBooking = travelBookings.find((booking:any)=>Number(booking.id)===Number(trackingTravelBookingId));
   const [photoUploading, setPhotoUploading] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   // Level helper
@@ -422,6 +450,205 @@ export default function DashboardPengguna() {
       .then(d => { if (Array.isArray(d.orders)) setOrderHistory(d.orders); })
       .catch(() => {});
   };
+  const refreshChatHistory = async () => {
+    try {
+      const response = await fetch("/api/pengguna/chat-history", { credentials: "include", cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (Array.isArray(data.conversations)) setChatHistoryOrders(data.conversations);
+    } catch {}
+  };
+
+  useEffect(() => { if (activeTab === "chat") void refreshChatHistory(); }, [activeTab]);
+
+  const refreshTravelBookings = async () => {
+    try {
+      const response = await fetch("/api/travel/bookings/mine", { credentials: "include", cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      const bookings=(Array.isArray(data.bookings) ? data.bookings : []).filter((booking: any) => booking.category !== "rental");
+      const nextStatuses:Record<number,string>={};
+      for(const booking of bookings){
+        const bookingId=Number(booking.id);
+        const currentStatus=String(booking.status||"");
+        if(currentStatus==="picked_up"&&lastTravelBookingStatusesRef.current[bookingId]!=="picked_up"){
+          showToast({icon:"🚐",title:"Mitra menyatakan Anda sudah dijemput",body:"Periksa status pesanan. Jika Anda belum dijemput, pilih “Saya Belum Dijemput — Laporkan ke RIDE”.",color:"green"});
+        }
+        if(Number.isInteger(bookingId)&&bookingId>0)nextStatuses[bookingId]=currentStatus;
+      }
+      lastTravelBookingStatusesRef.current=nextStatuses;
+      setTravelBookings(bookings);
+    } catch {}
+  };
+
+
+  const confirmTravelCompletion = async (bookingId: number) => {
+    if (travelConfirmBusyId !== null) return;
+    if (!window.confirm("Apakah perjalanan Anda benar-benar sudah selesai dan Anda telah tiba di kota tujuan?")) return;
+    setTravelConfirmBusyId(bookingId);
+    try {
+      const response = await fetch("/api/travel/bookings/" + bookingId + "/confirm-completion", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const data = await response.json();
+      if (response.ok) {
+        showToast({ icon: "✅", title: "Perjalanan dikonfirmasi selesai", body: "Pesanan Travel masuk ke Riwayat Order.", color: "green" });
+        await refreshTravelBookings();
+      } else {
+        showToast({ icon: "⚠️", title: "Belum dapat dikonfirmasi", body: data.error || "Periksa status pesanan.", color: "red" });
+      }
+    } catch {
+      showToast({ icon: "❌", title: "Konfirmasi gagal", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
+    } finally { setTravelConfirmBusyId(null); }
+  };
+
+  const submitTravelIssue = async () => {
+    const bookingId = travelIssueBookingId;
+    const description = travelIssueDescription.trim();
+    if (bookingId === null || description.length < 10 || travelIssueSubmitting) return;
+    setTravelIssueSubmitting(true);
+    try {
+      const response = await fetch("/api/travel/bookings/" + bookingId + "/report-issue", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: travelIssueReason, description })
+      });
+      const data = await response.json();
+      if (response.ok) {
+        setTravelIssueBookingId(null);
+        setTravelIssueDescription("");
+        showToast({ icon: "📋", title: "Laporan masalah terkirim", body: "Pesanan ditahan sampai admin meninjau laporan Anda.", color: "green" });
+        await refreshTravelBookings();
+      } else {
+        showToast({ icon: "⚠️", title: "Laporan belum terkirim", body: data.error || "Silakan coba lagi.", color: "red" });
+      }
+    } catch {
+      showToast({ icon: "❌", title: "Laporan gagal", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
+    } finally { setTravelIssueSubmitting(false); }
+  };
+
+  const reportNotPickedUp = async (bookingId:number) => {
+    if(travelPickupReportBusyId!==null)return;
+    if(!window.confirm("Apakah benar Anda belum dijemput, meskipun mitra menyatakan Anda sudah naik kendaraan? Laporan ini akan dikirim ke admin RIDE dan keberangkatan jadwal ditahan untuk pemeriksaan."))return;
+    setTravelPickupReportBusyId(bookingId);
+    try{
+      const response=await fetch("/api/travel/bookings/"+bookingId+"/report-not-picked-up",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+      const data=await response.json().catch(()=>({}));
+      if(response.ok){
+        showToast({icon:"📋",title:"Laporan belum dijemput diterima",body:"Admin RIDE akan memeriksa laporan. Keberangkatan jadwal ditahan sampai peninjauan selesai.",color:"green"});
+        await refreshTravelBookings();
+      }else{
+        showToast({icon:"⚠️",title:"Laporan belum terkirim",body:data.error||"Silakan muat ulang pesanan dan coba lagi.",color:"red"});
+      }
+    }catch{
+      showToast({icon:"❌",title:"Laporan gagal dikirim",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});
+    }finally{setTravelPickupReportBusyId(null);}
+  };
+
+  const renderTravelBookingCard = (booking:any,allowPaymentUpload=true) => {
+    const qty=Math.max(1,Number(booking.quantity)||1),date=booking.departure_at?new Date(booking.departure_at):null;
+    const driver=booking.driver_name||booking.provider_name||"Mitra Travel",provider=booking.provider_name||driver;
+    const vehicle=[booking.driver_vehicle_brand||booking.selected_vehicle_brand,booking.driver_vehicle_model||booking.selected_vehicle_model].filter(Boolean).join(" ")||booking.vehicle_type||"Kendaraan Travel";
+    const plate=booking.driver_plate_number||booking.selected_vehicle_plate||"",phone=String(booking.provider_phone||"").replace(/[^0-9+]/g,"");
+    const contactEnabled=booking.payment_status==="paid";
+    const phoneEnabled=contactEnabled&&!["completed","rejected","cancelled","no_show"].includes(String(booking.status||"").toLowerCase());
+    const mapToDestination=["picked_up","in_transit","awaiting_customer_confirmation"].includes(String(booking.status||""));
+    const mapTargetLabel=mapToDestination?"kota tujuan":"titik jemput";
+    const mapEnabled=contactEnabled&&["pickup_started","pickup_arrived","picked_up","in_transit","awaiting_customer_confirmation"].includes(String(booking.status||""));
+    const status=booking.status==="accepted"?"Menunggu Dijemput Mitra":booking.status==="pickup_started"?"Mitra Sedang Menuju Lokasi Jemput":booking.status==="pickup_arrived"?"Mitra Sudah Tiba di Lokasi Jemput":booking.status==="picked_up"?"Anda Sudah Dijemput — Menunggu Penumpang Lain":booking.status==="in_transit"?"Perjalanan Bersama Sedang Berlangsung":booking.status==="awaiting_customer_confirmation"?"Mitra Menunggu Konfirmasi Perjalanan Selesai":booking.status==="issue_reported"?"Laporan Masalah Sedang Ditinjau Admin":booking.status==="completed"?"Perjalanan Selesai":booking.status==="no_show"?"Mitra Menandai Anda Tidak Hadir":booking.status==="rejected"?"Pesanan Ditolak":booking.status==="cancelled"?"Pesanan Dibatalkan":booking.payment_status==="pending_verification"?"Menunggu Verifikasi Pembayaran":booking.payment_status==="paid"?"Menunggu Konfirmasi Mitra":"Menunggu Pembayaran";
+    return <div key={"travel-"+booking.id} style={{background:"#fff",borderRadius:15,padding:10,marginBottom:9,border:"1px solid #e6e0d5",boxShadow:"0 3px 10px #38220e10",color:"#26221d"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        <span style={{fontSize:10,fontWeight:900,padding:"4px 8px",borderRadius:16,background:"#fff2c5",color:"#986026"}}>{booking.category==="charter"?"CARTER":"JADWAL TETAP"}</span>
+        <span style={{fontSize:10,fontWeight:900,padding:"4px 8px",borderRadius:16,background:booking.payment_status==="paid"?"#def5e9":booking.payment_status==="pending_verification"?"#fff4d8":"#edf2f5",color:booking.payment_status==="paid"?"#13734f":booking.payment_status==="pending_verification"?"#8a5c0a":"#5d7080"}}>{booking.payment_status==="paid"?"PEMBAYARAN LUNAS":booking.payment_status==="pending_verification"?"VERIFIKASI PEMBAYARAN":booking.payment_status==="rejected"?"BUKTI DITOLAK":"MENUNGGU PEMBAYARAN"}</span>
+      </div>
+      <div style={{display:"flex",alignItems:"flex-start",gap:5,marginTop:8}}><span style={{fontSize:17,color:"#a45b27",lineHeight:1}}>⌖</span><div style={{fontSize:15,lineHeight:1.25,fontWeight:900,color:"#25221e"}}>{booking.origin} <span style={{color:"#8b7968"}}>→</span> {booking.destination}</div></div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:"4px 8px",paddingLeft:22,marginTop:5,color:"#8b8176",fontSize:11}}>
+        <span>▣ {date?date.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):""}</span><span>◷ {date?date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):"--:--"}</span><span>· {qty} penumpang · {qty} kursi</span>
+      </div>
+      <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:7}}>
+        <div style={{fontSize:12,fontWeight:900,color:"#85796d",letterSpacing:.3}}>DATA MITRA</div>
+        {booking.payment_status==="paid"&&booking.booking_code&&<button type="button" onClick={()=>setExpandedTravelTicketId(current=>current===Number(booking.id)?null:Number(booking.id))} aria-expanded={expandedTravelTicketId===Number(booking.id)} style={{border:0,borderRadius:18,padding:"6px 12px",background:expandedTravelTicketId===Number(booking.id)?"#dcefe9":"#fff1c7",color:expandedTravelTicketId===Number(booking.id)?"#176b5e":"#956027",fontSize:11,fontWeight:900,whiteSpace:"nowrap",cursor:"pointer"}}>🎟 {expandedTravelTicketId===Number(booking.id)?"Tutup E-Tiket":"Lihat E-Tiket"}</button>}
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"nowrap"}}>
+        {booking.driver_photo_url?<button type="button" aria-label="Perbesar foto mitra" title="Lihat foto mitra" onClick={()=>setTravelOrderPhotoPreview({src:booking.driver_photo_url,alt:"Foto mitra "+provider})} style={{width:42,height:42,flex:"0 0 42px",padding:0,border:0,borderRadius:"50%",background:"transparent",cursor:"zoom-in",overflow:"hidden"}}><img src={booking.driver_photo_url} alt="Foto pengemudi" style={{width:"100%",height:"100%",borderRadius:"50%",objectFit:"cover",display:"block"}}/></button>:<div style={{width:42,height:42,borderRadius:"50%",background:"#eaf3f1",color:"#1b7667",display:"grid",placeItems:"center",fontWeight:900,flexShrink:0}}>{String(driver).charAt(0).toUpperCase()}</div>}
+        {booking.driver_vehicle_photo_url?<button type="button" aria-label="Perbesar foto kendaraan" title="Lihat foto kendaraan" onClick={()=>setTravelOrderPhotoPreview({src:booking.driver_vehicle_photo_url,alt:"Foto kendaraan "+vehicle+(plate?" · "+plate:"")})} style={{width:58,height:42,flex:"0 0 58px",padding:0,border:0,borderRadius:9,background:"transparent",cursor:"zoom-in",overflow:"hidden"}}><img src={booking.driver_vehicle_photo_url} alt="Foto kendaraan" style={{width:"100%",height:"100%",borderRadius:9,objectFit:"cover",display:"block"}}/></button>:<div style={{width:58,height:42,borderRadius:9,background:"#f0f4f7",display:"grid",placeItems:"center",fontSize:22,flexShrink:0}}>🚐</div>}
+        <div style={{flex:1,minWidth:0}}><div style={{fontSize:15,fontWeight:900,color:"#27231f",lineHeight:1.25}}>{provider}</div><div style={{fontSize:11,color:"#77818a",marginTop:2}}>{driver!==provider?"Pengemudi: "+driver:"Mitra Travel"}</div><div style={{fontSize:11,color:"#596a75",marginTop:3,fontWeight:700}}>{vehicle}{plate?" · "+plate:""}</div></div>
+        <div style={{display:"flex",alignItems:"center",gap:5,flexShrink:0}}>
+          <button type="button" aria-label="Chat dengan mitra" title={contactEnabled?"Chat dengan mitra":"Chat aktif setelah pembayaran diverifikasi admin"} disabled={!contactEnabled} onClick={()=>{if(!contactEnabled)return;setTravelChatBookingId(Number(booking.id));setTravelChatInput("");setChatSubTab("aktif");setUnreadChat(0);setActiveTab("chat");}} style={{width:36,height:36,border:0,borderRadius:"50%",background:contactEnabled?"#fff7dc":"#eef1f5",color:contactEnabled?"#a45b27":"#a0a8b4",display:"grid",placeItems:"center",cursor:contactEnabled?"pointer":"not-allowed",flexShrink:0}}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg>
+          </button>
+          {phoneEnabled&&phone?<a aria-label="Telepon mitra" title="Telepon mitra" href={"tel:"+phone} style={{width:36,height:36,borderRadius:"50%",background:"#e9f8f1",color:"#178568",display:"grid",placeItems:"center",textDecoration:"none",flexShrink:0}}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1z"/></svg>
+          </a>:<span title={["completed","rejected","cancelled","no_show"].includes(String(booking.status||"").toLowerCase())?"Telepon tidak aktif karena pesanan sudah masuk Riwayat Order":contactEnabled?"Nomor telepon tidak tersedia":"Telepon aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>☎</span>}
+          {mapEnabled?<button type="button" aria-label={"Lihat rute mitra menuju "+mapTargetLabel} title={"Lihat rute mitra menuju "+mapTargetLabel} onClick={()=>setTrackingTravelBookingId(Number(booking.id))} style={{width:36,height:36,border:0,borderRadius:"50%",background:"#edf4ff",color:"#2459b5",display:"grid",placeItems:"center",cursor:"pointer",flexShrink:0}}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+          </button>:<span title={contactEnabled?"Peta aktif saat mitra mulai menuju titik jemput Anda":"Peta aktif setelah pembayaran diverifikasi admin"} style={{width:36,height:36,borderRadius:"50%",background:"#eef1f5",color:"#a0a8b4",display:"grid",placeItems:"center",flexShrink:0}}>⌖</span>}
+        </div>
+      </div>
+      {allowPaymentUpload&&["unpaid","rejected"].includes(booking.payment_status)&&<div style={{marginTop:11,padding:12,borderRadius:12,background:"#f5faf8",border:"1px solid #dcece5"}}>
+        <b style={{fontSize:12,color:"#176b5e"}}>Transfer Bank BNI</b><div style={{fontSize:20,fontWeight:900,letterSpacing:1,color:"#163247",marginTop:5}}>1788471839</div><div style={{fontSize:12,color:"#526b7a"}}>PT. ALVI UTAMA KARYA</div><div style={{fontSize:12,color:"#607487",marginTop:8}}>Transfer sesuai total pesanan, lalu unggah foto bukti transfer.</div>
+        <label style={{display:"block",marginTop:9,fontSize:12,fontWeight:800,color:"#315366"}}>Upload Foto Bukti Transfer<input type="file" accept="image/jpeg,image/png,image/webp" disabled={travelProofBusyId===booking.id} style={{display:"block",width:"100%",marginTop:6,fontSize:12}} onChange={async event=>{const file=event.target.files?.[0];if(!file)return;setTravelProofBusyId(booking.id);const formData=new FormData();formData.append("proof",file);try{const response=await fetch("/api/travel/bookings/"+booking.id+"/payment-proof",{method:"POST",credentials:"include",body:formData});const result=await response.json();if(response.ok){showToast({icon:"✅",title:"Bukti transfer terkirim",body:"Pembayaran Travel menunggu verifikasi admin.",color:"green"});await refreshTravelBookings();}else showToast({icon:"❌",title:"Upload gagal",body:result.error||"Bukti transfer gagal diunggah.",color:"red"});}catch{showToast({icon:"❌",title:"Upload gagal",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});}finally{setTravelProofBusyId(null);event.target.value="";}}}/></label>
+        {travelProofBusyId===booking.id&&<div style={{fontSize:11,color:"#607487",marginTop:5}}>Mengunggah bukti transfer...</div>}
+      </div>}
+      {booking.payment_status==="pending_verification"&&<div style={{marginTop:9,padding:10,borderRadius:10,background:"#fff8e8",color:"#875b15",fontSize:11,fontWeight:700}}>⏳ Bukti transfer diterima. Menunggu admin mengonfirmasi pembayaran.</div>}
+      {booking.payment_status==="paid"&&booking.booking_code&&expandedTravelTicketId===Number(booking.id)&&<div style={{marginTop:10,padding:13,borderRadius:13,border:"1.5px solid #168b78",background:"linear-gradient(145deg,#effaf6,#fff)"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+          <b style={{fontSize:11,letterSpacing:.8,color:"#176b5e"}}>E-TIKET RIDE TRAVEL</b>
+          <span style={{fontSize:10,fontWeight:900,color:"#168b78"}}>TERVERIFIKASI</span>
+        </div>
+        <div style={{fontSize:19,fontWeight:900,letterSpacing:1,color:"#163247",marginTop:7,overflowWrap:"anywhere"}}>{booking.booking_code}</div>
+        <div style={{fontSize:13,fontWeight:800,color:"#294c5b",lineHeight:1.4,marginTop:8}}>{booking.origin} → {booking.destination}</div>
+        <div style={{fontSize:11,color:"#70818a",marginTop:6}}>{date?date.toLocaleDateString("id-ID",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}):""} · {date?date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":""} · {qty} kursi</div>
+        <div style={{fontSize:11,color:"#28715f",marginTop:9}}>Tunjukkan e-tiket ini kepada mitra saat keberangkatan.</div>
+      </div>}
+      <div style={{height:1,background:"#eee8df",margin:"9px 0"}}/><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,fontSize:13,color:"#8b8176"}}><span>Total trip</span><b style={{fontSize:16,color:"#27231f"}}>{fmtRp(Number(booking.total_amount))}</b></div>
+      <div style={{width:"100%",marginTop:11,borderRadius:28,background:["accepted","pickup_started"].includes(booking.status)?"linear-gradient(120deg,#b76b30,#96501f)":["pickup_arrived","in_transit"].includes(booking.status)?"linear-gradient(120deg,#168b78,#116d62)":booking.status==="awaiting_customer_confirmation"?"#eaf4ff":booking.status==="issue_reported"?"#fff0ef":"#edf3f5",color:["accepted","pickup_started","pickup_arrived","in_transit"].includes(booking.status)?"#fff":booking.status==="awaiting_customer_confirmation"?"#285b8e":booking.status==="issue_reported"?"#a43c33":"#526b7a",padding:"10px 9px",fontSize:13,fontWeight:900,textAlign:"center"}}>{booking.status==="accepted"?"⊙  Menunggu Dijemput Mitra":status}</div>
+      {booking.status==="pickup_started"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang menuju titik jemput Anda.</div>}
+      {booking.status==="pickup_arrived"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sudah berada di lokasi. Silakan bersiap naik kendaraan.</div>}
+      {booking.status==="picked_up"&&<div style={{marginTop:7,padding:10,borderRadius:10,background:"#eff8f5",color:"#176b5e",fontSize:11,fontWeight:700,textAlign:"center"}}>Anda sudah dijemput. Mitra sedang menjemput penumpang lain. Perjalanan menuju kota tujuan dimulai setelah seluruh penumpang aktif dijemput.</div>}
+      {["picked_up","in_transit"].includes(booking.status)&&<div style={{marginTop:8,padding:10,borderRadius:11,background:"#fff8eb",border:"1px solid #f1dfbf"}}>
+        <div style={{fontSize:11,color:"#79511d",lineHeight:1.5}}>Apabila Anda sebenarnya belum dijemput, segera beri tahu RIDE. Laporan akan menahan keberangkatan jadwal bila kendaraan belum berangkat.</div>
+        <button type="button" disabled={travelPickupReportBusyId===Number(booking.id)} onClick={()=>reportNotPickedUp(Number(booking.id))} style={{width:"100%",marginTop:8,border:"1px solid #d99b57",borderRadius:24,padding:"10px",background:"#fff",color:"#96521f",fontSize:12,fontWeight:900,opacity:travelPickupReportBusyId===Number(booking.id)?0.6:1}}>{travelPickupReportBusyId===Number(booking.id)?"Mengirim laporan...":"Saya Belum Dijemput — Laporkan ke RIDE"}</button>
+      </div>}
+
+      {booking.status==="no_show"&&<div style={{marginTop:7,padding:10,borderRadius:10,background:"#fff7f6",color:"#a43c33",fontSize:11,fontWeight:700,textAlign:"center"}}>Mitra mencatat Anda tidak hadir setelah menunggu 5 menit di titik jemput. Hubungi mitra atau admin RIDE jika status ini tidak tepat.</div>}
+      {booking.status==="in_transit"&&<div style={{marginTop:7,fontSize:11,color:"#607487",textAlign:"center"}}>Mitra sedang mengantarkan Anda menuju kota tujuan.</div>}
+      {booking.status==="awaiting_customer_confirmation"&&<div style={{marginTop:8,display:"grid",gap:7}}>
+        <div style={{fontSize:11,color:"#607487",lineHeight:1.45}}>Mitra menyatakan Anda sudah tiba. Pastikan perjalanan benar-benar selesai sebelum mengonfirmasi.</div>
+        <button type="button" disabled={travelConfirmBusyId===Number(booking.id)} onClick={()=>confirmTravelCompletion(Number(booking.id))} style={{width:"100%",border:0,borderRadius:26,padding:"11px 10px",background:"#168b78",color:"#fff",fontSize:13,fontWeight:900,opacity:travelConfirmBusyId===Number(booking.id)?0.65:1}}>{travelConfirmBusyId===Number(booking.id)?"Menyimpan konfirmasi...":"✓  Konfirmasi Perjalanan Selesai"}</button>
+        <button type="button" onClick={()=>{setTravelIssueBookingId(Number(booking.id));setTravelIssueReason("Pengantaran belum selesai");setTravelIssueDescription("");}} style={{width:"100%",border:"1px solid #e3a7a2",borderRadius:26,padding:"10px",background:"#fff7f6",color:"#a43c33",fontSize:12,fontWeight:800}}>Laporkan Masalah</button>
+      </div>}
+      {booking.status==="issue_reported"&&<div style={{marginTop:8,padding:10,borderRadius:10,background:"#fff7f6",color:"#a43c33",fontSize:11,fontWeight:700,lineHeight:1.45}}>Laporan Anda sudah diterima. Pesanan ditahan dan sedang ditinjau admin. Anda tidak perlu mengonfirmasi sampai admin memberikan keputusan.</div>}
+    </div>;
+  };
+  useEffect(() => {
+    void refreshTravelBookings();
+    const timer = window.setInterval(() => { void refreshTravelBookings(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if(travelChatBookingId===null||!selectedTravelChatPaymentReady){setTravelChatMessages([]);setTravelChatLoading(false);return;}
+    let active=true;
+    const load=async()=>{try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{credentials:"include",cache:"no-store"});if(!r.ok)return;const d=await r.json();if(active)setTravelChatMessages(Array.isArray(d.messages)?d.messages:[]);}catch{}};
+    setTravelChatLoading(true);void load().finally(()=>{if(active)setTravelChatLoading(false);});
+    const timer=window.setInterval(()=>{void load();},3500);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[travelChatBookingId,selectedTravelChatPaymentReady]);
+  const sendTravelChatMessage=async()=>{const message=travelChatInput.trim();if(!message||travelChatBookingId===null||travelChatSending||!selectedTravelChatPaymentReady)return;setTravelChatSending(true);try{const r=await fetch("/api/travel/bookings/"+travelChatBookingId+"/messages",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});const d=await r.json();if(r.ok){setTravelChatInput("");setTravelChatMessages(prev=>[...prev,d.message]);}else showToast({icon:"❌",title:"Pesan gagal dikirim",body:d.error||"Silakan coba lagi.",color:"red"});}catch{showToast({icon:"❌",title:"Pesan gagal dikirim",body:"Periksa koneksi internet lalu coba lagi.",color:"red"});}finally{setTravelChatSending(false);}};
+  const renderTravelChatThread=(booking:any,readOnly=travelChatReadOnly)=>travelChatBookingId===Number(booking.id)&&<div style={{borderTop:"1px solid #f0f4f8",background:"#fff"}}>
+    <div style={{height:320,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc"}}>
+      {travelChatLoading&&travelChatMessages.length===0?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Memuat pesan...</div>:travelChatMessages.length===0?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Belum ada pesan</div>:travelChatMessages.map((m:any)=>{
+        const isMe=m.sender_role==="pengguna";
+        return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
+          <div style={{maxWidth:"78%",padding:"9px 13px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:13,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+          <span style={{fontSize:10,color:"#b0bec5"}}>{m.created_at?new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}):""}</span>
+        </div>;
+      })}
+    </div>
+    {readOnly?<div style={{padding:12,borderTop:"1px solid #f0f4f8",background:"#f3f6f8",fontSize:12,color:"#667788",fontWeight:700,textAlign:"center"}}>Pesanan sudah selesai atau tidak aktif. Riwayat chat hanya dapat dibaca.</div>:booking.payment_status!=="paid"?<div style={{padding:12,borderTop:"1px solid #f0f4f8",background:"#eef1f3",fontSize:12,color:"#77848c",fontWeight:700,textAlign:"center"}}>Chat dan telepon aktif setelah pembayaran diverifikasi admin.</div>:<div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
+      <input value={travelChatInput} onChange={e=>setTravelChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&(e.preventDefault(),sendTravelChatMessage())} placeholder="Tulis pesan..." style={{flex:1,padding:"10px 14px",borderRadius:20,border:"1.5px solid #e0e8f0",outline:"none",fontSize:13,background:"#f8fafc"}}/>
+      <button type="button" onClick={sendTravelChatMessage} disabled={!travelChatInput.trim()||travelChatSending||booking.payment_status!=="paid"} style={{width:38,height:38,borderRadius:12,border:"none",background:travelChatInput.trim()&&booking.payment_status==="paid"?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:travelChatInput.trim()&&booking.payment_status==="paid"?"pointer":"not-allowed",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
+    </div>}
+  </div>;
   useEffect(() => { refreshHistory(); }, []);
 
   // Submit rating & ulasan
@@ -1235,8 +1462,8 @@ export default function DashboardPengguna() {
           {/* Sub-tab pills */}
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             {([
-              { id: "aktif" as const, label: "Order Aktif", count: activeOrder ? 1 : 0 },
-              { id: "riwayat" as const, label: "Riwayat Order", count: orderHistory.length },
+              { id: "aktif" as const, label: "Order Aktif", count: (activeOrder ? 1 : 0) + activeTravelBookings.length },
+              { id: "riwayat" as const, label: "Riwayat Order", count: orderHistory.length + travelHistoryBookings.length },
             ]).map(tab => (
               <button key={tab.id} onClick={() => setPesananSubTab(tab.id)}
                 style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 18px", borderRadius: 24, border: pesananSubTab === tab.id ? "none" : "1.5px solid #d0dce8", background: pesananSubTab === tab.id ? "#1a3a5c" : "#fff", color: pesananSubTab === tab.id ? "#fff" : "#7a8a9a", fontWeight: pesananSubTab === tab.id ? 700 : 500, fontSize: 13, cursor: "pointer" }}>
@@ -1248,7 +1475,9 @@ export default function DashboardPengguna() {
 
           {/* Order Aktif */}
           {pesananSubTab === "aktif" && (
-            activeOrder ? (
+            (activeOrder || activeTravelBookings.length > 0) ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {activeOrder && (
               <div>
                 <div onClick={() => navigate(`/order/bengkel?resume=${activeOrder.id}`)}
                   style={{ borderRadius: 18, background: "linear-gradient(135deg, #0d2137 0%, #1a3a5c 100%)", padding: 16, cursor: "pointer", border: "1.5px solid rgba(26,122,106,0.4)", boxShadow: "0 4px 16px rgba(26,58,92,0.25)" }}>
@@ -1289,6 +1518,10 @@ export default function DashboardPengguna() {
                   </div>
                 ) : null}
               </div>
+
+                )}
+                {activeTravelBookings.map((booking: any) => renderTravelBookingCard(booking))}
+              </div>
             ) : (
               <div style={{ textAlign: "center", padding: "56px 24px" }}>
                 <div style={{ fontSize: 52, marginBottom: 12 }}>📋</div>
@@ -1300,7 +1533,7 @@ export default function DashboardPengguna() {
 
           {/* Riwayat Order */}
           {pesananSubTab === "riwayat" && (
-            orderHistory.length === 0 ? (
+            orderHistory.length === 0 && travelHistoryBookings.length === 0 ? (
               <div style={{ textAlign: "center", padding: "56px 24px" }}>
                 <div style={{ fontSize: 52, marginBottom: 12 }}>🗓️</div>
                 <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 6 }}>Belum ada riwayat</div>
@@ -1308,6 +1541,8 @@ export default function DashboardPengguna() {
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                {travelHistoryBookings.map((booking: any) => renderTravelBookingCard(booking, false))}
+
                 {orderHistory.map(o => {
                   const svc = getSvc(o.serviceType);
                   const isOpen = expandedHistoryId === o.id;
@@ -1459,8 +1694,8 @@ export default function DashboardPengguna() {
           {/* Sub-tab pills */}
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             {([
-              { id: "aktif" as const, label: "Chat Aktif", count: activeOrder ? 1 : 0 },
-              { id: "riwayat" as const, label: "Riwayat Chat", count: orderHistory.length },
+              { id: "aktif" as const, label: "Chat Aktif", count: activeChatConversationCount },
+              { id: "riwayat" as const, label: "Riwayat Chat", count: chatHistoryOrders.length + travelHistoryBookings.length },
             ]).map(tab => (
               <button key={tab.id} onClick={() => setChatSubTab(tab.id)}
                 style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 18px", borderRadius: 24, border: chatSubTab === tab.id ? "none" : "1.5px solid #d0dce8", background: chatSubTab === tab.id ? "#1a3a5c" : "#fff", color: chatSubTab === tab.id ? "#fff" : "#7a8a9a", fontWeight: chatSubTab === tab.id ? 700 : 500, fontSize: 13, cursor: "pointer" }}>
@@ -1472,94 +1707,133 @@ export default function DashboardPengguna() {
 
           {/* Chat Aktif */}
           {chatSubTab === "aktif" && (
-            activeOrder ? (
-              <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-                <div style={{ padding: "14px 16px", borderBottom: "1px solid #f0f4f8", display: "flex", alignItems: "center", gap: 10 }}>
-                  <span style={{ fontSize: 18 }}>💬</span>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>Chat dengan Mitra</div>
-                    <div style={{ fontSize: 12, color: "#7a8a9a" }}>#{activeOrder.orderNo}</div>
+            activeOrder || activeTravelBookings.length > 0 ? (
+              <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
+                {activeOrder && (
+                  <div style={{ background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)" }}>
+                    <button type="button" onClick={() => setActiveChatCardExpanded(value => !value)} style={{ width:"100%",padding:"14px 16px",border:"none",background:"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left" }}>
+                      <div style={{ width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:23,flexShrink:0 }}>{getSvc(activeOrder.serviceType ?? "bengkel").emoji}</div>
+                      <div style={{ flex:1,minWidth:0 }}>
+                        <div style={{ display:"flex",alignItems:"center",gap:7,flexWrap:"wrap" }}>
+                          <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{activeOrder.mitraName||"Mitra RIDE"}</span>
+                          <span style={{fontSize:10,background:"#e5f5ef",color:"#1a7a6a",borderRadius:10,padding:"2px 8px",fontWeight:800}}>Aktif</span>
+                        </div>
+                        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3}}>{getSvc(activeOrder.serviceType ?? "bengkel").label} · {activeOrder.vehicleModel||("Pesanan #"+activeOrder.orderNo)}</div>
+                        <div style={{fontSize:11,color:"#9aa5b4",marginTop:2}}>{activeOrder.createdAt?fmtDate(activeOrder.createdAt):("#"+activeOrder.orderNo)}</div>
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{activeChatCardExpanded?"▲":"▼"}</span>
+                    </button>
+                    {activeChatCardExpanded && <>
+                      <div style={{height:320,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:8,background:"#f8fafc",borderTop:"1px solid #f0f4f8"}}>
+                        {chatMsgs.length===0
+                          ?<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#b0bec5",fontSize:13}}>Belum ada pesan</div>
+                          :chatMsgs.map(m=>{
+                            const isMe=m.senderRole==="pengguna";
+                            return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
+                              <div style={{maxWidth:"78%",padding:"9px 13px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:13,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+                              <span style={{fontSize:10,color:"#b0bec5"}}>{new Date(m.createdAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})}</span>
+                            </div>;
+                          })}
+                        <div ref={chatBottomRef}/>
+                      </div>
+                      <div style={{padding:"10px 12px",borderTop:"1px solid #f0f4f8",display:"flex",gap:8}}>
+                        <input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&(e.preventDefault(),sendChat())} placeholder="Tulis pesan..." style={{flex:1,padding:"10px 14px",borderRadius:20,border:"1.5px solid #e0e8f0",outline:"none",fontSize:13,background:"#f8fafc"}}/>
+                        <button onClick={sendChat} disabled={!chatInput.trim()||chatSending} style={{width:38,height:38,borderRadius:12,border:"none",background:chatInput.trim()?"linear-gradient(135deg, #1a7a6a, #1a3a5c)":"#e0e8f0",color:"#fff",fontSize:14,cursor:chatInput.trim()?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center"}}>➤</button>
+                      </div>
+                    </>}
                   </div>
-                  <span style={{ fontSize: 11, background: "#1a7a6a", color: "#fff", borderRadius: 10, padding: "2px 10px", fontWeight: 700 }}>Live</span>
-                </div>
-                <div style={{ height: 320, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc" }}>
-                  {chatMsgs.length === 0
-                    ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
-                    : chatMsgs.map(m => {
-                        const isMe = m.senderRole === "pengguna";
-                        return (
-                          <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                            <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                              {m.message}
-                            </div>
-                            <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                          </div>
-                        );
-                      })
-                  }
-                  <div ref={chatBottomRef} />
-                </div>
-                <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
-                  <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
-                    placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
-                  <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
-                    style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
-                </div>
+                )}
+                {activeTravelBookings.map((booking:any)=>{
+                  const departure=booking.departure_at?new Date(booking.departure_at):booking.created_at?new Date(booking.created_at):null;
+                  const route=(booking.origin||"Kota asal")+" → "+(booking.destination||"Kota tujuan");
+                  const bookingStatus=String(booking.status||"");
+                  const chatEnabled=booking.payment_status==="paid";
+                  const statusLabel=bookingStatus==="pending"?"Menunggu konfirmasi mitra":bookingStatus==="accepted"?"Pesanan diterima":bookingStatus==="pickup_started"?"Mitra menuju lokasi jemput":bookingStatus==="pickup_arrived"?"Mitra sudah tiba di titik jemput":bookingStatus==="picked_up"?"Sudah dijemput":bookingStatus==="in_transit"?"Dalam perjalanan":bookingStatus==="awaiting_customer_confirmation"?"Menunggu konfirmasi selesai":bookingStatus==="issue_reported"?"Sedang ditinjau RIDE":"Chat aktif";
+                  return <div key={"travel-chat-active-"+booking.id} style={{background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
+                    <button type="button" disabled={!chatEnabled} title={chatEnabled?"Buka chat dengan mitra":"Chat aktif setelah pembayaran diverifikasi admin"} onClick={()=>{if(!chatEnabled)return;if(Number(travelChatBookingId)===Number(booking.id)){setTravelChatBookingId(null);return;}setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:"transparent",cursor:chatEnabled?"pointer":"not-allowed",opacity:chatEnabled?1:.78,display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                      <div style={{width:48,height:48,borderRadius:15,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0,overflow:"hidden"}}>
+                        {(booking.driver_photo_url||booking.provider_profile_photo)
+                          ? <img src={booking.driver_photo_url||booking.provider_profile_photo} alt={"Foto mitra "+(booking.provider_name||booking.driver_name||"Travel")} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} />
+                          : <span>🚐</span>}
+                      </div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
+                          <span style={{fontSize:14,fontWeight:800,color:"#1a2a3a"}}>{booking.provider_name||booking.driver_name||"Mitra Travel"}</span>
+                          <span style={{fontSize:10,background:chatEnabled?"#e5f5ef":"#eef1f3",color:chatEnabled?"#1a7a6a":"#77848c",borderRadius:10,padding:"2px 8px",fontWeight:800}}>{chatEnabled?"Travel Aktif":"Menunggu Verifikasi"}</span>
+                        </div>
+                        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{route}</div>
+                        <div style={{fontSize:11,color:"#9aa5b4",marginTop:3}}>{departure?departure.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":("Pesanan #"+booking.booking_code)}</div>
+                        <div style={{fontSize:11,color:chatEnabled?"#168b78":"#7d8991",fontWeight:700,marginTop:3}}>{chatEnabled?statusLabel:"Chat dan telepon aktif setelah admin memverifikasi pembayaran."}</div>
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:800}}>{Number(travelChatBookingId)===Number(booking.id)?"▲":"▼"}</span>
+                    </button>
+                    {chatEnabled?renderTravelChatThread(booking,false):<div style={{padding:"12px 14px",borderTop:"1px solid #f0f4f8",background:"#eef1f3",fontSize:12,color:"#77848c",fontWeight:700,textAlign:"center"}}>Chat dan telepon aktif setelah pembayaran diverifikasi admin.</div>}
+                  </div>;
+                })}
               </div>
             ) : (
-              <div style={{ textAlign: "center", padding: "56px 24px" }}>
-                <div style={{ fontSize: 52, marginBottom: 12 }}>💬</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 6 }}>Tidak ada chat aktif</div>
-                <div style={{ fontSize: 13, color: "#9aa5b4" }}>Chat tersedia saat ada order yang sedang berjalan</div>
+              <div style={{textAlign:"center",padding:"56px 24px"}}>
+                <div style={{fontSize:52,marginBottom:12}}>💬</div>
+                <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a",marginBottom:6}}>Tidak ada chat aktif</div>
+                <div style={{fontSize:13,color:"#9aa5b4"}}>Chat akan muncul setelah pesanan layanan atau Travel berhasil dibuat.</div>
               </div>
             )
           )}
 
           {/* Riwayat Chat */}
           {chatSubTab === "riwayat" && (
-            orderHistory.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "56px 24px" }}>
-                <div style={{ fontSize: 52, marginBottom: 12 }}>🗂️</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 6 }}>Belum ada riwayat chat</div>
-                <div style={{ fontSize: 13, color: "#9aa5b4" }}>Riwayat chat akan muncul di sini setelah order selesai</div>
+            chatHistoryOrders.length===0 && travelHistoryBookings.length===0 ? (
+              <div style={{textAlign:"center",padding:"56px 24px"}}>
+                <div style={{fontSize:52,marginBottom:12}}>🗂️</div>
+                <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a",marginBottom:6}}>Belum ada riwayat chat</div>
+                <div style={{fontSize:13,color:"#9aa5b4"}}>Percakapan akan muncul di sini setelah pesanan selesai, ditolak, dibatalkan, atau no-show.</div>
               </div>
             ) : (
-              <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-                {orderHistory.map((o, i) => {
-                  const svc = getSvc(o.serviceType);
-                  return (
-                    <div key={o.id}>
-                      {i > 0 && <div style={{ height: 1, background: "#f0f4f8" }} />}
-                      <button onClick={() => fetchChatHistory(o.id)} style={{ width: "100%", padding: "14px 16px", border: "none", background: "transparent", cursor: "pointer", display: "flex", gap: 12, alignItems: "center", textAlign: "left" as const }}>
-                        <div style={{ width: 44, height: 44, borderRadius: 14, background: "rgba(26,122,106,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>{svc.emoji}</div>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a" }}>{svc.label}</div>
-                          <div style={{ fontSize: 12, color: "#7a8a9a" }}>{o.vehicleModel} · {fmtDate(o.createdAt)}</div>
-                        </div>
-                        <span style={{ fontSize: 14, color: "#1a7a6a", fontWeight: 700 }}>{chatHistoryOrderId === o.id ? "▲" : "▼"}</span>
-                      </button>
-                      {chatHistoryOrderId === o.id && (
-                        <div style={{ background: "#f8fafc", borderTop: "1px solid #f0f4f8", padding: "10px 14px 14px", maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
-                          {loadingChatHistory
-                            ? <div style={{ textAlign: "center", padding: "20px", color: "#9aa5b4", fontSize: 13 }}>Memuat pesan...</div>
-                            : chatHistoryMsgs.length === 0
-                              ? <div style={{ textAlign: "center", padding: "20px", color: "#9aa5b4", fontSize: 13 }}>Tidak ada pesan tersimpan</div>
-                              : chatHistoryMsgs.map(m => {
-                                  const isMe = m.senderRole === "pengguna";
-                                  return (
-                                    <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                                      <div style={{ maxWidth: "78%", padding: "8px 12px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 12, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                                        {m.message}
-                                      </div>
-                                      <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                                    </div>
-                                  );
-                                })
-                          }
-                        </div>
-                      )}
-                    </div>
-                  );
+              <div style={{background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
+                {chatHistoryOrders.map((o,i)=>{
+                  const svc=getSvc(o.serviceType);
+                  return <div key={"service-chat-history-"+o.id}>
+                    {i>0&&<div style={{height:1,background:"#f0f4f8"}}/>}
+                    <button onClick={()=>fetchChatHistory(o.id)} style={{width:"100%",padding:"14px 16px",border:"none",background:"transparent",cursor:"pointer",display:"flex",gap:12,alignItems:"center",textAlign:"left"}}>
+                      <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>{svc.emoji}</div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:14,fontWeight:700,color:"#1a2a3a"}}>{svc.label}</div>
+                        <div style={{fontSize:12,color:"#7a8a9a"}}>{o.mitraName||"Mitra RIDE"} · {o.vehicleModel||o.orderNo} · {fmtDate(o.createdAt)}</div>
+                        {o.lastMessage&&<div style={{fontSize:11,color:"#9aa5b4",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.lastMessage}</div>}
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:700}}>{chatHistoryOrderId===o.id?"▲":"▼"}</span>
+                    </button>
+                    {chatHistoryOrderId===o.id&&<div style={{background:"#f8fafc",borderTop:"1px solid #f0f4f8",padding:"10px 14px 14px",maxHeight:280,overflowY:"auto",display:"flex",flexDirection:"column",gap:8}}>
+                      {loadingChatHistory?<div style={{textAlign:"center",padding:20,color:"#9aa5b4",fontSize:13}}>Memuat pesan...</div>:chatHistoryMsgs.length===0?<div style={{textAlign:"center",padding:20,color:"#9aa5b4",fontSize:13}}>Tidak ada pesan tersimpan</div>:chatHistoryMsgs.map(m=>{
+                        const isMe=m.senderRole==="pengguna";
+                        return <div key={m.id} style={{display:"flex",flexDirection:"column",alignItems:isMe?"flex-end":"flex-start",gap:2}}>
+                          <div style={{maxWidth:"78%",padding:"8px 12px",borderRadius:isMe?"12px 4px 12px 12px":"4px 12px 12px 12px",background:isMe?"#1a7a6a":"#eef1f5",color:isMe?"#fff":"#1a2a3a",fontSize:12,lineHeight:1.45,whiteSpace:"pre-wrap",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>{m.message}</div>
+                          <span style={{fontSize:10,color:"#b0bec5"}}>{new Date(m.createdAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})}</span>
+                        </div>;
+                      })}
+                    </div>}
+                  </div>;
+                })}
+                {travelHistoryBookings.map((booking:any,index:number)=>{
+                  const departure=booking.departure_at?new Date(booking.departure_at):booking.created_at?new Date(booking.created_at):null;
+                  const route=(booking.origin||"Kota asal")+" → "+(booking.destination||"Kota tujuan");
+                  const isSelected=Number(travelChatBookingId)===Number(booking.id);
+                  return <div key={"travel-chat-history-"+booking.id} style={{borderTop:index===0&&chatHistoryOrders.length===0?"none":"1px solid #f0f4f8"}}>
+                    <button type="button" onClick={()=>{if(Number(travelChatBookingId)===Number(booking.id)){setTravelChatBookingId(null);return;}setTravelChatBookingId(Number(booking.id));setTravelChatInput("");}} style={{width:"100%",padding:"14px 16px",border:0,background:isSelected?"#f7fafb":"transparent",cursor:"pointer",display:"flex",alignItems:"center",gap:12,textAlign:"left"}}>
+                      <div style={{width:44,height:44,borderRadius:14,background:"rgba(26,122,106,0.1)",display:"grid",placeItems:"center",fontSize:22,flexShrink:0,overflow:"hidden"}}>
+                        {(booking.driver_photo_url||booking.provider_profile_photo)
+                          ? <img src={booking.driver_photo_url||booking.provider_profile_photo} alt={"Foto mitra "+(booking.provider_name||booking.driver_name||"Travel")} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} />
+                          : <span>🚐</span>}
+                      </div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:14,fontWeight:700,color:"#1a2a3a"}}>Ride Travel · {booking.provider_name||booking.driver_name||"Mitra Travel"}</div>
+                        <div style={{fontSize:12,color:"#7a8a9a",marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{route}</div>
+                        <div style={{fontSize:11,color:"#9aa5b4",marginTop:3}}>{departure?departure.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})+" · "+departure.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB":("Pesanan #"+booking.booking_code)}</div>
+                      </div>
+                      <span style={{fontSize:14,color:"#1a7a6a",fontWeight:700}}>{isSelected?"▲":"▼"}</span>
+                    </button>
+                    {renderTravelChatThread(booking,true)}
+                  </div>;
                 })}
               </div>
             )
@@ -2339,12 +2613,40 @@ export default function DashboardPengguna() {
         </div>
       )}
 
+
+      {travelIssueBookingId !== null && <div style={{position:"fixed",inset:0,zIndex:7200,background:"rgba(9,25,39,.58)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+        <div style={{width:"100%",maxWidth:520,background:"#fff",borderRadius:20,padding:18,boxShadow:"0 12px 40px rgba(0,0,0,.25)"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}>
+            <div><div style={{fontSize:11,fontWeight:900,letterSpacing:1,color:"#a43c33"}}>PENGAMAN PERJALANAN</div><h3 style={{fontSize:20,fontWeight:900,color:"#173247",margin:"4px 0 0"}}>Laporkan Masalah</h3></div>
+            <button type="button" onClick={()=>setTravelIssueBookingId(null)} aria-label="Tutup laporan" style={{border:0,borderRadius:12,background:"#edf2f5",color:"#344b5b",width:38,height:38,fontSize:22}}>×</button>
+          </div>
+          <p style={{fontSize:12,color:"#687b88",lineHeight:1.5,margin:"10px 0 14px"}}>Pesanan tidak akan ditandai selesai. Admin RIDE akan meninjau laporan dan riwayat perubahan status sebelum mengambil keputusan.</p>
+          <label style={{display:"block",fontSize:12,fontWeight:800,color:"#314b5b"}}>Jenis masalah
+            <select value={travelIssueReason} onChange={e=>setTravelIssueReason(e.target.value)} style={{display:"block",width:"100%",marginTop:6,border:"1px solid #dce5e8",borderRadius:10,padding:11,background:"#fff"}}>
+              <option>Pengantaran belum selesai</option>
+              <option>Tidak sampai di kota tujuan</option>
+              <option>Titik antar tidak sesuai</option>
+              <option>Masalah dengan mitra atau kendaraan</option>
+              <option>Masalah keselamatan atau kondisi darurat</option>
+              <option>Lainnya</option>
+            </select>
+          </label>
+          <label style={{display:"block",fontSize:12,fontWeight:800,color:"#314b5b",marginTop:12}}>Jelaskan masalah
+            <textarea value={travelIssueDescription} onChange={e=>setTravelIssueDescription(e.target.value)} rows={4} placeholder="Jelaskan apa yang terjadi agar admin dapat memeriksa..." style={{display:"block",width:"100%",marginTop:6,border:"1px solid #dce5e8",borderRadius:10,padding:11,resize:"vertical",boxSizing:"border-box"}}/>
+          </label>
+          <div style={{fontSize:10,color:"#81909a",marginTop:5}}>Minimal 10 karakter.</div>
+          <div style={{display:"flex",gap:8,marginTop:16}}>
+            <button type="button" onClick={()=>setTravelIssueBookingId(null)} style={{flex:1,border:0,borderRadius:12,padding:12,background:"#edf2f5",color:"#344b5b",fontWeight:800}}>Kembali</button>
+            <button type="button" disabled={travelIssueDescription.trim().length<10||travelIssueSubmitting} onClick={submitTravelIssue} style={{flex:1,border:0,borderRadius:12,padding:12,background:travelIssueDescription.trim().length>=10&&!travelIssueSubmitting?"#b44139":"#d8b3b0",color:"#fff",fontWeight:900}}>{travelIssueSubmitting?"Mengirim...":"Kirim Laporan"}</button>
+          </div>
+        </div>
+      </div>}
       {/* Bottom nav */}
       <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8ecf0", display: "flex", zIndex: 1000 }}>
         {([
           { id: "beranda" as TabId, icon: "🏠", label: "Beranda", badge: 0 },
-          { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: activeOrder ? 1 : 0 },
-          { id: "chat" as TabId, icon: "💬", label: "Chat", badge: unreadChat > 0 ? unreadChat : (activeOrder ? 1 : 0) },
+          { id: "pesanan" as TabId, icon: "📋", label: "Pesanan", badge: (activeOrder ? 1 : 0) + activeTravelBookings.length },
+          { id: "chat" as TabId, icon: "💬", label: "Chat", badge: Math.max(unreadChat, activeChatConversationCount) },
           { id: "akun" as TabId, icon: "👤", label: "Akun", badge: 0 },
         ]).map(item => {
           const isActive = activeTab === item.id;
@@ -2431,6 +2733,31 @@ export default function DashboardPengguna() {
         </div>
       )}
 
+      {trackingTravelBookingId!==null&&trackingTravelBooking&&<div role="dialog" aria-modal="true" aria-label="Peta perjalanan" onClick={()=>setTrackingTravelBookingId(null)} style={{position:"fixed",inset:0,zIndex:2700,background:"rgba(8,20,32,.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:12}}>
+        <section onClick={event=>event.stopPropagation()} style={{width:"100%",maxWidth:560,maxHeight:"92dvh",overflowY:"auto",background:"#fff",borderRadius:18,padding:14,boxShadow:"0 18px 55px rgba(0,0,0,.3)"}}>
+          {(()=>{
+            const b=trackingTravelBooking;
+            const routeToDestination=["picked_up","in_transit","awaiting_customer_confirmation"].includes(String(b.status||""));
+            const driverPoint=b.driver_live_lat!=null&&b.driver_live_lng!=null?{lat:Number(b.driver_live_lat),lng:Number(b.driver_live_lng)}:null;
+            const pickupPoint=b.pickup_lat!=null&&b.pickup_lng!=null?{lat:Number(b.pickup_lat),lng:Number(b.pickup_lng),address:String(b.pickup_address||"Titik jemput")}:null;
+            const destinationPoint=b.destination_lat!=null&&b.destination_lng!=null?{lat:Number(b.destination_lat),lng:Number(b.destination_lng),address:String(b.destination_address||b.destination||"Kota tujuan")}:null;
+            const routeTarget=routeToDestination?destinationPoint:pickupPoint;
+            const targetLabel=routeToDestination?"kota tujuan":"titik jemput";
+            return <>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:10}}>
+                <div><div style={{fontSize:17,fontWeight:900,color:"#173247"}}>{routeToDestination?"Rute ke Kota Tujuan":"Lokasi Mitra"}</div><div style={{fontSize:12,color:"#70818a",marginTop:3}}>{routeToDestination?"Posisi mitra menuju "+String(b.destination_address||b.destination||"kota tujuan"):"Posisi mitra menuju titik jemput Anda"}</div></div>
+                <button type="button" aria-label="Tutup peta" onClick={()=>setTrackingTravelBookingId(null)} style={{width:38,height:38,border:0,borderRadius:"50%",background:"#eef2f5",color:"#315366",fontSize:23,cursor:"pointer"}}>×</button>
+              </div>
+              <TravelLiveTrackingMap bookingId={Number(b.id)} driver={driverPoint} destination={routeTarget} destinationLabel={targetLabel} driverUpdatedAt={b.driver_live_updated_at||null} height={Math.min(440,Math.round(window.innerHeight*.58))}/>
+            </>;
+          })()}
+        </section>
+      </div>}
+      {travelOrderPhotoPreview&&<div role="dialog" aria-modal="true" aria-label={travelOrderPhotoPreview.alt} onClick={()=>setTravelOrderPhotoPreview(null)} style={{position:"fixed",inset:0,zIndex:2600,background:"rgba(8,20,32,.86)",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+        <button type="button" aria-label="Tutup foto" onClick={()=>setTravelOrderPhotoPreview(null)} style={{position:"absolute",top:"max(18px, env(safe-area-inset-top))",right:18,width:42,height:42,border:0,borderRadius:"50%",background:"rgba(255,255,255,.18)",color:"#fff",fontSize:25,lineHeight:1,cursor:"pointer"}}>×</button>
+        <img src={travelOrderPhotoPreview.src} alt={travelOrderPhotoPreview.alt} onClick={e=>e.stopPropagation()} style={{display:"block",maxWidth:"100%",maxHeight:"82vh",objectFit:"contain",borderRadius:14,boxShadow:"0 12px 40px rgba(0,0,0,.35)"}}/>
+        <div style={{position:"absolute",left:20,right:20,bottom:"max(20px, env(safe-area-inset-bottom))",color:"#fff",fontSize:13,fontWeight:700,textAlign:"center",textShadow:"0 1px 4px rgba(0,0,0,.6)"}}>{travelOrderPhotoPreview.alt}</div>
+      </div>}
       {/* Location Picker Modal */}
       {showLocationPicker && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 2000, display: "flex", flexDirection: "column" }}>

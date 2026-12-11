@@ -190,7 +190,7 @@ export default function Pengguna() {
               </div>
             </div>
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 mb-4">
-              Tindakan ini <strong>tidak dapat dibatalkan</strong>. Seluruh data pengguna ini akan dihapus permanen, termasuk <strong>{confirmDelete.totalOrders} riwayat order</strong>, alamat tersimpan, dan notifikasi. Jika hanya ingin memblokir sementara, gunakan <strong>Suspend</strong>.
+              Tindakan ini <strong>tidak dapat dibatalkan</strong>. Seluruh data akun ini akan dibersihkan di semua layanan RIDE, termasuk <strong>{confirmDelete.totalOrders} riwayat order</strong>, booking Travel/Rental, chat, alamat, dokumen, dan notifikasi. Order dan chat terkait juga akan hilang dari riwayat pihak lain yang terlibat. Jika hanya ingin menonaktifkan sementara, gunakan <strong>Suspend</strong>.
             </div>
             {deleteMut.isError && <div className="mb-3 px-3 py-2 bg-red-50 border border-red-200 rounded-lg text-red-600 text-xs">{(deleteMut.error as any)?.message}</div>}
             <div className="flex gap-2 justify-end">

@@ -89,8 +89,8 @@ router.post("/:orderId", requireAuth, async (req, res) => {
   }
 
   // Chat ditutup setelah order selesai/dibatalkan — tidak bisa kirim pesan lagi.
-  if (order.status === "done" || order.status === "cancelled") {
-    res.status(409).json({ error: "Pesanan sudah selesai/dibatalkan. Chat ditutup." }); return;
+  if (["done", "cancelled", "rejected"].includes(String(order.status))) {
+    res.status(409).json({ error: "Pesanan sudah selesai, ditolak, atau dibatalkan. Chat hanya dapat dibaca." }); return;
   }
 
   // Determine senderRole — frontend MUST send explicit role to avoid ambiguity

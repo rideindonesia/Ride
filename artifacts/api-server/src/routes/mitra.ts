@@ -148,15 +148,7 @@ const upload = multer({
     else cb(new Error("Format file tidak didukung"));
   },
 });
-const uploadProfilePhoto = multer({
-  storage: memStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
-    if (allowed.includes(file.mimetype)) cb(null, true);
-    else cb(new Error("Hanya format gambar yang didukung (jpg, png, webp)"));
-  },
-});
+
 
 function hashPassword(password: string): string {
   const salt = process.env.SESSION_SECRET;
@@ -169,10 +161,32 @@ const uploadFields = upload.fields([
   { name: "selfieKtp", maxCount: 1 },
   { name: "sim", maxCount: 1 },
   { name: "cert", maxCount: 1 },
+  { name: "vehiclePhoto", maxCount: 1 },
 ]);
 
 router.post("/apply", uploadFields, async (req, res) => {
   const { name, email, password, serviceType, operatingCity } = req.body;
+  let applicationDetails: Record<string, unknown> = {};
+  if (req.body.details) {
+    try { applicationDetails = typeof req.body.details === "string" ? JSON.parse(req.body.details) : req.body.details; }
+    catch { res.status(400).json({ error: "Detail pendaftaran tidak valid" }); return; }
+  }
+  if (["travel", "rental"].includes(String(serviceType).toLowerCase())) {
+    const required = serviceType === "travel" ? ["vehicleType", "vehicleBrand", "vehicleModel", "plateNumber", "routes"] : ["vehicleType", "vehicleBrand", "vehicleModel", "plateNumber", "serviceMode"];
+    const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
+    if (missing.length) { res.status(400).json({ error: "Lengkapi data kendaraan dan layanan: " + missing.join(", ") }); return; }
+  }
+  const vehicleServiceType = String(serviceType).toLowerCase();
+  if (["gocar", "ojol"].includes(vehicleServiceType)) {
+    const required = ["vehicleBrand", "vehicleModel", "vehicleColor", "plateNumber"];
+    const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
+    if (missing.length) {
+      res.status(400).json({ error: "Lengkapi data kendaraan wajib: " + missing.join(", ") });
+      return;
+    }
+    applicationDetails.vehicleType = vehicleServiceType === "gocar" ? "Mobil" : "Motor";
+    applicationDetails.plateNumber = String(applicationDetails.plateNumber).trim().toUpperCase();
+  }
   const phone = normalizePhone(req.body.phone ?? "");
 
   if (!name || !req.body.phone || !email || !password || !serviceType || !operatingCity) {
@@ -206,6 +220,17 @@ router.post("/apply", uploadFields, async (req, res) => {
   }
 
   const files = req.files as Record<string, Express.Multer.File[]>;
+  const serviceTypeKey = String(serviceType).toLowerCase();
+  const isVehiclePhotoRequired = ["travel", "rental", "gocar", "ojol"].includes(serviceTypeKey);
+  if (isVehiclePhotoRequired && !files?.vehiclePhoto?.[0]) {
+    const requiredPhotoLabel = serviceTypeKey === "gocar" ? "Foto mobil tampak depan" : serviceTypeKey === "ojol" ? "Foto motor tampak depan" : "Foto kendaraan";
+    res.status(400).json({ error: requiredPhotoLabel + " wajib diunggah." });
+    return;
+  }
+  if (["gocar", "ojol"].includes(serviceTypeKey) && !files?.vehiclePhoto?.[0]?.mimetype?.startsWith("image/")) {
+    res.status(400).json({ error: serviceTypeKey === "gocar" ? "Foto mobil tampak depan harus berupa gambar." : "Foto motor tampak depan harus berupa gambar." });
+    return;
+  }
 
   // Upload dokumen ke Cloudinary
   const uploadDoc = async (field: string, folder: string): Promise<string | null> => {
@@ -214,12 +239,18 @@ router.post("/apply", uploadFields, async (req, res) => {
     try { return await uploadBufferToCloudinary(file.buffer, { folder }); }
     catch (err) { console.error(`Gagal upload ${field}:`, err); return null; }
   };
-  const [ktpUrl, selfieKtpUrl, simUrl, certUrl] = await Promise.all([
+  const [ktpUrl, selfieKtpUrl, simUrl, certUrl, vehiclePhotoUrl] = await Promise.all([
     uploadDoc("ktp", "ride/mitra-docs"),
     uploadDoc("selfieKtp", "ride/mitra-docs"),
     uploadDoc("sim", "ride/mitra-docs"),
     uploadDoc("cert", "ride/mitra-docs"),
+    uploadDoc("vehiclePhoto", "ride/mitra-vehicles"),
   ]);
+  if (isVehiclePhotoRequired && !vehiclePhotoUrl) {
+    res.status(500).json({ error: "Foto kendaraan gagal diunggah. Silakan coba kembali." });
+    return;
+  }
+  if (vehiclePhotoUrl) applicationDetails.vehiclePhotoPath = vehiclePhotoUrl;
 
   const [application] = await db.insert(mitraApplicationsTable).values({
     name,
@@ -232,6 +263,7 @@ router.post("/apply", uploadFields, async (req, res) => {
     simPath: simUrl,
     certPath: certUrl,
     operatingCity,
+    details: applicationDetails,
     status: "pending",
   }).returning({
     id: mitraApplicationsTable.id,
@@ -301,15 +333,13 @@ router.get("/dashboard", requireMitra, async (req, res) => {
   const [userRow] = await db.select({ name: usersTable.name, email: usersTable.email, profilePhotoPath: usersTable.profilePhotoPath, isSuspended: usersTable.isSuspended })
     .from(usersTable).where(eq(usersTable.id, mitraId));
 
-  // Get serviceType from mitra_applications if not in location row
-  let serviceType = locRow?.serviceType ?? null;
-  if (!serviceType) {
-    const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
-      .from(mitraApplicationsTable)
-      .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
-      .limit(1);
-    serviceType = appRow?.serviceType ?? null;
-  }
+  // Registration is the source of truth for a partner's service category.
+  // Location rows may contain an older serviceType from a previous account flow.
+  const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType, selfieKtpPath: mitraApplicationsTable.selfieKtpPath })
+    .from(mitraApplicationsTable)
+    .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
+    .limit(1);
+  const serviceType = appRow?.serviceType ?? locRow?.serviceType ?? null;
 
   // Weekly chart (last 7 days)
   const weeklyRaw = await db.select({
@@ -414,7 +444,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
       .where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
     db.select({ total: sum(platformFeePaymentsTable.amountVerified) })
       .from(platformFeePaymentsTable)
-      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), eq(platformFeePaymentsTable.status, "verified"))),
+      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), eq(platformFeePaymentsTable.status, "verified"), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`)),
     db.select({
       weekEndEpoch: sql<string>`extract(epoch from date_trunc('week', min(${ordersTable.createdAt})) + interval '6 days')`,
     }).from(ordersTable).where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
@@ -440,7 +470,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
 
   res.json({
     name: userRow?.name ?? "",
-    profilePhotoPath: userRow?.profilePhotoPath ?? null,
+    profilePhotoPath: appRow?.selfieKtpPath ?? userRow?.profilePhotoPath ?? null,
     serviceType,
     isOnline: locRow?.isOnline ?? false,
     todayIncome: Number(todayStats?.income) || 0,
@@ -1139,7 +1169,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const [user] = await db.select({
     id: usersTable.id, name: usersTable.name, email: usersTable.email,
-    phone: usersTable.phone, createdAt: usersTable.createdAt,
+    phone: usersTable.phone, profilePhotoPath: usersTable.profilePhotoPath, createdAt: usersTable.createdAt,
   }).from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
   if (!user) { res.status(404).json({ error: "User tidak ditemukan" }); return; }
 
@@ -1159,6 +1189,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
 
   res.json({
     ...user,
+    profilePhotoPath: app?.selfieKtpPath ?? user.profilePhotoPath ?? null,
     documents: {
       ktp: { uploaded: !!app?.ktpPath, status: app?.status ?? "pending" },
       selfieKtp: { uploaded: !!app?.selfieKtpPath, status: app?.status ?? "pending" },
@@ -1201,6 +1232,7 @@ router.get("/chat-history", requireMitra, async (req, res) => {
     .leftJoin(usersTable, eq(ordersTable.penggunaId, usersTable.id))
     .where(and(
       eq(ordersTable.mitraId, mitraId),
+      inArray(ordersTable.status, ["done", "cancelled", "rejected"]),
       sql`exists (select 1 from chat_messages cm where cm.order_id = ${ordersTable.id})`,
     ))
     .orderBy(desc(sql`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`))
@@ -1300,27 +1332,6 @@ router.put("/change-password", requireMitra, async (req, res) => {
   res.json({ ok: true });
 });
 
-// POST /api/mitra/upload-photo — upload foto profil mitra
-router.post("/upload-photo", (req, res, next) => {
-  uploadProfilePhoto.single("photo")(req, res, (err) => {
-    if (err) { res.status(400).json({ error: err.message }); return; }
-    next();
-  });
-}, async (req: any, res) => {
-  const mitraId = getMitraId(req);
-  if (!mitraId) { res.status(401).json({ error: "Belum login" }); return; }
-  if (!req.file) { res.status(400).json({ error: "Tidak ada file yang diunggah" }); return; }
-  let photoUrl: string;
-  try {
-    photoUrl = await uploadBufferToCloudinary(req.file.buffer, { folder: "ride/profile" });
-  } catch (err) {
-    console.error("Gagal upload foto profil mitra ke Cloudinary:", err);
-    res.status(500).json({ error: "Gagal upload foto, coba lagi" }); return;
-  }
-  await db.update(usersTable).set({ profilePhotoPath: photoUrl }).where(eq(usersTable.id, mitraId as number));
-  res.json({ ok: true, photoUrl });
-});
-
 // GET /api/mitra/platform-fee/detail — detail fee, riwayat bayar, dan mingguan
 router.get("/platform-fee/detail", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
@@ -1342,7 +1353,7 @@ router.get("/platform-fee/detail", requireMitra, async (req, res) => {
       .from(ordersTable)
       .where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
     db.select().from(platformFeePaymentsTable)
-      .where(eq(platformFeePaymentsTable.mitraId, mitraId))
+      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`))
       .orderBy(desc(platformFeePaymentsTable.createdAt))
       .limit(30),
   ]);
@@ -1442,9 +1453,10 @@ router.post("/chat/:orderId", requireMitra, async (req, res) => {
   const { message } = req.body;
   if (isNaN(orderId) || !message?.trim()) { res.status(400).json({ error: "Data tidak valid" }); return; }
 
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId })
+  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId, status: ordersTable.status })
     .from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
   if (!order || order.mitraId !== mitraId) { res.status(403).json({ error: "Akses ditolak" }); return; }
+  if (["done", "cancelled", "rejected"].includes(String(order.status))) { res.status(409).json({ error: "Pesanan sudah selesai, ditolak, atau dibatalkan. Chat hanya dapat dibaca." }); return; }
 
   const [msg] = await db.insert(chatMessagesTable).values({
     orderId, senderId: mitraId, senderRole: "mitra", message: message.trim(),
@@ -1463,3 +1475,5 @@ router.post("/chat/:orderId", requireMitra, async (req, res) => {
 });
 
 export default router;
+
+// Trigger production build for Travel/Rental document requirement updates.

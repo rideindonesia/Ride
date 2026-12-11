@@ -135,10 +135,35 @@ const SERVICE_CONFIG: Record<string, {
   goshop:     { emoji: "🛍️", header: "Ride Belanja",       mulai: "🛍️ Mulai Belanja",   selesai: "✅ Belanja Terkirim",  foto: "Foto Bukti Belanja",    jasaLabel: "Biaya Jasa Belanja",       jasaSub: "Ongkos titip belanja",        showSparepart: true,  sparepartLabel: "Biaya Barang",     sparepartSub: "Total belanjaan yang dibeli" },
   gofood:     { emoji: "🍔", header: "Ride Makan",         mulai: "🍔 Mulai Antar",     selesai: "✅ Makanan Terkirim",  foto: "Foto Bukti Pesanan",    jasaLabel: "Biaya Jasa Antar",         jasaSub: "Ongkos kirim makanan",        showSparepart: true,  sparepartLabel: "Biaya Makanan",    sparepartSub: "Total pesanan makanan" },
   ojol:       { emoji: "🏍️", header: "Ride Ojol",          mulai: "🏍️ Mulai",           selesai: "✅ Selesai",           foto: "Foto Bukti",            jasaLabel: "Biaya Jasa",               jasaSub: "Tarif layanan ojol",          showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
+  travel:     { emoji: "🚌", header: "RIDE Travel",         mulai: "🚌 Mulai Perjalanan", selesai: "✅ Perjalanan Selesai", foto: "Foto Bukti Perjalanan", jasaLabel: "Biaya Perjalanan",         jasaSub: "Layanan RIDE Travel",           showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
+  rental:     { emoji: "🚙", header: "RIDE Rental",         mulai: "🚙 Mulai Rental",     selesai: "✅ Rental Selesai",     foto: "Foto Kendaraan",        jasaLabel: "Biaya Rental",             jasaSub: "Layanan RIDE Rental",           showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
 };
 
 function getSvcCfg(serviceType?: string | null) {
-  return SERVICE_CONFIG[serviceType ?? "bengkel"] ?? SERVICE_CONFIG["bengkel"];
+  const key = serviceType?.trim().toLowerCase() ?? "";
+  const aliases: Record<string, string> = {
+    etowing: "towing",
+    cuci_kendaraan: "cuci",
+    pangkas: "barber",
+  };
+  const configured = SERVICE_CONFIG[aliases[key] ?? key];
+  if (configured) return configured;
+
+  const label = key
+    ? key.replace(/[_-]+/g, " ").replace(/\b\w/g, char => char.toUpperCase())
+    : "Mitra RIDE";
+  return {
+    emoji: "🧰",
+    header: label,
+    mulai: "🧰 Mulai Layanan",
+    selesai: "✅ Layanan Selesai",
+    foto: "Foto Bukti Layanan",
+    jasaLabel: "Biaya Jasa",
+    jasaSub: "Biaya layanan",
+    showSparepart: false,
+    sparepartLabel: "",
+    sparepartSub: "",
+  };
 }
 
 function haversineDist(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -189,12 +214,12 @@ function playOrderBeep() {
   } catch { /* ignore — browser may block if no user interaction yet */ }
 }
 
-export default function DashboardMitra() {
+export default function DashboardMitra({ initialTab = "beranda", hideBottomNav = false }: { initialTab?: "beranda" | "pesanan" | "chat" | "akun"; hideBottomNav?: boolean } = {}) {
   usePushNotification(true);
   const { toasts, showToast, removeToast } = useRideToast();
   const [, navigate] = useLocation();
   const [data, setData] = useState<DashData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialTab !== "akun");
   const [chartMode, setChartMode] = useState<"minggu" | "bulan">("minggu");
   const [isOnline, setIsOnline] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
@@ -252,7 +277,7 @@ export default function DashboardMitra() {
 
   // Bottom nav tab
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
-  const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
   // Pesanan sub-tab
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
@@ -287,6 +312,7 @@ export default function DashboardMitra() {
 
   // Chat sub-tab
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
+  const [activeChatCardExpanded, setActiveChatCardExpanded] = useState(true);
 
   // Chat history (Riwayat Pesan per order selesai)
   type ChatMsg = { id: number; senderRole: string; message: string; createdAt: string };
@@ -297,7 +323,7 @@ export default function DashboardMitra() {
   // Akun tab states
   const [openAkunSection, setOpenAkunSection] = useState<string | null>(null);
   type MitraProfileDoc = { uploaded: boolean; status: string };
-  type MitraProfileData = { id: number; name: string; email: string; phone: string | null; createdAt: string; documents: { ktp: MitraProfileDoc; selfieKtp: MitraProfileDoc; sim: MitraProfileDoc; sertifikat: MitraProfileDoc }; operatingCity: string | null; accountStatus: string; totalDoneOrders: number };
+  type MitraProfileData = { id: number; name: string; email: string; phone: string | null; profilePhotoPath: string | null; createdAt: string; documents: { ktp: MitraProfileDoc; selfieKtp: MitraProfileDoc; sim: MitraProfileDoc; sertifikat: MitraProfileDoc }; operatingCity: string | null; accountStatus: string; totalDoneOrders: number };
   const [mitraProfile, setMitraProfile] = useState<MitraProfileData | null>(null);
   const [mCpOld, setMCpOld] = useState(""); const [mCpNew, setMCpNew] = useState(""); const [mCpConfirm, setMCpConfirm] = useState("");
   const [mCpLoading, setMCpLoading] = useState(false);
@@ -305,13 +331,6 @@ export default function DashboardMitra() {
   const [mNotifSettings, setMNotifSettings] = useState(() => {
     try { return JSON.parse(localStorage.getItem("ride-notif-m") ?? "null") ?? { pesanan: true, chat: true, promo: false, ringtone: true }; } catch { return { pesanan: true, chat: true, promo: false, ringtone: true }; }
   });
-
-  // Photo upload mitra
-  const [mPhotoFile, setMPhotoFile] = useState<File | null>(null);
-  const [mPhotoPreview, setMPhotoPreview] = useState<string | null>(null);
-  const [mPhotoUploading, setMPhotoUploading] = useState(false);
-  const [mPhotoMsg, setMPhotoMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const mPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // Keamanan mitra sub-section
   const [mKeamananSub, setMKeamananSub] = useState<string | null>(null);
@@ -346,6 +365,8 @@ export default function DashboardMitra() {
       .then(d => { if (Array.isArray(d?.conversations)) setMChatConvos(d.conversations); })
       .catch(() => {});
   }, []);
+
+  useEffect(() => { if (activeTab === "chat") loadMitraHistory(); }, [activeTab, loadMitraHistory]);
 
   const fetchDashboard = useCallback(async () => {
     try {
@@ -1096,7 +1117,7 @@ export default function DashboardMitra() {
     return () => { cancelled = true; if (st) st.removeEventListener("change", enforce); };
   }, [stopLocationWatch]);
 
-  const serviceLabel = (s: string) => {
+  const serviceLabel = (s?: string | null) => {
     const cfg = getSvcCfg(s);
     return `${cfg.emoji} ${cfg.header}`;
   };
@@ -1113,7 +1134,7 @@ export default function DashboardMitra() {
   }
 
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden", position: "relative" }}>
+    <div style={{ width: "100%", height: hideBottomNav ? "auto" : "100%", minHeight: hideBottomNav ? "0" : "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: hideBottomNav ? "visible" : "hidden", position: "relative" }}>
       <RideToastContainer toasts={toasts} onRemove={removeToast} />
 
       {/* ── GPS Wajib Modal (Mitra) ── */}
@@ -1210,11 +1231,12 @@ export default function DashboardMitra() {
         </div>
       )}
 
+      {!hideBottomNav && <>
       {/* Header */}
       <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 16px", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {/* Back button (non-beranda tabs) */}
-          {activeTab !== "beranda" && (
+          {activeTab !== "beranda" && !hideBottomNav && (
             <button onClick={() => setActiveTab("beranda")} style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: "#fff", flexShrink: 0, letterSpacing: "-1px" }}>
               &lt;-
             </button>
@@ -1228,10 +1250,14 @@ export default function DashboardMitra() {
           <div style={{ flex: 1 }}>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: 500 }}>Dashboard Mitra</div>
             <div style={{ color: "#fff", fontSize: 17, fontWeight: 800, lineHeight: 1.2 }}>{data?.name ?? ""}</div>
-            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType ?? "bengkel")}</div>
+            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType)}</div>
           </div>
-          <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
-           <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
+          {data?.serviceType?.toLowerCase() === "travel" && (
+            <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
+          )}
+          {data?.serviceType?.toLowerCase() === "rental" && (
+            <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
+          )}
           {/* Bell */}
           <div style={{ position: "relative" }}>
             <button
@@ -1295,9 +1321,10 @@ export default function DashboardMitra() {
           )}
         </div>
       </div>
+      </>}
 
       {/* Notification Panel Overlay */}
-      {showNotif && (
+      {!hideBottomNav && showNotif && (
         <div style={{ position: "fixed", inset: 0, zIndex: 400 }} onClick={() => setShowNotif(false)}>
           <div
             onClick={e => e.stopPropagation()}
@@ -1366,7 +1393,7 @@ export default function DashboardMitra() {
       )}
 
       {/* Scrollable content */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "16px 16px 90px" }}>
+      <div style={{ flex: hideBottomNav ? "none" : 1, overflowY: hideBottomNav ? "visible" : "auto", padding: hideBottomNav ? "0 0 12px" : "16px 16px 90px" }}>
 
         {/* ══ BERANDA: mini banners ══ */}
         {activeTab === "beranda" && <>
@@ -2121,10 +2148,10 @@ export default function DashboardMitra() {
           </div>
         )}
 
-        {/* Order Terbaru */}
+        {/* Order Terakhir */}
         {(data?.recentOrders?.length ?? 0) > 0 && (
           <div style={{ background: "#fff", borderRadius: 18, padding: "18px 16px", marginBottom: 16, boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 14 }}>📋 Order Terbaru</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 14 }}>📋 Order Terakhir</div>
             {data!.recentOrders.slice(0, 5).map((o, i) => {
               const dt = new Date(o.createdAt);
               const dtStr = dt.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
@@ -2397,47 +2424,56 @@ export default function DashboardMitra() {
           </div>
 
           {/* Chat Aktif */}
-          {chatSubTab === "aktif" && <div style={{ background: "#fff", borderRadius: 18, marginBottom: 16, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            <div style={{ padding: "14px 16px", borderBottom: "1px solid #f0f4f8", display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 18 }}>💬</span>
-              <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>Chat Aktif</span>
-              {activeOrder && <span style={{ fontSize: 11, background: "#1a7a6a", color: "#fff", borderRadius: 10, padding: "2px 10px", fontWeight: 700 }}>Online</span>}
-            </div>
-            {activeOrder ? (
-              <>
-                <div style={{ height: 300, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc" }}>
-                  {chatMsgs.length === 0
-                    ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
-                    : chatMsgs.map(m => {
-                        const isMe = m.senderRole === "mitra";
-                        return (
-                          <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                            <span style={{ fontSize: 10, fontWeight: 600, color: "#7a8a9a" }}>{isMe ? "Anda" : activeOrder?.penggunaName ?? "Konsumen"}</span>
-                            <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                              {m.message}
+          {chatSubTab === "aktif" && (
+            activeOrder ? (
+              <div style={{ background: "#fff", borderRadius: 18, marginBottom: 16, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
+                <button type="button" onClick={() => setActiveChatCardExpanded(value => !value)} style={{ width: "100%", padding: "14px 16px", border: "none", background: "transparent", cursor: "pointer", display: "flex", gap: 12, alignItems: "center", textAlign: "left" }}>
+                  <div style={{ width: 48, height: 48, borderRadius: 15, background: "rgba(26,122,106,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 23, flexShrink: 0 }}>{getSvcCfg(activeOrder.serviceType ?? "bengkel").emoji}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>{activeOrder.penggunaName ?? "Konsumen"}</span>
+                      <span style={{ fontSize: 10, background: "#e5f5ef", color: "#1a7a6a", borderRadius: 10, padding: "2px 8px", fontWeight: 800 }}>Aktif</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: "#7a8a9a", marginTop: 3 }}>{getSvcCfg(activeOrder.serviceType ?? "bengkel").label} · {activeOrder.vehicleModel || activeOrder.orderNo || ("#" + activeOrder.id)}</div>
+                    <div style={{ fontSize: 11, color: "#9aa5b4", marginTop: 2 }}>{activeOrder.createdAt ? fmtDate(activeOrder.createdAt) : ("Pesanan #" + activeOrder.id)}</div>
+                  </div>
+                  <span style={{ fontSize: 14, color: "#1a7a6a", fontWeight: 800 }}>{activeChatCardExpanded ? "▲" : "▼"}</span>
+                </button>
+                {activeChatCardExpanded && <>
+                  <div style={{ height: 300, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc", borderTop: "1px solid #f0f4f8" }}>
+                    {chatMsgs.length === 0
+                      ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
+                      : chatMsgs.map(m => {
+                          const isMe = m.senderRole === "mitra";
+                          return (
+                            <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
+                              <span style={{ fontSize: 10, fontWeight: 600, color: "#7a8a9a" }}>{isMe ? "Anda" : activeOrder?.penggunaName ?? "Konsumen"}</span>
+                              <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
+                                {m.message}
+                              </div>
+                              <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
                             </div>
-                            <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                          </div>
-                        );
-                      })
-                  }
-                  <div ref={chatBottomRef} />
-                </div>
-                <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
-                  <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
-                    placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
-                  <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
-                    style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
-                </div>
-              </>
+                          );
+                        })
+                    }
+                    <div ref={chatBottomRef} />
+                  </div>
+                  <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
+                    <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
+                      placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
+                    <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
+                      style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
+                  </div>
+                </>}
+              </div>
             ) : (
-              <div style={{ padding: "36px 24px", textAlign: "center", color: "#9aa5b4" }}>
+              <div style={{ background: "#fff", borderRadius: 18, padding: "36px 24px", textAlign: "center", color: "#9aa5b4", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
                 <div style={{ fontSize: 40, marginBottom: 10 }}>💬</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 4 }}>Tidak ada chat aktif</div>
-                <div style={{ fontSize: 12 }}>Chat akan aktif saat Anda menerima dan memproses pesanan</div>
+                <div style={{ fontSize: 12 }}>Chat akan aktif saat pesanan berhasil diterima mitra</div>
               </div>
-            )}
-          </div>}
+            )
+          )}
 
           {/* Riwayat Chat */}
           {chatSubTab === "riwayat" && <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 16 }}>
@@ -2502,55 +2538,31 @@ export default function DashboardMitra() {
           const monthlyFee = (data?.recentOrders ?? []).reduce((s: number, o: any) => s + (o.platformFee ?? 0), 0);
           const monthlyNet = monthlyRevenue - monthlyFee;
           const avgPerOrder = totalOrders > 0 ? Math.round(monthlyNet / totalOrders) : 0;
-          const photoUrl = mPhotoPreview ?? data?.profilePhotoPath ?? null;
-          const svcEmoji: Record<string,string> = { bengkel:"🔧", elektronik:"💡", cuci:"🚿", barber:"✂️", inspeksi:"🔍", towing:"🚛" };
+          const photoUrl = mitraProfile?.profilePhotoPath ?? data?.profilePhotoPath ?? null;
 
           return (
           <div style={{ padding: "0 0 12px" }}>
             {/* ── Hero Profil Mitra ── */}
             <div style={{ background: "linear-gradient(135deg, #0d2137 0%, #1a7a6a 100%)", borderRadius: 22, padding: "24px 18px 20px", marginBottom: 14, boxShadow: "0 4px 16px rgba(0,0,0,0.13)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                <div onClick={() => mPhotoInputRef.current?.click()} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flexShrink: 0, cursor: "pointer" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flexShrink: 0 }}>
                   <div style={{ width: 64, height: 64, borderRadius: 20, background: "rgba(255,255,255,0.18)", border: "2.5px solid rgba(255,255,255,0.35)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 900, color: "#fff", overflow: "hidden", position: "relative" }}>
                     {photoUrl ? <img src={photoUrl} alt="foto" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : (data?.name ?? "M").charAt(0).toUpperCase()}
-                    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "rgba(0,0,0,0.38)", fontSize: 8, color: "#fff", textAlign: "center", padding: "3px 0", fontWeight: 600, letterSpacing: 0 }}>📷</div>
+                    
                   </div>
-                  <div style={{ fontSize: 9, color: "rgba(255,255,255,0.7)", fontWeight: 600, textAlign: "center", lineHeight: 1.2 }}>Ganti<br/>foto</div>
+                  
                 </div>
-                <input ref={mPhotoInputRef} type="file" accept="image/*" style={{ display:"none" }} onChange={e => {
-                  const f = e.target.files?.[0]; if (f) { setMPhotoFile(f); const rd = new FileReader(); rd.onload = ev => setMPhotoPreview(ev.target?.result as string); rd.readAsDataURL(f); }
-                }} />
+                
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{data?.name ?? "Memuat..."}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{mitraProfile?.name ?? data?.name ?? "Mitra RIDE"}</div>
                   <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>
-                    {svcEmoji[data?.serviceType ?? ""] ?? "🔧"} {serviceLabel(data?.serviceType ?? "")} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
+                    {serviceLabel(data?.serviceType)} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
                   </div>
                   <div style={{ display: "inline-flex", alignItems: "center", marginTop: 6, background: sMap.bg, borderRadius: 8, padding: "3px 8px" }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: sMap.color }}>{sMap.label}</span>
                   </div>
                 </div>
               </div>
-              {mPhotoFile && (
-                <div style={{ display:"flex", gap:8, marginTop:10 }}>
-                  <button disabled={mPhotoUploading} onClick={async () => {
-                    if (!mPhotoFile) return; setMPhotoUploading(true); setMPhotoMsg(null);
-                    const fd = new FormData(); fd.append("photo", mPhotoFile);
-                    const r = await fetch(`${BASE}/api/mitra/upload-photo`, { method:"POST", credentials:"include", body:fd }).catch(() => null);
-                    setMPhotoUploading(false);
-                    if (r?.ok) {
-                      const d = await r.json().catch(() => null);
-                      setMPhotoFile(null);
-                      setMPhotoPreview(null);
-                      if (d?.photoUrl) setData((prev: any) => prev ? { ...prev, profilePhotoPath: d.photoUrl } : prev);
-                      setMPhotoMsg({ type:"ok", text:"Foto berhasil diperbarui!" });
-                    } else setMPhotoMsg({ type:"err", text:"Gagal upload foto" });
-                  }} style={{ flex:1, background:"#fff", border:"none", borderRadius:10, padding:"8px 0", fontSize:12, fontWeight:800, color:"#1a7a6a", cursor:"pointer" }}>
-                    {mPhotoUploading ? "Mengupload..." : "Upload Foto"}
-                  </button>
-                  <button onClick={() => { setMPhotoFile(null); setMPhotoPreview(null); }} style={{ flex:1, background:"rgba(255,255,255,0.18)", border:"1px solid rgba(255,255,255,0.3)", borderRadius:10, padding:"8px 0", fontSize:12, fontWeight:700, color:"#fff", cursor:"pointer" }}>Batal</button>
-                </div>
-              )}
-              {mPhotoMsg && <div style={{ fontSize:11, color: mPhotoMsg.type==="ok"?"#a0f0d0":"#ffaaaa", marginTop:6 }}>{mPhotoMsg.text}</div>}
               <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                 {[
                   { val: data?.rating != null ? Number(data.rating).toFixed(1) : "—", label: "Rating" },
@@ -3110,7 +3122,7 @@ export default function DashboardMitra() {
       </div>
 
       {/* Bottom nav — functional */}
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8f0f8", display: "flex", zIndex: 200, paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {!hideBottomNav && <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8f0f8", display: "flex", zIndex: 200, paddingBottom: "env(safe-area-inset-bottom)" }}>
         {([
           { id: "beranda" as const, icon: "🏠", label: "Beranda", badge: 0 },
           { id: "pesanan" as const, icon: "📋", label: "Pesanan", badge: (activeOrder ? 1 : 0) + (incoming ? 1 : 0) },
@@ -3128,7 +3140,7 @@ export default function DashboardMitra() {
             {activeTab === item.id && <div style={{ position: "absolute", bottom: 0, width: 24, height: 3, borderRadius: "3px 3px 0 0", background: "#1a7a6a" }} />}
           </button>
         ))}
-      </div>
+      </div>}
 
     {/* ═══ MODAL PLATFORM FEE ═══ */}
     {feeModalOpen && (

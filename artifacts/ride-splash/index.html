@@ -43,7 +43,9 @@
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch(() => {});
+          navigator.serviceWorker.register('/sw.js?release=ride-travel-search-card-reference-20261207-8', { updateViaCache: 'none' })
+            .then((registration) => registration.update())
+            .catch(() => {});
         });
       }
     </script>
