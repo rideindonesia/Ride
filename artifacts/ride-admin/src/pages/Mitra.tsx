@@ -68,7 +68,7 @@ export default function Mitra() {
   const totalPages = data ? Math.ceil(data.total / 20) : 1;
   const missingTravelStnk = selected?.serviceType === "travel" && !detail?.certPath;
   const vehiclePhotoPath = typeof detail?.details?.vehiclePhotoPath === "string" ? detail.details.vehiclePhotoPath : null;
-  const missingVehiclePhoto = ["travel", "rental"].includes(selected?.serviceType ?? "") && !vehiclePhotoPath;
+  const missingVehiclePhoto = ["travel", "rental", "gocar", "ojol"].includes(selected?.serviceType ?? "") && !vehiclePhotoPath;
   const canApprove = !!detail && !detailLoading && !detailError && !missingTravelStnk && !missingVehiclePhoto;
 
   return (
@@ -246,16 +246,20 @@ export default function Mitra() {
                 {detail?.isSuspended && <span className="px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Disuspend</span>}
               </div>
 
-              {["travel", "rental"].includes(selected.serviceType) && (
+              {["travel", "rental", "gocar", "ojol"].includes(selected.serviceType) && (
                 <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-gray-800">Foto Kendaraan untuk Verifikasi</h3>
+                  <h3 className="text-sm font-semibold text-gray-800">
+                    {selected.serviceType === "gocar" ? "Foto Mobil Tampak Depan" : selected.serviceType === "ojol" ? "Foto Motor Tampak Depan" : "Foto Kendaraan untuk Verifikasi"}
+                  </h3>
                   {vehiclePhotoPath ? (
                     <a href={vehiclePhotoPath} target="_blank" rel="noopener noreferrer" className="block">
-                      <img src={vehiclePhotoPath} alt="Foto kendaraan mitra" className="w-full max-h-72 object-contain rounded-lg bg-white" />
+                      <img src={vehiclePhotoPath} alt={selected.serviceType === "gocar" ? "Foto mobil tampak depan" : selected.serviceType === "ojol" ? "Foto motor tampak depan" : "Foto kendaraan mitra"} className="w-full max-h-72 object-contain rounded-lg bg-white" />
                       <span className="block mt-2 text-center text-xs font-medium text-blue-700">Lihat / Unduh Foto Kendaraan</span>
                     </a>
                   ) : (
-                    <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Foto kendaraan belum tersedia. Persetujuan mitra dinonaktifkan.</p>
+                    <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                      {selected.serviceType === "gocar" ? "Foto mobil tampak depan belum tersedia." : selected.serviceType === "ojol" ? "Foto motor tampak depan belum tersedia." : "Foto kendaraan belum tersedia."} Persetujuan mitra dinonaktifkan.
+                    </p>
                   )}
                 </div>
               )}
@@ -268,7 +272,9 @@ export default function Mitra() {
                     ["Foto KTP", detail?.ktpPath],
                     ["Foto Diri", detail?.selfieKtpPath],
                     ["SIM", detail?.simPath],
-                    [selected.serviceType === "travel" ? "STNK Kendaraan" : selected.serviceType === "rental" ? "Legalitas Badan Usaha" : "Sertifikat", detail?.certPath],
+                    ...(!["gocar", "ojol"].includes(selected.serviceType)
+                      ? [[selected.serviceType === "travel" ? "STNK Kendaraan" : selected.serviceType === "rental" ? "Legalitas Badan Usaha" : "Sertifikat", detail?.certPath] as [string, string | null | undefined][]]
+                      : []),
                   ] as [string, string | null | undefined][]).map(([label, url]) => (
                     <div key={label} className="border border-gray-100 rounded-lg overflow-hidden">
                       <div className="px-2.5 py-1.5 bg-gray-50 text-xs font-medium text-gray-600 border-b border-gray-100">{label}</div>

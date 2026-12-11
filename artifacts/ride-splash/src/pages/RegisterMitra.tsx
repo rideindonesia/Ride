@@ -334,6 +334,8 @@ function Step3({ form, setField, onNext, onBack, submitError, submitting }: { fo
       if (form.serviceType === "rental" && !form.serviceMode.trim()) { setError("Jenis rental wajib diisi"); return; }
     }
     if (form.serviceType === "travel" && !form.certFile) { setError("STNK kendaraan wajib diunggah"); return; }
+    if (form.serviceType === "gocar" && !form.vehiclePhotoFile) { setError("Foto mobil tampak depan wajib diunggah"); return; }
+    if (form.serviceType === "ojol" && !form.vehiclePhotoFile) { setError("Foto motor tampak depan wajib diunggah"); return; }
     setError(null);
     onNext();
   };
@@ -346,7 +348,9 @@ function Step3({ form, setField, onNext, onBack, submitError, submitting }: { fo
       ? [{ key: "certFile" as const, label: "STNK Kendaraan", tag: "STNK", desc: "STNK kendaraan yang didaftarkan (wajib)", required: true, ref: certRef, file: form.certFile }]
       : form.serviceType === "rental"
         ? [{ key: "certFile" as const, label: "Legalitas Badan Usaha", tag: "LEGAL", desc: "NIB atau dokumen legalitas usaha (opsional)", required: false, ref: certRef, file: form.certFile }]
-        : [{ key: "certFile" as const, label: "Sertifikat Keahlian", tag: "Cert", desc: "Sertifikat pendukung (opsional)", required: false, ref: certRef, file: form.certFile }]),
+        : ["gocar", "ojol"].includes(form.serviceType)
+          ? [{ key: "vehiclePhotoFile" as const, label: form.serviceType === "gocar" ? "Foto Mobil Tampak Depan" : "Foto Motor Tampak Depan", tag: form.serviceType === "gocar" ? "MOBIL" : "MOTOR", desc: form.serviceType === "gocar" ? "Foto bagian depan mobil yang jelas" : "Foto bagian depan motor yang jelas", required: true, ref: vehiclePhotoRef, file: form.vehiclePhotoFile }]
+          : [{ key: "certFile" as const, label: "Sertifikat Keahlian", tag: "Cert", desc: "Sertifikat pendukung (opsional)", required: false, ref: certRef, file: form.certFile }]),
   ];
 
   return (
@@ -399,7 +403,7 @@ function Step3({ form, setField, onNext, onBack, submitError, submitting }: { fo
               <div style={{ fontSize: 12, color: "#7a8a9a", fontFamily: "'Inter', sans-serif" }}>{doc.desc}</div>
               {doc.file && <div style={{ fontSize: 11, color: "#1a7a6a", marginTop: 2, fontFamily: "'Inter', sans-serif" }}>✓ {doc.file.name}</div>}
             </div>
-            <input ref={doc.ref} type="file" accept="image/*,application/pdf" style={{ display: "none" }}
+            <input ref={doc.ref} type="file" accept={doc.key === "vehiclePhotoFile" ? "image/*" : "image/*,application/pdf"} style={{ display: "none" }}
               onChange={e => { const f = e.target.files?.[0]; if (f) setField(doc.key, f); }} />
             <button
               onClick={() => doc.ref.current?.click()}

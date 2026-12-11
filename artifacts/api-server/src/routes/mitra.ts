@@ -209,9 +209,15 @@ router.post("/apply", uploadFields, async (req, res) => {
   }
 
   const files = req.files as Record<string, Express.Multer.File[]>;
-  const isTravelRental = ["travel", "rental"].includes(String(serviceType).toLowerCase());
-  if (isTravelRental && !files?.vehiclePhoto?.[0]) {
-    res.status(400).json({ error: "Foto kendaraan wajib diunggah untuk mitra Travel dan Rental." });
+  const serviceTypeKey = String(serviceType).toLowerCase();
+  const isVehiclePhotoRequired = ["travel", "rental", "gocar", "ojol"].includes(serviceTypeKey);
+  if (isVehiclePhotoRequired && !files?.vehiclePhoto?.[0]) {
+    const requiredPhotoLabel = serviceTypeKey === "gocar" ? "Foto mobil tampak depan" : serviceTypeKey === "ojol" ? "Foto motor tampak depan" : "Foto kendaraan";
+    res.status(400).json({ error: requiredPhotoLabel + " wajib diunggah." });
+    return;
+  }
+  if (["gocar", "ojol"].includes(serviceTypeKey) && !files?.vehiclePhoto?.[0]?.mimetype?.startsWith("image/")) {
+    res.status(400).json({ error: serviceTypeKey === "gocar" ? "Foto mobil tampak depan harus berupa gambar." : "Foto motor tampak depan harus berupa gambar." });
     return;
   }
 
@@ -229,7 +235,7 @@ router.post("/apply", uploadFields, async (req, res) => {
     uploadDoc("cert", "ride/mitra-docs"),
     uploadDoc("vehiclePhoto", "ride/mitra-vehicles"),
   ]);
-  if (isTravelRental && !vehiclePhotoUrl) {
+  if (isVehiclePhotoRequired && !vehiclePhotoUrl) {
     res.status(500).json({ error: "Foto kendaraan gagal diunggah. Silakan coba kembali." });
     return;
   }
