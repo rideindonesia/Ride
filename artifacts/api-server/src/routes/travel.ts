@@ -444,14 +444,14 @@ router.get("/catalog", async (req, res) => {
  const rows = await db.execute(sql`SELECT l.*, u.name AS provider_name, COALESCE((SELECT ma.selfie_ktp_path FROM mitra_applications ma WHERE lower(ma.email)=lower(u.email) AND lower(ma.service_type)='travel' ORDER BY ma.created_at DESC LIMIT 1),u.profile_photo_path) AS provider_profile_photo,
  COALESCE((SELECT ROUND(AVG(o.rating)::numeric,1) FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL),0)::numeric(3,1) AS provider_rating,
  (SELECT COUNT(*)::int FROM orders o WHERE o.mitra_id=u.id AND o.status='done' AND o.rating IS NOT NULL) AS provider_rating_count,
- GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0),0)::int AS available_seats,
+ GREATEST((CASE WHEN l.category='charter' THEN 1 ELSE l.seats END)-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0),0)::int AS available_seats,
  COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.name,'photo_url',d.photo_url,'vehicle_photo_url',d.vehicle_photo_url,'vehicle_type',d.vehicle_type,'vehicle_brand',d.vehicle_brand,'vehicle_model',d.vehicle_model,'vehicle_color',d.vehicle_color,'plate_number',d.plate_number) ORDER BY d.name) FROM travel_listing_drivers ld JOIN travel_drivers d ON d.id=ld.driver_id WHERE ld.listing_id=l.id AND d.is_active=true), '[]'::json) AS drivers
  FROM travel_listings l JOIN users u ON u.id=l.provider_id
  WHERE l.is_active=true AND (${category}='' OR l.category=${category})
  AND NOT EXISTS (SELECT 1 FROM travel_schedule_trips t WHERE t.listing_id=l.id AND t.status IN ('in_transit','completed'))
  AND (l.departure_at IS NULL OR l.departure_at > now())
  AND (l.category <> 'charter' OR l.charter_date >= CURRENT_DATE)
- AND (l.category='rental' OR l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)>0)
+ AND (l.category='rental' OR (CASE WHEN l.category='charter' THEN 1 ELSE l.seats END)-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)>0)
  ORDER BY l.departure_at ASC NULLS LAST,l.created_at DESC LIMIT 100`);
  res.json({listings:rows.rows});
 });
@@ -492,10 +492,10 @@ router.post("/listings", async (req,res) => {
    if(v)selectedVehicle={key:vehicleKey,type:v.vehicle_type,brand:v.vehicle_brand,model:v.vehicle_model,color:v.vehicle_color,plate:v.plate_number,photo:v.vehicle_photo_url};
   }
   if(!selectedVehicle)return res.status(400).json({error:"Pilih kendaraan milik Anda yang sudah terdaftar dan disetujui admin."});
-  const recent=await db.execute(sql`SELECT * FROM travel_listings WHERE provider_id=${providerId} AND category=${b.category} AND origin=${b.origin??null} AND destination=${b.destination??null} AND departure_at IS NOT DISTINCT FROM ${b.category==="schedule"&&b.departureAt?new Date(b.departureAt):null} AND charter_date IS NOT DISTINCT FROM ${b.category==="charter"?String(b.charterDate):null}::date AND charter_availability_mode=${b.category==="charter"?String(b.charterAvailabilityMode??"24_hours"):"24_hours"} AND charter_start_time IS NOT DISTINCT FROM ${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterStartTime):null}::time AND charter_end_time IS NOT DISTINCT FROM ${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterEndTime):null}::time AND selected_vehicle_key=${selectedVehicle.key} AND price=${Number(b.price)} AND seats=${Math.max(1,Number(b.seats)||1)} AND created_at>now()-interval '2 minutes' ORDER BY created_at DESC LIMIT 1`);
+  const recent=await db.execute(sql`SELECT * FROM travel_listings WHERE provider_id=${providerId} AND category=${b.category} AND origin=${b.origin??null} AND destination=${b.destination??null} AND departure_at IS NOT DISTINCT FROM ${b.category==="schedule"&&b.departureAt?new Date(b.departureAt):null} AND charter_date IS NOT DISTINCT FROM ${b.category==="charter"?String(b.charterDate):null}::date AND charter_availability_mode=${b.category==="charter"?String(b.charterAvailabilityMode??"24_hours"):"24_hours"} AND charter_start_time IS NOT DISTINCT FROM ${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterStartTime):null}::time AND charter_end_time IS NOT DISTINCT FROM ${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterEndTime):null}::time AND selected_vehicle_key=${selectedVehicle.key} AND price=${Number(b.price)} AND seats=${b.category==="charter"?1:Math.max(1,Number(b.seats)||1)} AND created_at>now()-interval '2 minutes' ORDER BY created_at DESC LIMIT 1`);
   if(recent.rows[0])return res.status(200).json({listing:recent.rows[0],duplicate:true});
  }
- const result=await db.execute(sql`INSERT INTO travel_listings(provider_id,category,vehicle_type,rental_mode,title,description,origin,destination,departure_at,charter_date,charter_availability_mode,charter_start_time,charter_end_time,seats,price,city,selected_vehicle_key,selected_vehicle_type,selected_vehicle_brand,selected_vehicle_model,selected_vehicle_color,selected_vehicle_plate,selected_vehicle_photo_url) VALUES(${providerId},${b.category},${selectedVehicle?.type??b.vehicleType??null},${b.rentalMode??null},${String(b.title).trim()},${b.description??null},${b.origin??null},${b.destination??null},${b.category==="schedule"&&b.departureAt?new Date(b.departureAt):null},${b.category==="charter"?String(b.charterDate):null}::date,${b.category==="charter"?String(b.charterAvailabilityMode??"24_hours"):"24_hours"},${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterStartTime):null}::time,${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterEndTime):null}::time,${Math.max(1,Number(b.seats)||1)},${Number(b.price)},${b.city??null},${selectedVehicle?.key??null},${selectedVehicle?.type??null},${selectedVehicle?.brand??null},${selectedVehicle?.model??null},${selectedVehicle?.color??null},${selectedVehicle?.plate??null},${selectedVehicle?.photo??null}) RETURNING *`);
+ const result=await db.execute(sql`INSERT INTO travel_listings(provider_id,category,vehicle_type,rental_mode,title,description,origin,destination,departure_at,charter_date,charter_availability_mode,charter_start_time,charter_end_time,seats,price,city,selected_vehicle_key,selected_vehicle_type,selected_vehicle_brand,selected_vehicle_model,selected_vehicle_color,selected_vehicle_plate,selected_vehicle_photo_url) VALUES(${providerId},${b.category},${selectedVehicle?.type??b.vehicleType??null},${b.rentalMode??null},${String(b.title).trim()},${b.description??null},${b.origin??null},${b.destination??null},${b.category==="schedule"&&b.departureAt?new Date(b.departureAt):null},${b.category==="charter"?String(b.charterDate):null}::date,${b.category==="charter"?String(b.charterAvailabilityMode??"24_hours"):"24_hours"},${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterStartTime):null}::time,${b.category==="charter"&&b.charterAvailabilityMode==="specific_hours"?String(b.charterEndTime):null}::time,${b.category==="charter"?1:Math.max(1,Number(b.seats)||1)},${Number(b.price)},${b.city??null},${selectedVehicle?.key??null},${selectedVehicle?.type??null},${selectedVehicle?.brand??null},${selectedVehicle?.model??null},${selectedVehicle?.color??null},${selectedVehicle?.plate??null},${selectedVehicle?.photo??null}) RETURNING *`);
  const driverIds=Array.isArray(b.driverIds)?[...new Set(b.driverIds.map(Number).filter((n:number)=>Number.isInteger(n)&&n>0))]:[];
  if(driverIds.length){const owned=await db.execute(sql`SELECT id FROM travel_drivers WHERE provider_id=${providerId} AND is_active=true AND id=ANY(${driverIds})`);if(owned.rows.length!==driverIds.length){await db.execute(sql`DELETE FROM travel_listings WHERE id=${Number(result.rows[0].id)} AND provider_id=${providerId}`);return res.status(400).json({error:"Pilihan driver tidak valid."});}for(const driverId of driverIds)await db.execute(sql`INSERT INTO travel_listing_drivers(listing_id,driver_id) VALUES(${Number(result.rows[0].id)},${driverId}) ON CONFLICT DO NOTHING`);}
  res.status(201).json({listing:result.rows[0]});
@@ -506,11 +506,11 @@ router.get("/provider/listings",async(req,res)=>{
  await ensureTravelTripSafetySchema();
  const rows=await db.execute(sql`
   SELECT l.*,
-   COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)::int AS online_seats,
-   GREATEST(l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0),0)::int AS available_seats,
+   CASE WHEN l.category='charter' THEN (SELECT COUNT(*)::int FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')) ELSE COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)::int END AS online_seats,
+   GREATEST((CASE WHEN l.category='charter' THEN 1 ELSE l.seats END)-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0),0)::int AS available_seats,
    CASE
     WHEN l.departure_at IS NOT NULL AND l.departure_at<=now() THEN 'departed'
-    WHEN l.category<>'rental' AND l.seats-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)<=0 THEN 'full'
+    WHEN l.category<>'rental' AND (CASE WHEN l.category='charter' THEN 1 ELSE l.seats END)-l.offline_seats-COALESCE((SELECT SUM(b.quantity) FROM travel_bookings b WHERE b.listing_id=l.id AND b.status NOT IN ('rejected','cancelled','no_show')),0)<=0 THEN 'full'
     WHEN NOT l.is_active THEN 'closed'
     ELSE 'open'
    END AS schedule_status
@@ -532,7 +532,7 @@ router.post("/bookings",async(req,res)=>{
   await ensureInitialTravelDriverForProvider(providerId);
   await attachProviderDriversToTravelListings(providerId,Number(req.body?.listingId));
  }
- const listingId=Number(req.body?.listingId),quantity=Math.max(1,Math.min(20,Number(req.body?.quantity)||1)),{startDate,endDate,notes}=req.body??{};
+ const listingId=Number(req.body?.listingId);let quantity=Math.max(1,Math.min(20,Number(req.body?.quantity)||1));const {startDate,endDate,notes}=req.body??{};
  const requestedDepartureAt=String(req.body?.requestedDepartureAt??"").trim();
  const [requestedDepartureDate,requestedDepartureTime]=requestedDepartureAt.split("T");
  const driverId=Number(req.body?.driverId)||null,paymentMethod=String(req.body?.paymentMethod??"");
@@ -540,7 +540,7 @@ router.post("/bookings",async(req,res)=>{
  const pickupLat=Number(req.body?.pickupLat),pickupLng=Number(req.body?.pickupLng),destinationLat=Number(req.body?.destinationLat),destinationLng=Number(req.body?.destinationLng);
  if(!["qris","transfer","ewallet"].includes(paymentMethod))return res.status(400).json({error:"Pilih metode pembayaran."});
  const result=await db.transaction(async tx=>{
-  const found=await tx.execute(sql`SELECT * FROM travel_listings WHERE id=${listingId} AND is_active=true FOR UPDATE`);const l:any=found.rows[0];if(!l)return{error:"Layanan tidak tersedia."};
+  const found=await tx.execute(sql`SELECT * FROM travel_listings WHERE id=${listingId} AND is_active=true FOR UPDATE`);const l:any=found.rows[0];if(!l)return{error:"Layanan tidak tersedia."};if(l.category==="charter")quantity=1;
   if(l.category==="charter"){
    const validDate=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(requestedDepartureDate||"");
    const validTime=/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(requestedDepartureTime||"");
@@ -574,7 +574,7 @@ router.post("/bookings",async(req,res)=>{
    const localTime=String(localClock.rows[0]?.local_time||"00:00");
    if(requestedDepartureDate<localToday||(requestedDepartureDate===localToday&&requestedDepartureTime<=localTime))return{error:"Waktu keberangkatan Carter sudah lewat."};
   }
-  if(l.category==="schedule"||l.category==="charter"){const used=await tx.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS used FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN (${ "rejected" },${ "cancelled" },${ "no_show" })`);if(l.category==="schedule"&&l.departure_at&&new Date(l.departure_at)<=new Date())return{error:"Jadwal sudah berangkat dan tidak menerima pesanan."};if(Number(used.rows[0]?.used??0)+Number(l.offline_seats??0)+quantity>Number(l.seats))return{error:"Kapasitas layanan tidak mencukupi. Sebagian kursi sudah terisi offline atau online."};}
+  if(l.category==="schedule"||l.category==="charter"){const used=l.category==="charter"?await tx.execute(sql`SELECT COUNT(*)::int AS used FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN ('rejected','cancelled','no_show')`):await tx.execute(sql`SELECT COALESCE(SUM(quantity),0)::int AS used FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN ('rejected','cancelled','no_show')`);if(l.category==="schedule"&&l.departure_at&&new Date(l.departure_at)<=new Date())return{error:"Jadwal sudah berangkat dan tidak menerima pesanan."};const capacity=l.category==="charter"?1:Number(l.seats);if(Number(used.rows[0]?.used??0)+Number(l.offline_seats??0)+quantity>capacity)return{error:l.category==="charter"?"Carter sudah dipesan oleh penumpang lain dan tidak lagi tersedia.":"Kapasitas layanan tidak mencukupi. Sebagian kursi sudah terisi offline atau online."};}
   if(l.category==="rental"){const conflict=await tx.execute(sql`SELECT COUNT(*)::int AS total FROM travel_bookings WHERE listing_id=${listingId} AND status <> ${"rejected"} AND status <> ${"cancelled"} AND start_date < ${new Date(endDate)} AND end_date > ${new Date(startDate)}`);if(Number(conflict.rows[0]?.total??0)>0)return{error:"Kendaraan sudah dipesan pada rentang tanggal tersebut."};}
   const bookingCode=`RVT${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2,6).toUpperCase()}`;
   const booking=await tx.execute(sql`INSERT INTO travel_bookings(booking_code,listing_id,customer_id,provider_id,driver_id,quantity,start_date,end_date,requested_departure_time,total_amount,payment_method,payment_status,notes,pickup_address,pickup_lat,pickup_lng,destination_address,destination_lat,destination_lng) VALUES(${bookingCode},${listingId},${customerId},${Number(l.provider_id)},${driverId},${quantity},${startDate?new Date(startDate):null},${endDate?new Date(endDate):null},${l.category==="charter"?requestedDepartureTime:null},${Number(l.price)*units},${paymentMethod},${"unpaid"},${notes??null},${l.category==="rental"?null:pickupAddress||null},${l.category==="rental"?null:pickupLat},${l.category==="rental"?null:pickupLng},${l.category==="rental"?null:destinationAddress||null},${l.category==="rental"?null:destinationLat},${l.category==="rental"?null:destinationLng}) RETURNING *`);
@@ -1091,10 +1091,11 @@ router.patch("/provider/listings/:id",async(req,res)=>{
  const listingId=Number(req.params.id);
  if(!Number.isInteger(listingId)||listingId<=0)return res.status(400).json({error:"Nomor jadwal tidak valid."});
  if(typeof req.body?.offlineSeats==="number"){
-  const row=await db.execute(sql`SELECT seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id}`);
+  const row=await db.execute(sql`SELECT category,seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id}`);
   if(!row.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});
-  const seats=Math.max(0,Math.min(Number(row.rows[0].seats),Math.floor(req.body.offlineSeats)));
-  const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=seats THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);
+  const capacity=row.rows[0].category==="charter"?1:Number(row.rows[0].seats);
+  const seats=Math.max(0,Math.min(capacity,Math.floor(req.body.offlineSeats)));
+  const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=${capacity} THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);
   return res.json({listing:r.rows[0]});
  }
  if(req.body?.isActive!==false)return res.status(409).json({error:"Jadwal yang sudah ditutup bersifat permanen dan tidak dapat dibuka kembali. Silakan buat jadwal baru."});
