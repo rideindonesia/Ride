@@ -532,12 +532,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee,
           etaMin,
           photo: od.mitra.profilePhotoPath ?? null,
-od.          vehicleType: od.data.mitra.vehicleType ?? null,
-          vehicleBrand: od.data.mitra.vehicleBrand ?? null,
-          vehicleModel: od.data.mitra.vehicleModel ?? null,
-          vehicleColor: od.data.mitra.vehicleColor ?? null,
-          plateNumber: od.data.mitra.plateNumber ?? null,
-          vehiclePhotoPath: od.data.mitra.vehiclePhotoPath ?? null,
+          vehicleType: od.mitra.vehicleType ?? null,
+          vehicleBrand: od.mitra.vehicleBrand ?? null,
+          vehicleModel: od.mitra.vehicleModel ?? null,
+          vehicleColor: od.mitra.vehicleColor ?? null,
+          plateNumber: od.mitra.plateNumber ?? null,
+          vehiclePhotoPath: od.mitra.vehiclePhotoPath ?? null,
         });
         setOrderStatus("accepted");
       } else if (od.status === "cancelled") {
