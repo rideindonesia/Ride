@@ -126,6 +126,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
     id: number; name: string; lat: number; lng: number; serviceType: string;
     rating: number | null; totalOrders: number; dist: number; callFee: number; etaMin: number;
     photo: string | null;
+    vehicleType?: string | null; vehicleBrand?: string | null; vehicleModel?: string | null;
+    vehicleColor?: string | null; plateNumber?: string | null; vehiclePhotoPath?: string | null;
   };
   const [orderId, setOrderId] = useState<number | null>(null);
   const [orderNo, setOrderNo] = useState("");
@@ -248,6 +250,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee: data.totalAmount ?? 0,
           etaMin,
           photo: data.mitra.profilePhotoPath ?? null,
+          vehicleType: data.mitra.vehicleType ?? null,
+          vehicleBrand: data.mitra.vehicleBrand ?? null,
+          vehicleModel: data.mitra.vehicleModel ?? null,
+          vehicleColor: data.mitra.vehicleColor ?? null,
+          plateNumber: data.mitra.plateNumber ?? null,
+          vehiclePhotoPath: data.mitra.vehiclePhotoPath ?? null,
         });
         setMitraConfirmed(true);
         if (data.trackingPhase === "selesai") {
@@ -524,6 +532,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee,
           etaMin,
           photo: od.mitra.profilePhotoPath ?? null,
+od.          vehicleType: od.data.mitra.vehicleType ?? null,
+          vehicleBrand: od.data.mitra.vehicleBrand ?? null,
+          vehicleModel: od.data.mitra.vehicleModel ?? null,
+          vehicleColor: od.data.mitra.vehicleColor ?? null,
+          plateNumber: od.data.mitra.plateNumber ?? null,
+          vehiclePhotoPath: od.data.mitra.vehiclePhotoPath ?? null,
         });
         setOrderStatus("accepted");
       } else if (od.status === "cancelled") {
@@ -1039,6 +1053,18 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                       </div>
                     </div>
 
+                    {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                      <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 14, background: "#f5f8fb", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                        {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700, marginBottom: 4 }}>KENDARAAN MITRA</div>
+                          <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                          {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                          {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: "flex", marginBottom: 14, borderTop: "1px solid #f0f4f8", paddingTop: 14 }}>
                       <div style={{ flex: 1, paddingRight: 14 }}>
                         <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Biaya</div>
@@ -1210,6 +1236,18 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 </div>
                 <button onClick={() => setChatOpen(o => !o)} style={{ padding: "8px 14px", borderRadius: 10, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>💬 Chat</button>
               </div>
+
+              {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 16, background: "#fff", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                  {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700 }}>KENDARAAN MITRA</div>
+                    <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                    {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                    {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                  </div>
+                </div>
+              )}
 
               {chatOpen && (
                 <div style={{ border: "1.5px solid #e0e8f0", borderRadius: 16, overflow: "hidden", marginBottom: 16 }}>

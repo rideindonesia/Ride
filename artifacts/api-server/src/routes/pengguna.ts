@@ -1,6 +1,6 @@
 // v2 — fix: fetchIncoming clears card when order cancelled
 import { Router } from "express";
-import { db, usersTable, otpCodesTable, mitraLocationsTable, ordersTable, vouchersTable, reportsTable, chatMessagesTable, loginHistoryTable, userAddressesTable, voucherUsageTable, merchantsTable, menuItemsTable } from "@workspace/db";
+import { db, usersTable, otpCodesTable, mitraLocationsTable, mitraApplicationsTable, ordersTable, vouchersTable, reportsTable, chatMessagesTable, loginHistoryTable, userAddressesTable, voucherUsageTable, merchantsTable, menuItemsTable } from "@workspace/db";
 import { eq, and, gt, sql, avg, count, or, desc, asc, aliasedTable, isNull, lt, inArray, SQL } from "drizzle-orm";
 import { RegisterPenggunaBody, VerifyOtpPenggunaBody, ResendOtpPenggunaBody } from "@workspace/api-zod";
 import crypto from "crypto";
@@ -621,17 +621,36 @@ router.get("/orders/:id", async (req, res) => {
   // If accepted, fetch mitra info
   let mitraInfo = null;
   if (order.mitraId) {
-    const [mitraUser] = await db.select({ name: usersTable.name, profilePhotoPath: usersTable.profilePhotoPath })
+    const [mitraUser] = await db.select({ name: usersTable.name, email: usersTable.email, profilePhotoPath: usersTable.profilePhotoPath })
       .from(usersTable).where(eq(usersTable.id, order.mitraId));
     const [mitraLoc] = await db.select({ lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng, speedKmh: mitraLocationsTable.speedKmh, serviceType: mitraLocationsTable.serviceType })
       .from(mitraLocationsTable).where(eq(mitraLocationsTable.userId, order.mitraId));
     const [stats] = await db.select({ rating: avg(ordersTable.rating), totalOrders: count(ordersTable.id) })
       .from(ordersTable).where(and(eq(ordersTable.mitraId, order.mitraId), eq(ordersTable.status, "done")));
 
+    let vehicleDetails: Record<string, string | null> = {};
+    const orderUsesMotorOrCar = order.serviceType === "gocar" || ["goride", "gosend", "goshop", "gofood"].includes(normSvc(order.serviceType));
+    if (orderUsesMotorOrCar && mitraUser?.email) {
+      const [mitraApplication] = await db.select({ details: mitraApplicationsTable.details })
+        .from(mitraApplicationsTable)
+        .where(eq(mitraApplicationsTable.email, mitraUser.email))
+        .limit(1);
+      const details = (mitraApplication?.details ?? {}) as Record<string, unknown>;
+      vehicleDetails = {
+        vehicleType: typeof details.vehicleType === "string" ? details.vehicleType : null,
+        vehicleBrand: typeof details.vehicleBrand === "string" ? details.vehicleBrand : null,
+        vehicleModel: typeof details.vehicleModel === "string" ? details.vehicleModel : null,
+        vehicleColor: typeof details.vehicleColor === "string" ? details.vehicleColor : null,
+        plateNumber: typeof details.plateNumber === "string" ? details.plateNumber : null,
+        vehiclePhotoPath: typeof details.vehiclePhotoPath === "string" ? details.vehiclePhotoPath : null,
+      };
+    }
+
     mitraInfo = {
       id: order.mitraId,
       name: mitraUser?.name ?? "",
       profilePhotoPath: mitraUser?.profilePhotoPath ?? null,
+      ...vehicleDetails,
       lat: mitraLoc?.lat ?? 0,
       lng: mitraLoc?.lng ?? 0,
       speedKmh: mitraLoc?.speedKmh ?? 0,

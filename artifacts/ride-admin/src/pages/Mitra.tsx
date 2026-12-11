@@ -204,11 +204,11 @@ export default function Mitra() {
 
               {detailLoading && <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700">Memuat detail dan dokumen pendaftaran...</div>}
               {detailError && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Gagal memuat detail mitra. Tutup lalu buka kembali detailnya.</div>}
-              {(selected.serviceType === "travel" || selected.serviceType === "rental") && detail && (
+              {["travel", "rental", "gocar", "ojol"].includes(selected.serviceType) && detail && (
                 <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-2">
                   <h3 className="text-sm font-semibold text-gray-800">Detail Pengajuan {selected.serviceType === "travel" ? "Travel" : "Rental"}</h3>
                   {Object.entries(detail?.details ?? {}).map(([key, value]) => (
-                    <div key={key} className="flex justify-between gap-4 text-sm"><span className="text-gray-500">{({vehicleType:"Jenis kendaraan",vehicleBrand:"Merek",vehicleModel:"Model",plateNumber:"Nomor polisi",serviceMode:"Jenis rental",routes:"Rute layanan"} as Record<string,string>)[key] ?? key}</span><span className="font-medium text-gray-800 text-right">{String(value ?? "–")}</span></div>
+                    <div key={key} className="flex justify-between gap-4 text-sm"><span className="text-gray-500">{({vehicleType:"Jenis kendaraan",vehicleBrand:"Merek",vehicleModel:"Model",vehicleColor:"Warna kendaraan",plateNumber:"Nomor polisi",serviceMode:"Jenis rental",routes:"Rute layanan"} as Record<string,string>)[key] ?? key}</span><span className="font-medium text-gray-800 text-right">{String(value ?? "–")}</span></div>
                   ))}
                   {Object.keys(detail?.details ?? {}).length === 0 && <p className="text-xs text-amber-700">Belum ada detail kendaraan pada pengajuan ini.</p>}
                 </div>

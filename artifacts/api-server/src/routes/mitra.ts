@@ -176,6 +176,17 @@ router.post("/apply", uploadFields, async (req, res) => {
     const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
     if (missing.length) { res.status(400).json({ error: "Lengkapi data kendaraan dan layanan: " + missing.join(", ") }); return; }
   }
+  const vehicleServiceType = String(serviceType).toLowerCase();
+  if (["gocar", "ojol"].includes(vehicleServiceType)) {
+    const required = ["vehicleBrand", "vehicleModel", "vehicleColor", "plateNumber"];
+    const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
+    if (missing.length) {
+      res.status(400).json({ error: "Lengkapi data kendaraan wajib: " + missing.join(", ") });
+      return;
+    }
+    applicationDetails.vehicleType = vehicleServiceType === "gocar" ? "Mobil" : "Motor";
+    applicationDetails.plateNumber = String(applicationDetails.plateNumber).trim().toUpperCase();
+  }
   const phone = normalizePhone(req.body.phone ?? "");
 
   if (!name || !req.body.phone || !email || !password || !serviceType || !operatingCity) {

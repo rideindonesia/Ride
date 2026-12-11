@@ -63,6 +63,7 @@ interface FormData {
   vehicleType: string;
   vehicleBrand: string;
   vehicleModel: string;
+  vehicleColor: string;
   plateNumber: string;
   serviceMode: string;
   routes: string;
@@ -88,7 +89,7 @@ const SERVICES = [
 const INITIAL_FORM: FormData = {
   name: "", phone: "", email: "", password: "", confirmPassword: "",
   agreeTerms: false, serviceType: "", ktpFile: null, selfieKtpFile: null,
-  simFile: null, vehiclePhotoFile: null, certFile: null, operatingCity: "", vehicleType: "", vehicleBrand: "", vehicleModel: "", plateNumber: "", serviceMode: "", routes: "",
+  simFile: null, vehiclePhotoFile: null, certFile: null, operatingCity: "", vehicleType: "", vehicleBrand: "", vehicleModel: "", vehicleColor: "", plateNumber: "", serviceMode: "", routes: "",
 };
 
 export default function RegisterMitra() {
@@ -119,6 +120,13 @@ export default function RegisterMitra() {
       // Travel uses the selected province as its operating area; no city is required.
       fd.append("operatingCity", form.serviceType === "travel" ? form.routes : form.operatingCity);
       if (["travel", "rental"].includes(form.serviceType)) fd.append("details", JSON.stringify({ vehicleType: form.serviceType === "travel" ? "Mobil" : form.vehicleType, vehicleBrand: form.vehicleBrand, vehicleModel: form.vehicleModel, plateNumber: form.plateNumber.toUpperCase(), serviceMode: form.serviceMode, routes: form.routes }));
+      if (["gocar", "ojol"].includes(form.serviceType)) fd.append("details", JSON.stringify({
+        vehicleType: form.serviceType === "gocar" ? "Mobil" : "Motor",
+        vehicleBrand: form.vehicleBrand.trim(),
+        vehicleModel: form.vehicleModel.trim(),
+        vehicleColor: form.vehicleColor.trim(),
+        plateNumber: form.plateNumber.trim().toUpperCase(),
+      }));
       if (form.ktpFile) fd.append("ktp", form.ktpFile);
       if (form.selfieKtpFile) fd.append("selfieKtp", form.selfieKtpFile);
       if (form.simFile) fd.append("sim", form.simFile);
@@ -334,6 +342,12 @@ function Step3({ form, setField, onNext, onBack, submitError, submitting }: { fo
       if (form.serviceType === "rental" && !form.serviceMode.trim()) { setError("Jenis rental wajib diisi"); return; }
     }
     if (form.serviceType === "travel" && !form.certFile) { setError("STNK kendaraan wajib diunggah"); return; }
+    if (["gocar", "ojol"].includes(form.serviceType)) {
+      if (!form.vehicleBrand.trim()) { setError("Merek kendaraan wajib diisi"); return; }
+      if (!form.vehicleModel.trim()) { setError("Model / tipe kendaraan wajib diisi"); return; }
+      if (!form.vehicleColor.trim()) { setError("Warna kendaraan wajib diisi"); return; }
+      if (!form.plateNumber.trim()) { setError("Nomor polisi wajib diisi"); return; }
+    }
     if (form.serviceType === "gocar" && !form.vehiclePhotoFile) { setError("Foto mobil tampak depan wajib diunggah"); return; }
     if (form.serviceType === "ojol" && !form.vehiclePhotoFile) { setError("Foto motor tampak depan wajib diunggah"); return; }
     setError(null);
@@ -377,6 +391,26 @@ function Step3({ form, setField, onNext, onBack, submitError, submitting }: { fo
                 </select>
               </Field>
             : <Field label="Jenis Rental *"><Input value={form.serviceMode} onChange={v => setField("serviceMode", v)} placeholder="Lepas kunci / Dengan driver / Keduanya" /></Field>}
+        </Card>
+      )}
+      {["gocar", "ojol"].includes(form.serviceType) && (
+        <Card>
+          <SectionTitle>Data Kendaraan {form.serviceType === "gocar" ? "Mobil" : "Motor"}</SectionTitle>
+          <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 4 }}>
+            Data ini wajib diisi dan akan ditampilkan kepada pengguna saat memesan layanan.
+          </div>
+          <Field label="Merek Kendaraan *">
+            <Input value={form.vehicleBrand} onChange={v => setField("vehicleBrand", v)} placeholder="Toyota, Honda, Yamaha, dll." />
+          </Field>
+          <Field label="Model / Tipe Kendaraan *">
+            <Input value={form.vehicleModel} onChange={v => setField("vehicleModel", v)} placeholder={form.serviceType === "gocar" ? "Avanza, Xenia, Brio, dll." : "Vario, Beat, NMAX, dll."} />
+          </Field>
+          <Field label="Warna Kendaraan *">
+            <Input value={form.vehicleColor} onChange={v => setField("vehicleColor", v)} placeholder="Hitam, putih, merah, dll." />
+          </Field>
+          <Field label="Nomor Polisi *">
+            <Input value={form.plateNumber} onChange={v => setField("plateNumber", v.toUpperCase())} placeholder="KT 1234 BB" />
+          </Field>
         </Card>
       )}
       {["travel", "rental"].includes(form.serviceType) && (
