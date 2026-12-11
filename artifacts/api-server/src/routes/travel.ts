@@ -1091,12 +1091,23 @@ router.patch("/provider/listings/:id",async(req,res)=>{
  const listingId=Number(req.params.id);
  if(!Number.isInteger(listingId)||listingId<=0)return res.status(400).json({error:"Nomor jadwal tidak valid."});
  if(typeof req.body?.offlineSeats==="number"){
-  const row=await db.execute(sql`SELECT category,seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id}`);
-  if(!row.rows.length)return res.status(404).json({error:"Jadwal tidak ditemukan."});
-  const capacity=row.rows[0].category==="charter"?1:Number(row.rows[0].seats);
-  const seats=Math.max(0,Math.min(capacity,Math.floor(req.body.offlineSeats)));
-  const r=await db.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=${capacity} THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);
-  return res.json({listing:r.rows[0]});
+  const result=await db.transaction(async tx=>{
+   const row=await tx.execute(sql`SELECT category,seats FROM travel_listings WHERE id=${listingId} AND provider_id=${id} FOR UPDATE`);
+   if(!row.rows.length)return{error:"Jadwal tidak ditemukan.",status:404};
+   const isCharter=row.rows[0].category==="charter";
+   const capacity=isCharter?1:Number(row.rows[0].seats);
+   if(isCharter){
+    const booked=await tx.execute(sql`SELECT COUNT(*)::int AS online_seats FROM travel_bookings WHERE listing_id=${listingId} AND status NOT IN ('rejected','cancelled','no_show')`);
+    const onlineSeats=Number(booked.rows[0]?.online_seats??0);
+    const requestedOfflineSeats=Math.max(0,Math.floor(req.body.offlineSeats));
+    if(onlineSeats+requestedOfflineSeats>capacity)return{error:"Carter sudah memiliki satu pemesan. Tidak dapat menambahkan penumpang offline.",status:409};
+   }
+   const seats=Math.max(0,Math.min(capacity,Math.floor(req.body.offlineSeats)));
+   const r=await tx.execute(sql`UPDATE travel_listings SET offline_seats=${seats},is_active=CASE WHEN ${seats}>=${capacity} THEN false ELSE is_active END WHERE id=${listingId} AND provider_id=${id} RETURNING *`);
+   return{listing:r.rows[0]};
+  });
+  if("error"in result)return res.status(result.status).json({error:result.error});
+  return res.json({listing:result.listing});
  }
  if(req.body?.isActive!==false)return res.status(409).json({error:"Jadwal yang sudah ditutup bersifat permanen dan tidak dapat dibuka kembali. Silakan buat jadwal baru."});
  const existing=await db.execute(sql`SELECT id,is_active,departure_at FROM travel_listings WHERE id=${listingId} AND provider_id=${id} LIMIT 1`);
