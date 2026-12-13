@@ -234,6 +234,11 @@ export default function DashboardPengguna() {
   const [chatHistoryOrders, setChatHistoryOrders] = useState<any[]>([]);
   const [expandedHistoryId, setExpandedHistoryId] = useState<number | null>(null);
 
+  // Samakan angka di Akun dengan daftar riwayat pada tab Pesanan dan Chat,
+  // termasuk data Ride Travel yang memiliki sumber data terpisah.
+  const totalOrderHistoryCount = orderHistory.length + travelHistoryBookings.length;
+  const totalChatHistoryCount = chatHistoryOrders.length + travelHistoryBookings.length;
+
   // Chat
   type ChatMsg = { id: number; senderRole: string; message: string; createdAt: string };
   const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([]);
@@ -459,7 +464,7 @@ export default function DashboardPengguna() {
     } catch {}
   };
 
-  useEffect(() => { if (activeTab === "chat") void refreshChatHistory(); }, [activeTab]);
+  useEffect(() => { if (activeTab === "chat" || activeTab === "akun") void refreshChatHistory(); }, [activeTab]);
 
   const refreshTravelBookings = async () => {
     try {
@@ -1888,7 +1893,7 @@ export default function DashboardPengguna() {
                 </div>
                 <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                   {[
-                    { val: orderHistory.length, label: "Pesanan" },
+                    { val: totalOrderHistoryCount, label: "Pesanan" },
                     { val: Math.round((orderHistory.reduce((s, o) => s + (o.rating ?? 0), 0) / (orderHistory.filter(o => o.rating).length || 1)) * 10) / 10 || "—", label: "Rating" },
                     { val: profile?.createdAt ? new Date(profile.createdAt).getFullYear() : "—", label: "Bergabung" },
                   ].map(stat => (
@@ -1968,8 +1973,8 @@ export default function DashboardPengguna() {
           <div style={{ background: "#fff", borderRadius: 18, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 10, overflow: "hidden" }}>
             <div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 800, color: "#9aa5b4", letterSpacing: 1, textTransform: "uppercase" as const }}>Aktivitas & Ulasan</div>
             {[
-              { id: "pesanan-menu", icon: "📋", label: "Riwayat Pesanan", sub: `${orderHistory.length} pesanan selesai`, action: () => { setActiveTab("pesanan"); setPesananSubTab("riwayat"); } },
-              { id: "chat-menu", icon: "💬", label: "Riwayat Chat", sub: `${orderHistory.length} percakapan`, action: () => { setActiveTab("chat"); setChatSubTab("riwayat"); } },
+              { id: "pesanan-menu", icon: "📋", label: "Riwayat Pesanan", sub: `${totalOrderHistoryCount} pesanan`, action: () => { setActiveTab("pesanan"); setPesananSubTab("riwayat"); } },
+              { id: "chat-menu", icon: "💬", label: "Riwayat Chat", sub: `${totalChatHistoryCount} percakapan`, action: () => { setActiveTab("chat"); setChatSubTab("riwayat"); } },
             ].map(item => (
               <div key={item.id}>
                 <button onClick={() => item.action()}
@@ -2003,7 +2008,7 @@ export default function DashboardPengguna() {
                   {/* Stats row */}
                   <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
                     <div style={{ flex: 1, background: "#f0faf8", borderRadius: 10, padding: "10px 0", textAlign: "center" as const }}>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: "#1a7a6a" }}>{orderHistory.length}</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: "#1a7a6a" }}>{totalOrderHistoryCount}</div>
                       <div style={{ fontSize: 10, color: "#5a7a6a", marginTop: 2 }}>Total Order</div>
                     </div>
                     <div style={{ flex: 1, background: "#fff9e6", borderRadius: 10, padding: "10px 0", textAlign: "center" as const }}>
