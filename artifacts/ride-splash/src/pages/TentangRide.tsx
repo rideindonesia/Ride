@@ -3,24 +3,13 @@ import { useState } from "react";
 const TEAM = [
   {
     name: "Dira Kurniawan",
-    role: "Founder",
-    sub: "Founder PT Ride Indonesia",
-    desc: "Membangun visi dan inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
+    role: "Founder & CTO",
+    sub: "Founder & CTO PT Ride Indonesia",
+    desc: "Membangun dan memimpin pengembangan teknologi serta inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
     initials: "DK",
     color: "#2563eb",
     bg: "#eff6ff",
     border: "#bfdbfe",
-    photo: "/images/cto-dira-kurniawan.jpg",
-  },
-  {
-    name: "Dira Kurniawan",
-    role: "Chief Technology Officer",
-    sub: "CTO PT Ride Indonesia",
-    desc: "Memimpin pengembangan teknologi dan infrastruktur platform untuk memberikan pengalaman terbaik bagi pengguna",
-    initials: "DK",
-    color: "#ea580c",
-    bg: "#fff7ed",
-    border: "#fed7aa",
     photo: "/images/cto-dira-kurniawan.jpg",
   },
   {
