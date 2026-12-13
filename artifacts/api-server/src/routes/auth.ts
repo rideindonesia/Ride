@@ -125,7 +125,7 @@ router.post("/login", async (req, res) => {
       const app = mitraApp ?? merchantApp;
       if (app?.status === "pending") {
         res.status(403).json({
-          error: "Pendaftaran Anda masih dalam proses review. Kami akan memberi tahu begitu ada keputusan.",
+          error: "Pendaftaran Anda masih dalam proses review.",
         });
         return;
       }
