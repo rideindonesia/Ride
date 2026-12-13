@@ -2,15 +2,15 @@ import { useState } from "react";
 
 const TEAM = [
   {
-    name: "H. Safwana S.E., M.M",
-    role: "Chief Executive Officer",
-    sub: "Founder & CEO PT Ride Indonesia",
-    desc: "Memimpin visi dan inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
-    initials: "HS",
+    name: "Dira Kurniawan",
+    role: "Founder",
+    sub: "Founder PT Ride Indonesia",
+    desc: "Membangun visi dan inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
+    initials: "DK",
     color: "#2563eb",
     bg: "#eff6ff",
     border: "#bfdbfe",
-    photo: null,
+    photo: "/images/cto-dira-kurniawan.jpg",
   },
   {
     name: "Dira Kurniawan",
