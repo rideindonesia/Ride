@@ -21,7 +21,7 @@ const TEAM = [
     color: "#ea580c",
     bg: "#fff7ed",
     border: "#fed7aa",
-    photo: null,
+    photo: "/images/cto-dira-kurniawan.jpg",
   },
   {
     name: "Coming Soon",
@@ -149,9 +149,17 @@ export default function TentangRide() {
                     background: member.bg, border: `2px solid ${member.border}`,
                     display: "flex", alignItems: "center", justifyContent: "center",
                   }}>
-                    <div style={{ fontSize: member.initials.length > 2 ? 18 : 26, fontWeight: 900, color: member.color }}>
-                      {member.initials}
-                    </div>
+                    {member.photo ? (
+                      <img
+                        src={member.photo}
+                        alt={member.name}
+                        style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 14 }}
+                      />
+                    ) : (
+                      <div style={{ fontSize: member.initials.length > 2 ? 18 : 26, fontWeight: 900, color: member.color }}>
+                        {member.initials}
+                      </div>
+                    )}
                   </div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a", marginBottom: 4 }}>{member.name}</div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: member.color, marginBottom: 4 }}>{member.role}</div>
