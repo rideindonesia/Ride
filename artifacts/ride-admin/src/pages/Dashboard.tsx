@@ -201,14 +201,14 @@ export default function Dashboard() {
 
       {/* Ringkasan angka utama */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        <StatCard title="Order Hari Ini" value={stats?.ordersToday ?? "–"} subtitle="Order berstatus selesai" icon={ShoppingBag} color="#1a7a6a" />
-        <StatCard title="Order Bulan Ini" value={stats?.ordersMonth ?? "–"} subtitle="Order berstatus selesai" icon={ShoppingBag} color="#1a3a5c" />
-        <StatCard title="Platform Fee Bulan Ini" value={stats ? rupiahFormat(stats.monthPlatformFee) : "–"} subtitle="Akumulasi fee dari order selesai bulan ini" icon={Wallet} color="#f59e0b" />
-        <StatCard title="Akumulasi Platform Fee" value={stats ? rupiahFormat(stats.totalPlatformFee) : "–"} subtitle={`Dari ${stats?.totalOrders ?? 0} order selesai sepanjang waktu`} icon={Wallet} color="#8b5cf6" />
+        <StatCard title="Order Hari Ini" value={stats?.ordersToday ?? "–"} subtitle="Selesai; tidak termasuk RIDE Travel" icon={ShoppingBag} color="#1a7a6a" />
+        <StatCard title="Order Bulan Ini" value={stats?.ordersMonth ?? "–"} subtitle="Selesai; tidak termasuk RIDE Travel" icon={ShoppingBag} color="#1a3a5c" />
+        <StatCard title="Platform Fee Bulan Ini" value={stats ? rupiahFormat(stats.monthPlatformFee) : "–"} subtitle="Fee order selesai bulan ini; tidak termasuk RIDE Travel" icon={Wallet} color="#f59e0b" />
+        <StatCard title="Akumulasi Fee Order" value={stats ? rupiahFormat(stats.totalPlatformFee) : "–"} subtitle={`Dari ${stats?.totalOrders ?? 0} order selesai; tidak termasuk RIDE Travel`} icon={Wallet} color="#8b5cf6" />
         <StatCard title="Mitra Disetujui" value={stats?.totalMitra ?? "–"} subtitle="Jumlah mitra dengan status disetujui" icon={Wrench} color="#1a7a6a" />
         <StatCard title="Mitra Sedang Online" value={stats?.onlineMitra ?? "–"} subtitle="Sedang aktif menerima pesanan" icon={Activity} color="#22c55e" />
         <StatCard title="Pengguna Terdaftar" value={stats?.totalPengguna ?? "–"} subtitle={`+${stats?.newPenggunaWeek ?? 0} minggu ini`} icon={Users} color="#1a3a5c" />
-        <StatCard title="Order Aktif" value={stats?.activeOrders ?? "–"} subtitle="Menunggu mitra atau sudah diterima" icon={Activity} color="#ec4899" />
+        <StatCard title="Order Aktif" value={stats?.activeOrders ?? "–"} subtitle="Order layanan utama yang masih aktif" icon={Activity} color="#ec4899" />
       </div>
 
       {/* Antrean tindakan admin */}
@@ -262,7 +262,7 @@ export default function Dashboard() {
       {/* Charts row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Selesai — 14 Hari Terakhir</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Selesai — 14 Hari Terakhir (di luar Travel)</h3>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={ordersChart ?? []}>
               <defs>
@@ -281,7 +281,7 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee — 14 Hari Terakhir</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee Order — 14 Hari Terakhir (di luar Travel)</h3>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={revenueChart ?? []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -297,7 +297,7 @@ export default function Dashboard() {
       {/* Charts row 2 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Per Layanan</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Layanan Utama per Jenis Layanan</h3>
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
               <Pie data={byService?.map(s => ({ ...s, name: SERVICE_LABELS[s.serviceType] ?? s.serviceType })) ?? []} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
@@ -309,7 +309,7 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee Per Layanan</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee Order per Jenis Layanan</h3>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={byService?.map(s => ({ ...s, name: SERVICE_LABELS[s.serviceType] ?? s.serviceType })) ?? []} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
