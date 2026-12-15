@@ -216,7 +216,7 @@ export default function Pengguna() {
                         </div>
                         <div className="border-t border-gray-200 pt-2 space-y-1">
                           <p className="text-gray-500">
-                            **Mitra:** <span className="font-semibold text-gray-800">{o.mitraName || "Belum ada mitra ditugaskan"}</span>
+                            <span className="font-semibold">Mitra:</span> <span className="font-semibold text-gray-800">{o.mitraName || "Belum ada mitra ditugaskan"}</span>
                           </p>
                           {o.merchantName && (
                             <p className="text-gray-500">
