@@ -75,17 +75,17 @@ const SERVICES = [
   { id: "bengkel", label: "Bengkel Panggilan (jasa mekanik)", emoji: "🔧" },
   { id: "etowing", label: "E-Towing", emoji: "🚛" },
   { id: "elektronik", label: "Service Elektronik (jasa teknisi)", emoji: "💡" },
-  { id: "laundry", label: "Laundry Panggilan", emoji: "👕" },
-  { id: "cleaning", label: "Cleaning Panggilan", emoji: "🧹" },
-  { id: "bangunan", label: "Tukang Bangunan", emoji: "🏗️" },
   { id: "pangkas", label: "Pangkas Rambut", emoji: "✂️" },
   { id: "cuci_kendaraan", label: "Cuci Kendaraan", emoji: "🚿" },
   { id: "inspeksi", label: "Inspeksi Kendaraan", emoji: "🔍" },
   { id: "ojol", label: "Ride Ojol (Antar Penumpang, Kirim, Belanja & Makan)", emoji: "🏍️" },
   { id: "gocar", label: "Ride Mobil (antar penumpang dalam kota)", emoji: "🚗" },
   { id: "travel", label: "RIDE Travel (travel antar kota)", emoji: "🚌" },
-  { id: "rental", label: "RIDE Rental", emoji: "🚘" },
   { id: "warung", label: "Warung / Makanan", emoji: "🍽️" },
+  { id: "laundry", label: "Laundry Panggilan", emoji: "👕" },
+  { id: "cleaning", label: "Cleaning Panggilan", emoji: "🧹" },
+  { id: "bangunan", label: "Tukang Bangunan", emoji: "🏗️" },
+  { id: "rental", label: "RIDE Rental", emoji: "🚘" },
 ];
 
 const INITIAL_FORM: FormData = {
