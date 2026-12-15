@@ -270,16 +270,25 @@ router.get("/dashboard/chart/by-service", requireAdmin, async (_req, res) => {
 
 // ── Mitra Management ──────────────────────────────────────────────────────────
 
-// GET /api/admin/mitra?status=&search=&page=&limit=
+// GET /api/admin/mitra?status=&serviceType=&search=&page=&limit=
 router.get("/mitra", requireAdmin, async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(50, parseInt(req.query.limit as string) || 20);
   const offset = (page - 1) * limit;
   const status = req.query.status as string | undefined;
+  const serviceType = req.query.serviceType as string | undefined;
   const search = req.query.search as string | undefined;
 
   const baseWhere = [];
   if (status && status !== "all") baseWhere.push(eq(mitraApplicationsTable.status, status));
+  if (serviceType && serviceType !== "all") {
+    const serviceTypes = [...new Set(serviceType.split(",").map(value => value.trim()).filter(Boolean))];
+    if (serviceTypes.length === 1) {
+      baseWhere.push(eq(mitraApplicationsTable.serviceType, serviceTypes[0]));
+    } else if (serviceTypes.length > 1) {
+      baseWhere.push(inArray(mitraApplicationsTable.serviceType, serviceTypes as [string, ...string[]]));
+    }
+  }
   if (search) baseWhere.push(or(ilike(mitraApplicationsTable.name, `%${search}%`), ilike(mitraApplicationsTable.email, `%${search}%`))!);
 
   const [rows, [totalRow]] = await Promise.all([

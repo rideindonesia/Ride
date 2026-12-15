@@ -24,18 +24,64 @@ const STATUS_OPTIONS = [
   { label: "Ditolak", value: "rejected" },
 ];
 
+const MITRA_SERVICE_FILTERS = [
+  { label: "Semua Layanan", value: "all" },
+  { label: "Bengkel", value: "bengkel" },
+  { label: "E-Towing", value: "etowing,towing" },
+  { label: "Elektronik", value: "elektronik" },
+  { label: "Pangkas Rambut", value: "pangkas,barber" },
+  { label: "Cuci Kendaraan", value: "cuci_kendaraan,cuci" },
+  { label: "Inspeksi Kendaraan", value: "inspeksi" },
+  { label: "Ride Ojol", value: "ojol,goride,gosend,goshop,gofood" },
+  { label: "Ride Mobil", value: "gocar" },
+  { label: "RIDE Travel", value: "travel" },
+  { label: "Warung / Makanan", value: "warung" },
+  { label: "Laundry", value: "laundry" },
+  { label: "Cleaning", value: "cleaning" },
+  { label: "Tukang Bangunan", value: "bangunan" },
+  { label: "RIDE Rental", value: "rental" },
+];
+
+const MITRA_SERVICE_LABELS: Record<string, string> = {
+  bengkel: "Bengkel Panggilan",
+  etowing: "E-Towing",
+  towing: "E-Towing",
+  elektronik: "Service Elektronik",
+  pangkas: "Pangkas Rambut",
+  barber: "Pangkas Rambut",
+  cuci_kendaraan: "Cuci Kendaraan",
+  cuci: "Cuci Kendaraan",
+  inspeksi: "Inspeksi Kendaraan",
+  ojol: "Ride Ojol",
+  goride: "Ride Ojol",
+  gosend: "Ride Ojol",
+  goshop: "Ride Ojol",
+  gofood: "Ride Ojol",
+  gocar: "Ride Mobil",
+  travel: "RIDE Travel",
+  warung: "Warung / Makanan",
+  laundry: "Laundry Panggilan",
+  cleaning: "Cleaning Panggilan",
+  bangunan: "Tukang Bangunan",
+  rental: "RIDE Rental",
+};
+
+const mitraServiceLabel = (serviceType: string) =>
+  MITRA_SERVICE_LABELS[serviceType] ?? SERVICE_LABELS[serviceType] ?? serviceType;
+
 export default function Mitra() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [status, setStatus] = useState("all");
+  const [serviceType, setServiceType] = useState("all");
   const [selected, setSelected] = useState<MitraItem | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<MitraItem | null>(null);
   const qc = useQueryClient();
 
   const { data } = useQuery<{ data: MitraItem[]; total: number; page: number; limit: number }>({
-    queryKey: ["admin-mitra", page, search, status],
-    queryFn: () => api.get(`/admin/mitra?page=${page}&limit=20&status=${status}&search=${encodeURIComponent(search)}`),
+    queryKey: ["admin-mitra", page, search, status, serviceType],
+    queryFn: () => api.get(`/admin/mitra?page=${page}&limit=20&status=${status}&serviceType=${encodeURIComponent(serviceType)}&search=${encodeURIComponent(search)}`),
   });
 
   const { data: detail, isLoading: detailLoading, isError: detailError } = useQuery<MitraDetail>({
@@ -102,6 +148,28 @@ export default function Mitra() {
         </div>
       </div>
 
+      {/* Service filter — independent from application status filter */}
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3">
+        <p className="text-xs font-semibold text-gray-500 mb-2">Filter Layanan</p>
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {MITRA_SERVICE_FILTERS.map(service => (
+            <button
+              key={service.value}
+              onClick={() => { setServiceType(service.value); setPage(1); }}
+              aria-pressed={serviceType === service.value}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border whitespace-nowrap shrink-0",
+                serviceType === service.value
+                  ? "bg-[#1a7a6a] text-white border-[#1a7a6a]"
+                  : "bg-white text-gray-600 border-gray-200 hover:border-[#1a7a6a]"
+              )}
+            >
+              {service.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -122,7 +190,7 @@ export default function Mitra() {
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-xs font-medium">
-                      {SERVICE_LABELS[m.serviceType] ?? m.serviceType}
+                      {mitraServiceLabel(m.serviceType)}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{m.operatingCity}</td>
@@ -189,7 +257,7 @@ export default function Mitra() {
               {/* Info grid */}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 {[
-                  ["Layanan", SERVICE_LABELS[selected.serviceType] ?? selected.serviceType],
+                  ["Layanan", mitraServiceLabel(selected.serviceType)],
                   ["Kota Operasi", selected.operatingCity],
                   ["No. HP", selected.phone],
                   ["Terdaftar", formatDate(selected.createdAt)],
