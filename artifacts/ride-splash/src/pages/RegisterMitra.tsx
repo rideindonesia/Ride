@@ -69,6 +69,8 @@ interface FormData {
   routes: string;
 }
 
+const COMING_SOON_SERVICE_IDS = new Set(["laundry", "cleaning", "bangunan", "rental"]);
+
 const SERVICES = [
   { id: "bengkel", label: "Bengkel Panggilan (jasa mekanik)", emoji: "🔧" },
   { id: "etowing", label: "E-Towing", emoji: "🚛" },
@@ -279,6 +281,10 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
 
   const handleNext = () => {
     if (!form.serviceType) { setError("Pilih satu layanan"); return; }
+    if (COMING_SOON_SERVICE_IDS.has(form.serviceType)) {
+      setError("Layanan ini belum tersedia dan akan segera hadir.");
+      return;
+    }
     setError(null);
     onNext();
   };
@@ -288,24 +294,38 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
       <SectionTitle>Pilih Layanan yang Dikuasai</SectionTitle>
       <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 16 }}>Pilih 1 layanan untuk akun mitra Anda</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
-        {SERVICES.map(svc => (
-          <button
-            key={svc.id}
-            onClick={() => setField("serviceType", svc.id)}
-            style={{
-              padding: "16px 8px", borderRadius: 14,
-              border: form.serviceType === svc.id ? "2.5px solid #1a7a6a" : "2px solid #e0eaf0",
-              background: form.serviceType === svc.id ? "rgba(26,122,106,0.07)" : "#fff",
-              cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
-              transition: "all 0.15s",
-            }}
-          >
-            <span style={{ fontSize: 32 }}>{svc.emoji}</span>
-            <span style={{ fontSize: 12, fontWeight: 600, color: form.serviceType === svc.id ? "#1a7a6a" : "#1a2a3a", fontFamily: "'Inter', sans-serif", textAlign: "center", lineHeight: 1.3 }}>
-              {svc.label}
-            </span>
-          </button>
-        ))}
+        {SERVICES.map(svc => {
+          const isComingSoon = COMING_SOON_SERVICE_IDS.has(svc.id);
+          const isSelected = !isComingSoon && form.serviceType === svc.id;
+          return (
+            <button
+              key={svc.id}
+              type="button"
+              disabled={isComingSoon}
+              aria-disabled={isComingSoon}
+              onClick={() => { if (!isComingSoon) setField("serviceType", svc.id); }}
+              style={{
+                padding: "16px 8px", borderRadius: 14,
+                border: isComingSoon ? "2px solid #d1d5db" : isSelected ? "2.5px solid #1a7a6a" : "2px solid #e0eaf0",
+                background: isComingSoon ? "#e5e7eb" : isSelected ? "rgba(26,122,106,0.07)" : "#fff",
+                cursor: isComingSoon ? "not-allowed" : "pointer",
+                opacity: isComingSoon ? 0.72 : 1,
+                display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
+                transition: "all 0.15s",
+              }}
+            >
+              <span style={{ fontSize: 32, filter: isComingSoon ? "grayscale(1)" : "none", opacity: isComingSoon ? 0.65 : 1 }}>{svc.emoji}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: isComingSoon ? "#6b7280" : isSelected ? "#1a7a6a" : "#1a2a3a", fontFamily: "'Inter', sans-serif", textAlign: "center", lineHeight: 1.3 }}>
+                {svc.label}
+              </span>
+              {isComingSoon && (
+                <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: 0.35, color: "#6b7280", background: "#d1d5db", borderRadius: 6, padding: "4px 6px", textAlign: "center" }}>
+                  SEGERA HADIR
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
       {form.serviceType === "warung" && (
         <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: 12, background: "rgba(26,122,106,0.08)", border: "1px solid rgba(26,122,106,0.2)", fontSize: 13, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", lineHeight: 1.5 }}>
