@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, usersTable, ordersTable, otpCodesTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable } from "@workspace/db";
+import { db, usersTable, ordersTable, otpCodesTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable, travelBookingsTable, travelListingsTable } from "@workspace/db";
 import { eq, and, or, desc, asc, sql, count, sum, ilike, gte, lte, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
@@ -655,13 +655,18 @@ router.get("/pengguna", requireAdmin, async (req, res) => {
     db.select({ c: count() }).from(usersTable).where(and(...whereClause as [any, ...any[]])),
   ]);
 
-  // Get order counts
+  // Count both standard service orders and dedicated Travel/Rental bookings.
   const userIds = rows.map(r => r.id);
   let orderCounts: Record<number, number> = {};
   if (userIds.length > 0) {
-    const counts = await db.select({ penggunaId: ordersTable.penggunaId, c: count() })
-      .from(ordersTable).where(inArray(ordersTable.penggunaId, userIds as [number, ...number[]])).groupBy(ordersTable.penggunaId);
+    const [counts, travelCounts] = await Promise.all([
+      db.select({ penggunaId: ordersTable.penggunaId, c: count() })
+        .from(ordersTable).where(inArray(ordersTable.penggunaId, userIds as [number, ...number[]])).groupBy(ordersTable.penggunaId),
+      db.select({ penggunaId: travelBookingsTable.customerId, c: count() })
+        .from(travelBookingsTable).where(inArray(travelBookingsTable.customerId, userIds as [number, ...number[]])).groupBy(travelBookingsTable.customerId),
+    ]);
     for (const c of counts) orderCounts[c.penggunaId] = Number(c.c);
+    for (const c of travelCounts) orderCounts[c.penggunaId] = (orderCounts[c.penggunaId] ?? 0) + Number(c.c);
   }
 
   res.json({ data: rows.map(r => ({ ...r, totalOrders: orderCounts[r.id] ?? 0 })), total: Number(totalRow.c), page, limit });
@@ -670,10 +675,52 @@ router.get("/pengguna", requireAdmin, async (req, res) => {
 // GET /api/admin/pengguna/:id
 router.get("/pengguna/:id", requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "ID pengguna tidak valid" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) { res.status(404).json({ error: "Pengguna tidak ditemukan" }); return; }
-  const orders = await db.select({ id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType, status: ordersTable.status, totalAmount: ordersTable.totalAmount, createdAt: ordersTable.createdAt })
-    .from(ordersTable).where(eq(ordersTable.penggunaId, id)).orderBy(desc(ordersTable.createdAt)).limit(20);
+
+  const [serviceOrders, travelBookings] = await Promise.all([
+    db.select({
+      id: ordersTable.id,
+      orderNo: ordersTable.orderNo,
+      serviceType: ordersTable.serviceType,
+      status: ordersTable.status,
+      totalAmount: ordersTable.totalAmount,
+      createdAt: ordersTable.createdAt,
+      mitraName: usersTable.name,
+      mitraEmail: usersTable.email,
+      mitraPhone: usersTable.phone,
+      merchantName: merchantsTable.name,
+    })
+      .from(ordersTable)
+      .leftJoin(usersTable, eq(ordersTable.mitraId, usersTable.id))
+      .leftJoin(merchantsTable, eq(ordersTable.merchantId, merchantsTable.id))
+      .where(eq(ordersTable.penggunaId, id))
+      .orderBy(desc(ordersTable.createdAt))
+      .limit(20),
+    db.select({
+      id: travelBookingsTable.id,
+      orderNo: travelBookingsTable.bookingCode,
+      serviceType: travelListingsTable.category,
+      status: travelBookingsTable.status,
+      totalAmount: travelBookingsTable.totalAmount,
+      createdAt: travelBookingsTable.createdAt,
+      mitraName: usersTable.name,
+      mitraEmail: usersTable.email,
+      mitraPhone: usersTable.phone,
+      merchantName: sql<string | null>`NULL`,
+    })
+      .from(travelBookingsTable)
+      .innerJoin(travelListingsTable, eq(travelBookingsTable.listingId, travelListingsTable.id))
+      .leftJoin(usersTable, eq(travelBookingsTable.providerId, usersTable.id))
+      .where(eq(travelBookingsTable.customerId, id))
+      .orderBy(desc(travelBookingsTable.createdAt))
+      .limit(20),
+  ]);
+  const orders = [...serviceOrders, ...travelBookings]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 20);
+
   res.json({ ...user, passwordHash: undefined, orders });
 });
 

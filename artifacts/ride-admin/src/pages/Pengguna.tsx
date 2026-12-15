@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, formatDate, rupiahFormat } from "@/lib/api";
+import { api, formatDate, rupiahFormat, SERVICE_LABELS, STATUS_LABELS } from "@/lib/api";
 import { Search, Eye, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,50 @@ interface PenggunaItem {
   id: number; name: string; email: string; phone: string;
   isSuspended: boolean; createdAt: string; totalOrders: number;
 }
+
+const USER_SERVICE_LABELS: Record<string, string> = {
+  bengkel: "Bengkel Panggilan",
+  etowing: "E-Towing",
+  towing: "E-Towing",
+  elektronik: "Service Elektronik",
+  pangkas: "Pangkas Rambut",
+  barber: "Pangkas Rambut",
+  cuci_kendaraan: "Cuci Kendaraan",
+  cuci: "Cuci Kendaraan",
+  inspeksi: "Inspeksi Kendaraan",
+  ojol: "Ride Ojol",
+  goride: "Ride Ojek",
+  gocar: "Ride Mobil",
+  gosend: "Ride Kirim",
+  goshop: "Ride Belanja",
+  gofood: "Ride Makan",
+  travel: "RIDE Travel",
+  schedule: "RIDE Travel",
+  charter: "RIDE Travel",
+  rental: "RIDE Rental",
+  warung: "Ride Makan",
+  ride_auto: "Ride Auto",
+  ride_service: "Ride Service",
+  ride_wash: "Ride Wash",
+  ride_barber: "Ride Barber",
+  ride_inspection: "Ride Inspection",
+  ride_towing: "Ride Towing",
+};
+
+const userServiceLabel = (serviceType: string) =>
+  USER_SERVICE_LABELS[serviceType] ?? SERVICE_LABELS[serviceType] ?? serviceType;
+
+const userOrderStatusLabel = (status: string) =>
+  STATUS_LABELS[status] ?? ({
+    completed: "Selesai",
+    rejected: "Ditolak",
+    cancelled: "Dibatalkan",
+    no_show: "Tidak hadir",
+    in_transit: "Dalam perjalanan",
+    awaiting_customer_confirmation: "Menunggu konfirmasi pengguna",
+    issue_reported: "Ada laporan masalah",
+    pending_verification: "Menunggu verifikasi",
+  } as Record<string, string>)[status] ?? status;
 
 export default function Pengguna() {
   const [page, setPage] = useState(1);
@@ -158,13 +202,28 @@ export default function Pengguna() {
                   <h3 className="text-sm font-semibold text-gray-700 mb-2">Order Terbaru</h3>
                   <div className="space-y-1.5">
                     {detail.orders.slice(0, 5).map((o: any) => (
-                      <div key={o.id} className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2 text-xs">
-                        <span className="font-mono text-gray-600">{o.orderNo}</span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-gray-500">{rupiahFormat(o.totalAmount ?? 0)}</span>
-                          <span className={cn("px-2 py-0.5 rounded-full font-medium", o.status === "done" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600")}>
-                            {o.status === "done" ? "Selesai" : o.status}
+                      <div key={`${o.serviceType}-${o.id}`} className="bg-gray-50 rounded-lg px-3 py-3 text-xs space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-gray-800">{userServiceLabel(o.serviceType)}</span>
+                          <span className={cn("px-2 py-0.5 rounded-full font-medium", ["done", "completed"].includes(o.status) ? "bg-green-100 text-green-700" : ["rejected", "cancelled"].includes(o.status) ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-600")}>
+                            {userOrderStatusLabel(o.status)}
                           </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-gray-500">
+                          <span className="font-mono">No. {o.orderNo}</span>
+                          <span>{o.createdAt ? formatDate(o.createdAt) : "-"}</span>
+                          <span className="font-semibold text-gray-700">{rupiahFormat(o.totalAmount ?? 0)}</span>
+                        </div>
+                        <div className="border-t border-gray-200 pt-2 space-y-1">
+                          <p className="text-gray-500">
+                            **Mitra:** <span className="font-semibold text-gray-800">{o.mitraName || "Belum ada mitra ditugaskan"}</span>
+                          </p>
+                          {o.merchantName && (
+                            <p className="text-gray-500">
+                              Warung: <span className="font-semibold text-gray-800">{o.merchantName}</span>
+                            </p>
+                          )}
+                          {o.mitraPhone && <p className="text-gray-400">No. HP mitra: {o.mitraPhone}</p>}
                         </div>
                       </div>
                     ))}
