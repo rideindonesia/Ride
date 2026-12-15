@@ -204,8 +204,9 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
 
   const [[ordersToday], [ordersWeek], [ordersMonth], [totalOrders],
-         [totalPlatformFee], [weekFee], [monthFee], [pendingMitra], [totalMitra],
-         [totalPengguna], [newPenggunaWeek], [activeOrders], [onlineMitra]] = await Promise.all([
+         [totalPlatformFee], [weekFee], [monthFee], [pendingMitra], [pendingWarung],
+         [pendingFeePayments], [unresolvedTickets], [totalMitra], [totalPengguna],
+         [newPenggunaWeek], [activeOrders], [onlineMitra]] = await Promise.all([
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, todayStart))),
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, weekStart))),
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, monthStart))),
@@ -214,6 +215,9 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
     db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, weekStart))),
     db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, monthStart))),
     db.select({ c: count() }).from(mitraApplicationsTable).where(eq(mitraApplicationsTable.status, "pending")),
+    db.select({ c: count() }).from(merchantApplicationsTable).where(eq(merchantApplicationsTable.status, "pending")),
+    db.select({ c: count() }).from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.status, "pending")),
+    db.select({ c: count() }).from(reportsTable).where(inArray(reportsTable.status, ["open", "in_progress"])),
     db.select({ c: count() }).from(mitraApplicationsTable).where(eq(mitraApplicationsTable.status, "approved")),
     db.select({ c: count() }).from(usersTable).where(and(eq(usersTable.role, "pengguna"), eq(usersTable.isAdmin, false))),
     db.select({ c: count() }).from(usersTable).where(and(eq(usersTable.role, "pengguna"), gte(usersTable.createdAt, weekStart))),
@@ -230,6 +234,9 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
     weekPlatformFee: Number(weekFee.total ?? 0),
     monthPlatformFee: Number(monthFee.total ?? 0),
     pendingMitra: Number(pendingMitra.c),
+    pendingWarung: Number(pendingWarung.c),
+    pendingFeePayments: Number(pendingFeePayments.c),
+    unresolvedTickets: Number(unresolvedTickets.c),
     totalMitra: Number(totalMitra.c),
     onlineMitra: Number(onlineMitra.c),
     totalPengguna: Number(totalPengguna.c),
