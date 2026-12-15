@@ -64,6 +64,24 @@ const SERVICE_GROUPS: { title: string; ids: string[] }[] = [
 ];
 
 const SERVICES = [...ACTIVE_SERVICES, ...COMING_SOON_SERVICES];
+const SERVICE_SEARCH_KEYWORDS: Record<string, string> = {
+  ride_auto: "bengkel servis kendaraan mobil motor",
+  ride_service: "elektronik tv kulkas ac perbaikan",
+  ride_wash: "cuci kendaraan mobil motor",
+  ride_barber: "barber pangkas rambut potong rambut",
+  ride_inspection: "inspeksi cek kendaraan",
+  ride_towing: "towing derek mobil mogok",
+  ride_goride: "ojek motor antar jemput",
+  ride_gocar: "mobil antar jemput taksi",
+  ride_gosend: "kirim paket kurir barang",
+  ride_goshop: "belanja titip beli",
+  ride_gofood: "makanan pesan makan food",
+  ride_travel: "travel antar kota perjalanan",
+  ride_rental: "rental sewa mobil",
+  ride_laundry: "laundry cuci pakaian",
+  ride_cleaning: "cleaning bersih rumah",
+  ride_repair: "bangunan konstruksi perbaikan",
+};
 
 interface OnlineMitra {
   id: number;
@@ -199,6 +217,11 @@ export default function DashboardPengguna() {
     serviceType?: string; createdAt?: string;
   }>(null);
   const [showAllServices, setShowAllServices] = useState(false);
+  const [serviceSearchQuery, setServiceSearchQuery] = useState("");
+  const normalizedServiceSearch = serviceSearchQuery.trim().toLocaleLowerCase("id-ID");
+  const visibleServices = normalizedServiceSearch
+    ? SERVICES.filter(service => `${service.label} ${SERVICE_SEARCH_KEYWORDS[service.id] ?? ""}`.toLocaleLowerCase("id-ID").includes(normalizedServiceSearch))
+    : SERVICES;
 
   // Tab navigation
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
@@ -1282,8 +1305,21 @@ export default function DashboardPengguna() {
 
         {/* Search bar */}
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,255,255,0.12)", borderRadius: 14, padding: "12px 16px", backdropFilter: "blur(4px)", border: "1px solid rgba(255,255,255,0.15)" }}>
-          <span style={{ fontSize: 16, color: "rgba(255,255,255,0.5)" }}>🔍</span>
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 14 }}>Cari layanan yang kamu butuhkan...</span>
+          <span style={{ fontSize: 16, color: "rgba(255,255,255,0.7)" }}>🔍</span>
+          <input
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            aria-label="Cari layanan yang kamu butuhkan"
+            value={serviceSearchQuery}
+            onChange={event => setServiceSearchQuery(event.target.value)}
+            placeholder="Cari layanan yang kamu butuhkan..."
+            style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: "#fff", fontSize: 14, padding: 0, fontFamily: "inherit" }}
+          />
+          {serviceSearchQuery.length > 0 && (
+            <button type="button" aria-label="Hapus pencarian" onClick={() => setServiceSearchQuery("")} style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.85)", fontSize: 18, padding: "0 2px", cursor: "pointer" }}>×</button>
+          )}
         </div>
       </div>}
 
@@ -1300,7 +1336,7 @@ export default function DashboardPengguna() {
             <button onClick={() => setShowAllServices(true)} style={{ background: "none", border: "none", color: "#1a7a6a", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Lihat Semua</button>
           </div>
           <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 4 }}>
-            {SERVICES.map(s => {
+            {visibleServices.length > 0 ? visibleServices.map(s => {
               const route = SERVICE_ROUTES[s.id];
               const isComingSoon = COMING_SOON_SERVICES.some(cs => cs.id === s.id);
               return (
@@ -1315,7 +1351,9 @@ export default function DashboardPengguna() {
                   <div style={{ fontSize: 11, fontWeight: 600, color: "#1a2a3a", textAlign: "center", lineHeight: 1.3 }}>{s.label}</div>
                 </div>
               );
-            })}
+            }) : (
+              <div style={{ color: "#9aa5b4", fontSize: 12, padding: "12px 4px" }}>Layanan tidak ditemukan. Coba kata kunci lain.</div>
+            )}
           </div>
         </div>
 
