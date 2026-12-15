@@ -151,44 +151,21 @@ function AdminTaskCard({
 
 interface Stats {
   ordersToday: number; ordersWeek: number; ordersMonth: number; totalOrders: number;
-  totalPlatformFee: number; weekPlatformFee: number; monthPlatformFee: number; pendingMitra: number;
+  totalPlatformFee: number; weekPlatformFee: number; monthPlatformFee: number;
+  pendingMitra: number; pendingWarung: number; pendingFeePayments: number; unresolvedTickets: number;
   totalMitra: number; onlineMitra: number; totalPengguna: number; newPenggunaWeek: number; activeOrders: number;
 }
 
 export default function Dashboard() {
   useAdminSocket();
-  const { data: stats } = useQuery<Stats>({ queryKey: ["dashboard-stats"], queryFn: () => api.get("/admin/dashboard/stats") });
+  const { data: stats, isError: statsError } = useQuery<Stats>({
+    queryKey: ["dashboard-stats"],
+    queryFn: () => api.get("/admin/dashboard/stats"),
+    refetchInterval: 30000,
+  });
   const { data: ordersChart } = useQuery<{ date: string; count: number }[]>({ queryKey: ["chart-orders"], queryFn: () => api.get("/admin/dashboard/chart/orders") });
   const { data: revenueChart } = useQuery<{ date: string; revenue: number }[]>({ queryKey: ["chart-revenue"], queryFn: () => api.get("/admin/dashboard/chart/revenue") });
   const { data: byService } = useQuery<{ serviceType: string; count: number; fee: number }[]>({ queryKey: ["chart-service"], queryFn: () => api.get("/admin/dashboard/chart/by-service") });
-
-  // Ringkasan antrean admin. Semua memakai endpoint baca yang sudah tersedia.
-  const pendingMitraQuery = useQuery<{ total: number }>({
-    queryKey: ["admin-task-pending-mitra"],
-    queryFn: () => api.get("/admin/mitra?page=1&limit=1&status=pending"),
-    refetchInterval: 30000,
-  });
-  const pendingWarungQuery = useQuery<{ applications: unknown[] }>({
-    queryKey: ["admin-task-pending-warung"],
-    queryFn: () => api.get("/admin/merchant-applications?status=pending"),
-    refetchInterval: 30000,
-  });
-  const pendingFeePaymentsQuery = useQuery<{ id: number }[]>({
-    queryKey: ["admin-task-pending-fee-payments"],
-    queryFn: () => api.get("/admin/keuangan/fee-payments?status=pending"),
-    refetchInterval: 30000,
-  });
-  const unresolvedTicketsQuery = useQuery<number>({
-    queryKey: ["admin-task-unresolved-tickets"],
-    queryFn: async () => {
-      const [open, inProgress] = await Promise.all([
-        api.get<{ total: number }>("/admin/reports?status=open&page=1&limit=1"),
-        api.get<{ total: number }>("/admin/reports?status=in_progress&page=1&limit=1"),
-      ]);
-      return (open.total ?? 0) + (inProgress.total ?? 0);
-    },
-    refetchInterval: 30000,
-  });
 
   const fmtD = (d: string) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 
@@ -223,32 +200,32 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <AdminTaskCard
             title="Verifikasi Mitra"
-            count={pendingMitraQuery.data?.total}
-            error={pendingMitraQuery.isError}
+            count={stats?.pendingMitra}
+            error={statsError}
             description="Pendaftaran mitra menunggu keputusan."
             href="/mitra"
             icon={Wrench}
           />
           <AdminTaskCard
             title="Pendaftaran Warung"
-            count={pendingWarungQuery.data?.applications?.length}
-            error={pendingWarungQuery.isError}
+            count={stats?.pendingWarung}
+            error={statsError}
             description="Lamaran warung yang belum diproses."
             href="/warung"
             icon={Store}
           />
           <AdminTaskCard
             title="Setoran Platform Fee"
-            count={pendingFeePaymentsQuery.data?.length}
-            error={pendingFeePaymentsQuery.isError}
+            count={stats?.pendingFeePayments}
+            error={statsError}
             description="Bukti pembayaran mitra menunggu verifikasi."
             href="/keuangan"
             icon={CreditCard}
           />
           <AdminTaskCard
             title="Keluhan & Tiket"
-            count={unresolvedTicketsQuery.data}
-            error={unresolvedTicketsQuery.isError}
+            count={stats?.unresolvedTickets}
+            error={statsError}
             description="Laporan yang belum dinyatakan selesai."
             href="/tiket"
             icon={MessageSquareWarning}
