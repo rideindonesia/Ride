@@ -947,26 +947,61 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   };
 
   const acceptOrder = async (orderId: number) => {
-    await fetch(`${BASE}/api/mitra/orders/${orderId}/accept`, { method: "PATCH" });
-    const current = incoming;
-    setIncoming(null);
-    if (current) {
-      setActiveOrder(current);
-      setChatMsgs([]);
-      setChatOpen(false);
-      setMitraPhase("diterima");
-      joinOrderRoom(orderId);
-      // Re-fetch setelah server hitung callFee (totalAmount) berdasarkan jarak GPS
-      setTimeout(() => { fetchActiveOrder(); }, 1500);
+    try {
+      const res = await fetch(`${BASE}/api/mitra/orders/${orderId}/accept`, { method: "PATCH", credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) {
+        setIncoming(null);
+        showToast({
+          icon: "⚠️",
+          title: "Order belum berhasil diterima",
+          body: data.error || "Order mungkin sudah diterima mitra lain atau akun Anda sedang memiliki order aktif.",
+          color: "red",
+        });
+        await fetchActiveOrder();
+        await fetchIncoming();
+        fetchDashboard();
+        return;
+      }
+
+      const current = incoming;
+      setIncoming(null);
+      if (current) {
+        setActiveOrder(current);
+        setChatMsgs([]);
+        setChatOpen(false);
+        setMitraPhase("diterima");
+        joinOrderRoom(orderId);
+        // Refresh data order dan biaya setelah server mengonfirmasi penerimaan.
+        setTimeout(() => { fetchActiveOrder(); }, 1500);
+      }
+      pushNotif({ type: "system", icon: "✅", title: "Pesanan Diterima", body: "Anda telah menerima pesanan. Segera menuju lokasi pelanggan." });
+      fetchDashboard();
+    } catch {
+      showToast({ icon: "⚠️", title: "Koneksi bermasalah", body: "Status penerimaan belum dapat dipastikan. Memeriksa ulang pesanan…", color: "red" });
+      await fetchActiveOrder();
+      await fetchIncoming();
+      fetchDashboard();
     }
-    pushNotif({ type: "system", icon: "✅", title: "Pesanan Diterima", body: "Anda telah menerima pesanan. Segera menuju lokasi pelanggan." });
-    fetchDashboard();
   };
 
   const rejectOrder = async (orderId: number) => {
-    await fetch(`${BASE}/api/mitra/orders/${orderId}/reject`, { method: "PATCH" });
-    setIncoming(null);
-    pushNotif({ type: "system", icon: "❌", title: "Pesanan Ditolak", body: "Pesanan telah ditolak dan dikembalikan ke antrian." });
+    try {
+      const res = await fetch(`${BASE}/api/mitra/orders/${orderId}/reject`, { method: "PATCH", credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) {
+        showToast({ icon: "⚠️", title: "Order belum berhasil ditolak", body: data.error || "Pesanan tidak lagi tersedia.", color: "red" });
+        await fetchIncoming();
+        return;
+      }
+      seenOrderIds.current.add(orderId);
+      setIncoming(null);
+      pushNotif({ type: "system", icon: "❌", title: "Pesanan Ditolak", body: "Pesanan tetap tersedia bagi mitra lain yang sesuai." });
+      await fetchIncoming();
+    } catch {
+      showToast({ icon: "⚠️", title: "Koneksi bermasalah", body: "Gagal menolak pesanan. Silakan coba lagi.", color: "red" });
+      await fetchIncoming();
+    }
   };
 
   const completeOrder = async () => {

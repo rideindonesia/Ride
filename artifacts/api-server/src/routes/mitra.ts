@@ -606,11 +606,13 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
   const radiusClause = (locRow.lat != null && locRow.lng != null)
     ? sql`(${ordersTable.pickupLat} IS NULL OR ${ordersTable.pickupLng} IS NULL OR (6371 * 2 * asin(sqrt(power(sin(radians(${ordersTable.pickupLat} - ${locRow.lat}) / 2), 2) + cos(radians(${locRow.lat})) * cos(radians(${ordersTable.pickupLat})) * power(sin(radians(${ordersTable.pickupLng} - ${locRow.lng}) / 2), 2)))) <= ${ORDER_RADIUS_KM})`
     : sql`true`;
+  const notRejectedByThisMitra = sql`NOT (COALESCE(${ordersTable.rejectedMitraIds}, '[]'::jsonb) @> ${JSON.stringify([mitraId])}::jsonb)`;
 
   const whereClause = locRow?.serviceType
     ? and(
         eq(ordersTable.status, "pending"),
         sql`${ordersTable.mitraId} IS NULL`,
+        notRejectedByThisMitra,
         isOjolCapableMitra(locRow.serviceType)
           ? inArray(ordersTable.serviceType, OJOL_ORDER_TYPES)
           : eq(ordersTable.serviceType, locRow.serviceType),
@@ -619,6 +621,7 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
     : and(
         eq(ordersTable.status, "pending"),
         sql`${ordersTable.mitraId} IS NULL`,
+        notRejectedByThisMitra,
         radiusClause,
       );
 
@@ -704,104 +707,125 @@ router.get("/active-order", requireMitra, async (req, res) => {
 router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const orderId = parseInt(req.params.id);
-
-  // Cegah double order: blokir jika mitra sudah punya order aktif
-  const [existingActive] = await db.select({ id: ordersTable.id })
-    .from(ordersTable)
-    .where(and(
-      eq(ordersTable.mitraId, mitraId),
-      inArray(ordersTable.status, ["accepted", "menuju", "tiba", "pengerjaan"])
-    ))
-    .limit(1);
-  if (existingActive) {
-    res.status(409).json({ error: "Kamu masih punya order aktif. Selesaikan terlebih dahulu sebelum menerima order baru." });
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    res.status(400).json({ error: "ID order tidak valid." });
     return;
   }
 
-  // Server-side capability guard: mitra hanya boleh menerima order yang sesuai layanannya.
-  // Mencocokkan matrix yang sama dengan daftar order masuk (mitra ojol payung = 4 layanan;
-  // gocar & layanan on-site = exact match). Mencegah bypass via panggilan API langsung.
-  const [orderRow] = await db.select({ serviceType: ordersTable.serviceType, pickupLat: ordersTable.pickupLat, pickupLng: ordersTable.pickupLng })
-    .from(ordersTable)
-    .where(and(eq(ordersTable.id, orderId), eq(ordersTable.status, "pending")))
-    .limit(1);
-  if (!orderRow) {
-    res.status(404).json({ error: "Order tidak ditemukan atau sudah diambil mitra lain." });
-    return;
-  }
-  // Resolve the mitra's REGISTERED service type (yang didaftarkan saat pendaftaran mitra):
-  // mitra_locations dulu (disalin dari aplikasi saat go-online), fallback ke mitra_applications.
-  let mitraSvc: string | null = null;
-  const [mLocSvc] = await db.select({ serviceType: mitraLocationsTable.serviceType, lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng })
-    .from(mitraLocationsTable)
-    .where(eq(mitraLocationsTable.userId, mitraId))
-    .limit(1);
-  mitraSvc = mLocSvc?.serviceType ?? null;
-  if (!mitraSvc) {
-    const [u] = await db.select({ email: usersTable.email }).from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
-    if (u?.email) {
-      const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
-        .from(mitraApplicationsTable)
-        .where(eq(mitraApplicationsTable.email, u.email))
-        .limit(1);
-      mitraSvc = appRow?.serviceType ?? null;
+  // Serialize all accept attempts from the same mitra by locking its user row.
+  // This prevents two different pending orders from being assigned to one mitra
+  // when both requests arrive at nearly the same time.
+  const claim = await db.transaction(async (tx) => {
+    const [lockedMitra] = await tx.select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.id, mitraId))
+      .for("update")
+      .limit(1);
+    if (!lockedMitra) {
+      return { ok: false as const, status: 401, error: "Sesi mitra tidak valid." };
     }
-  }
-  // Enforce: mitra HANYA boleh menerima order sesuai layanan yang didaftarkan.
-  // Cocok persis, ATAU payung ojol (mitra ojol → 4 tipe order ojol). Selain itu → 403.
-  // Contoh yang ditolak: mitra ojol ambil order gocar; mitra towing ambil order ojol.
-  const orderSvc = normSvc(orderRow.serviceType);
-  const allowed = !!mitraSvc && (
-    normSvc(mitraSvc) === orderSvc
-    || (isOjolCapableMitra(mitraSvc) && OJOL_ORDER_TYPES.includes(orderSvc))
-  );
-  if (!allowed) {
-    req.log.warn({ mitraId, mitraServiceType: mitraSvc, orderId, orderServiceType: orderRow.serviceType }, "tolak terima order: layanan tidak sesuai pendaftaran mitra");
-    res.status(403).json({ error: "Layanan order ini tidak sesuai dengan layanan yang Anda daftarkan." });
-    return;
-  }
 
-  // Kunci wilayah: mitra hanya boleh menerima order dalam radius dari titik jemput.
-  // Menutup bypass via panggilan API langsung (mitra luar kota tidak bisa ambil order).
-  // Jika koordinat tidak lengkap, lewati cek (fallback ke perilaku lama).
-  if (mLocSvc?.lat != null && mLocSvc?.lng != null && orderRow.pickupLat != null && orderRow.pickupLng != null) {
-    const distKm = serverHaversineKm(mLocSvc.lat, mLocSvc.lng, orderRow.pickupLat, orderRow.pickupLng);
-    if (distKm > ORDER_RADIUS_KM) {
-      req.log.warn({ mitraId, orderId, distKm }, "tolak terima order: di luar radius wilayah mitra");
-      res.status(403).json({ error: "Order ini berada di luar area layanan Anda (terlalu jauh dari titik jemput)." });
-      return;
+    const [existingActive] = await tx.select({ id: ordersTable.id })
+      .from(ordersTable)
+      .where(and(
+        eq(ordersTable.mitraId, mitraId),
+        inArray(ordersTable.status, ["accepted", "menuju", "tiba", "pengerjaan"])
+      ))
+      .limit(1);
+    if (existingActive) {
+      return { ok: false as const, status: 409, error: "Kamu masih punya order aktif. Selesaikan terlebih dahulu sebelum menerima order baru." };
     }
-  }
 
-  // Assign mitraId + set accepted.
-  // ATOMIC anti-double-order: hanya berhasil jika (a) order masih pending DAN (b) mitra ini
-  // belum punya order aktif apa pun (lintas SEMUA layanan — mitra ojol yang menerima ojek
-  // otomatis tidak bisa menerima kirim/belanja/makan). Kondisi NOT EXISTS di level DB menutup
-  // race-condition dua "terima" bersamaan yang bisa lolos dari cek SELECT di atas.
-  const [updated] = await db.update(ordersTable)
-    .set({ status: "accepted", mitraId, updatedAt: new Date() })
-    .where(and(
-      eq(ordersTable.id, orderId),
-      eq(ordersTable.status, "pending"),
-      sql`NOT EXISTS (SELECT 1 FROM orders o2 WHERE o2.mitra_id = ${mitraId} AND o2.status IN ('accepted','menuju','tiba','pengerjaan'))`,
-    ))
-    .returning({
-      penggunaId: ordersTable.penggunaId,
-      orderNo: ordersTable.orderNo,
+    // Only unassigned pending orders can be claimed.
+    const [orderRow] = await tx.select({
       serviceType: ordersTable.serviceType,
       pickupLat: ordersTable.pickupLat,
       pickupLng: ordersTable.pickupLng,
-      destLat: ordersTable.destLat,
-      destLng: ordersTable.destLng,
-      tripDistanceKm: ordersTable.tripDistanceKm,
-    });
+    })
+      .from(ordersTable)
+      .where(and(
+        eq(ordersTable.id, orderId),
+        eq(ordersTable.status, "pending"),
+        sql`${ordersTable.mitraId} IS NULL`,
+      ))
+      .limit(1);
+    if (!orderRow) {
+      return { ok: false as const, status: 409, error: "Order sudah diambil mitra lain atau tidak lagi tersedia." };
+    }
 
-  // Update tidak mengenai baris apa pun → order sudah diambil mitra lain, atau mitra ini
-  // baru saja menerima order lain (race). Jangan balas sukses palsu.
-  if (!updated) {
-    res.status(409).json({ error: "Order sudah diambil mitra lain atau kamu masih punya order aktif." });
+    // Resolve the mitra's registered service type.
+    const [mLocSvc] = await tx.select({
+      serviceType: mitraLocationsTable.serviceType,
+      lat: mitraLocationsTable.lat,
+      lng: mitraLocationsTable.lng,
+    })
+      .from(mitraLocationsTable)
+      .where(eq(mitraLocationsTable.userId, mitraId))
+      .limit(1);
+    let mitraSvc: string | null = mLocSvc?.serviceType ?? null;
+    if (!mitraSvc) {
+      const [user] = await tx.select({ email: usersTable.email })
+        .from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
+      if (user?.email) {
+        const [appRow] = await tx.select({ serviceType: mitraApplicationsTable.serviceType })
+          .from(mitraApplicationsTable)
+          .where(eq(mitraApplicationsTable.email, user.email))
+          .limit(1);
+        mitraSvc = appRow?.serviceType ?? null;
+      }
+    }
+
+    // Mitra can only accept orders matching its registered service.
+    const orderSvc = normSvc(orderRow.serviceType);
+    const allowed = !!mitraSvc && (
+      normSvc(mitraSvc) === orderSvc
+      || (isOjolCapableMitra(mitraSvc) && OJOL_ORDER_TYPES.includes(orderSvc))
+    );
+    if (!allowed) {
+      req.log.warn({ mitraId, mitraServiceType: mitraSvc, orderId, orderServiceType: orderRow.serviceType }, "tolak terima order: layanan tidak sesuai pendaftaran mitra");
+      return { ok: false as const, status: 403, error: "Layanan order ini tidak sesuai dengan layanan yang Anda daftarkan." };
+    }
+
+    // Preserve the existing 25 km service-radius restriction.
+    if (mLocSvc?.lat != null && mLocSvc?.lng != null && orderRow.pickupLat != null && orderRow.pickupLng != null) {
+      const distKm = serverHaversineKm(mLocSvc.lat, mLocSvc.lng, orderRow.pickupLat, orderRow.pickupLng);
+      if (distKm > ORDER_RADIUS_KM) {
+        req.log.warn({ mitraId, orderId, distKm }, "tolak terima order: di luar radius wilayah mitra");
+        return { ok: false as const, status: 403, error: "Order ini berada di luar area layanan Anda (terlalu jauh dari titik jemput)." };
+      }
+    }
+
+    // The order row condition protects against two different mitras claiming the same order.
+    // The user-row lock above protects against one mitra claiming two different orders in parallel.
+    const [updated] = await tx.update(ordersTable)
+      .set({ status: "accepted", mitraId, updatedAt: new Date() })
+      .where(and(
+        eq(ordersTable.id, orderId),
+        eq(ordersTable.status, "pending"),
+        sql`${ordersTable.mitraId} IS NULL`,
+      ))
+      .returning({
+        penggunaId: ordersTable.penggunaId,
+        orderNo: ordersTable.orderNo,
+        serviceType: ordersTable.serviceType,
+        pickupLat: ordersTable.pickupLat,
+        pickupLng: ordersTable.pickupLng,
+        destLat: ordersTable.destLat,
+        destLng: ordersTable.destLng,
+        tripDistanceKm: ordersTable.tripDistanceKm,
+      });
+
+    if (!updated) {
+      return { ok: false as const, status: 409, error: "Order sudah diambil mitra lain atau kamu masih punya order aktif." };
+    }
+    return { ok: true as const, updated };
+  });
+
+  if (!claim.ok) {
+    res.status(claim.status).json({ ok: false, error: claim.error });
     return;
   }
+  const updated = claim.updated;
 
   try {
     if (updated) {
@@ -893,30 +917,53 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
 
 // PATCH /api/mitra/orders/:id/reject
 router.patch("/orders/:id/reject", requireMitra, async (req, res) => {
+  const mitraId = getMitraId(req) as number;
   const orderId = parseInt(req.params.id);
-
-  // Keep status as "pending" so other mitras can still accept the order
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId })
-    .from(ordersTable)
-    .where(and(eq(ordersTable.id, orderId), eq(ordersTable.status, "pending")))
-    .limit(1);
-
-  if (order) {
-    try {
-      // Emit order:rejected so pengguna stays in searching state (not cancelled)
-      io?.to(`user:${order.penggunaId}`).emit("order:rejected", { orderId });
-      sendPushToUsers([order.penggunaId], {
-        title: "⚠️ Mitra Tidak Tersedia",
-        body: "Mitra menolak pesanan Anda. Pesanan akan dicari ke mitra lain.",
-        url: "/",
-      }, "pesanan");
-    } catch {}
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    res.status(400).json({ error: "ID order tidak valid." });
+    return;
   }
+
+  // Atomically remember which mitra rejected this pending order.
+  const [order] = await db.update(ordersTable)
+    .set({
+      rejectedMitraIds: sql`COALESCE(${ordersTable.rejectedMitraIds}, '[]'::jsonb) || ${JSON.stringify([mitraId])}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(ordersTable.id, orderId),
+      eq(ordersTable.status, "pending"),
+      sql`${ordersTable.mitraId} IS NULL`,
+      sql`NOT (COALESCE(${ordersTable.rejectedMitraIds}, '[]'::jsonb) @> ${JSON.stringify([mitraId])}::jsonb)`,
+    ))
+    .returning({ penggunaId: ordersTable.penggunaId });
+
+  if (!order) {
+    const [current] = await db.select({
+      status: ordersTable.status,
+      mitraId: ordersTable.mitraId,
+      rejectedMitraIds: ordersTable.rejectedMitraIds,
+    }).from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
+    if (current?.status === "pending" && current.mitraId == null && (current.rejectedMitraIds ?? []).includes(mitraId)) {
+      res.json({ ok: true, alreadyRejected: true });
+      return;
+    }
+    res.status(409).json({ ok: false, error: "Order sudah diambil, dibatalkan, atau tidak lagi tersedia." });
+    return;
+  }
+
+  try {
+    io?.to(`user:${order.penggunaId}`).emit("order:rejected", { orderId });
+    sendPushToUsers([order.penggunaId], {
+      title: "⚠️ Mitra Tidak Tersedia",
+      body: "Mitra menolak pesanan Anda. Pesanan akan dicari ke mitra lain.",
+      url: "/",
+    }, "pesanan");
+  } catch {}
 
   res.json({ ok: true });
 });
 
-// PATCH /api/mitra/orders/:id/cancel — mitra membatalkan order yang sudah diterima
 router.patch("/orders/:id/cancel", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const orderId = parseInt(req.params.id);

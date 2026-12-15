@@ -108,6 +108,8 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(
     sql`CREATE INDEX IF NOT EXISTS voucher_usage_pengguna_idx ON voucher_usage (pengguna_id, used_at)`,
   );
+  // Persist per-order mitra rejections so the same mitra does not receive an order it rejected.
+  await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS rejected_mitra_ids jsonb NOT NULL DEFAULT '[]'::jsonb`);
   // New Gojek-style verticals (transport/courier/food): extra order fields.
   await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS trip_distance_km double precision`);
   await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS recipient_name varchar(120)`);
