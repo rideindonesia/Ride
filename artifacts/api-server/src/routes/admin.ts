@@ -204,7 +204,7 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
 
   const [[ordersToday], [ordersWeek], [ordersMonth], [totalOrders],
-         [totalPlatformFee], [weekFee], [pendingMitra], [totalMitra],
+         [totalPlatformFee], [weekFee], [monthFee], [pendingMitra], [totalMitra],
          [totalPengguna], [newPenggunaWeek], [activeOrders], [onlineMitra]] = await Promise.all([
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, todayStart))),
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, weekStart))),
@@ -212,6 +212,7 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
     db.select({ c: count() }).from(ordersTable).where(eq(ordersTable.status, "done")),
     db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(eq(ordersTable.status, "done")),
     db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, weekStart))),
+    db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, monthStart))),
     db.select({ c: count() }).from(mitraApplicationsTable).where(eq(mitraApplicationsTable.status, "pending")),
     db.select({ c: count() }).from(mitraApplicationsTable).where(eq(mitraApplicationsTable.status, "approved")),
     db.select({ c: count() }).from(usersTable).where(and(eq(usersTable.role, "pengguna"), eq(usersTable.isAdmin, false))),
@@ -227,6 +228,7 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
     totalOrders: Number(totalOrders.c),
     totalPlatformFee: Number(totalPlatformFee.total ?? 0),
     weekPlatformFee: Number(weekFee.total ?? 0),
+    monthPlatformFee: Number(monthFee.total ?? 0),
     pendingMitra: Number(pendingMitra.c),
     totalMitra: Number(totalMitra.c),
     onlineMitra: Number(onlineMitra.c),
