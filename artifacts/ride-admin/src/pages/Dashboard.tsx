@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { Link } from "wouter";
 import { api, rupiahFormat, SERVICE_LABELS, SERVICE_COLORS } from "@/lib/api";
 import { StatCard } from "@/components/StatCard";
-import { ShoppingBag, Wallet, Users, Wrench, AlertCircle, Activity, Radio } from "lucide-react";
+import { ShoppingBag, Wallet, Users, Wrench, Activity, Radio, Store, CreditCard, MessageSquareWarning, ArrowRight } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend
 } from "recharts";
@@ -106,9 +107,51 @@ function LiveOrdersWidget() {
   );
 }
 
+function AdminTaskCard({
+  title,
+  count,
+  error,
+  description,
+  href,
+  icon: Icon,
+}: {
+  title: string;
+  count: number | undefined;
+  error: boolean;
+  description: string;
+  href: string;
+  icon: any;
+}) {
+  const countLabel = error ? "Gagal dimuat" : count === undefined ? "Memuat…" : count.toLocaleString("id-ID");
+  const helper = error
+    ? "Periksa koneksi, lalu buka menu terkait."
+    : count === undefined
+      ? "Mengambil data terbaru."
+      : count === 0
+        ? "Tidak ada antrean saat ini."
+        : "Perlu ditindaklanjuti.";
+
+  return (
+    <Link href={href}>
+      <a className="group block bg-white rounded-xl border border-gray-100 shadow-sm p-4 hover:border-[#1a7a6a]/40 hover:shadow-md transition-all">
+        <div className="flex items-start justify-between gap-3">
+          <div className="w-9 h-9 rounded-lg bg-gray-50 text-[#1a7a6a] flex items-center justify-center">
+            <Icon size={18} />
+          </div>
+          <ArrowRight size={16} className="text-gray-300 group-hover:text-[#1a7a6a] transition-colors" />
+        </div>
+        <p className="text-sm font-semibold text-gray-800 mt-3">{title}</p>
+        <p className="text-2xl font-bold text-gray-900 mt-1 tabular-nums">{countLabel}</p>
+        <p className="text-xs text-gray-500 mt-1">{description}</p>
+        <p className="text-xs text-gray-400 mt-2">{helper}</p>
+      </a>
+    </Link>
+  );
+}
+
 interface Stats {
   ordersToday: number; ordersWeek: number; ordersMonth: number; totalOrders: number;
-  totalPlatformFee: number; weekPlatformFee: number; pendingMitra: number;
+  totalPlatformFee: number; weekPlatformFee: number; monthPlatformFee: number; pendingMitra: number;
   totalMitra: number; onlineMitra: number; totalPengguna: number; newPenggunaWeek: number; activeOrders: number;
 }
 
@@ -119,27 +162,99 @@ export default function Dashboard() {
   const { data: revenueChart } = useQuery<{ date: string; revenue: number }[]>({ queryKey: ["chart-revenue"], queryFn: () => api.get("/admin/dashboard/chart/revenue") });
   const { data: byService } = useQuery<{ serviceType: string; count: number; fee: number }[]>({ queryKey: ["chart-service"], queryFn: () => api.get("/admin/dashboard/chart/by-service") });
 
+  // Ringkasan antrean admin. Semua memakai endpoint baca yang sudah tersedia.
+  const pendingMitraQuery = useQuery<{ total: number }>({
+    queryKey: ["admin-task-pending-mitra"],
+    queryFn: () => api.get("/admin/mitra?page=1&limit=1&status=pending"),
+    refetchInterval: 30000,
+  });
+  const pendingWarungQuery = useQuery<{ applications: unknown[] }>({
+    queryKey: ["admin-task-pending-warung"],
+    queryFn: () => api.get("/admin/merchant-applications?status=pending"),
+    refetchInterval: 30000,
+  });
+  const pendingFeePaymentsQuery = useQuery<{ id: number }[]>({
+    queryKey: ["admin-task-pending-fee-payments"],
+    queryFn: () => api.get("/admin/keuangan/fee-payments?status=pending"),
+    refetchInterval: 30000,
+  });
+  const unresolvedTicketsQuery = useQuery<number>({
+    queryKey: ["admin-task-unresolved-tickets"],
+    queryFn: async () => {
+      const [open, inProgress] = await Promise.all([
+        api.get<{ total: number }>("/admin/reports?status=open&page=1&limit=1"),
+        api.get<{ total: number }>("/admin/reports?status=in_progress&page=1&limit=1"),
+      ]);
+      return (open.total ?? 0) + (inProgress.total ?? 0);
+    },
+    refetchInterval: 30000,
+  });
+
   const fmtD = (d: string) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Ringkasan performa platform RIDE</p>
+        <p className="text-sm text-gray-500 mt-0.5">Pusat kendali operasional dan pekerjaan admin RIDE.</p>
       </div>
 
-      {/* Stats grid */}
+      {/* Ringkasan angka utama */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        <StatCard title="Order Hari Ini" value={stats?.ordersToday ?? "–"} subtitle="Status: selesai" icon={ShoppingBag} color="#1a7a6a" />
-        <StatCard title="Order Minggu Ini" value={stats?.ordersWeek ?? "–"} subtitle="7 hari terakhir" icon={ShoppingBag} color="#1a3a5c" />
-        <StatCard title="Pendapatan Bulan Ini" value={stats ? rupiahFormat(stats.weekPlatformFee) : "–"} subtitle="Platform fee minggu ini" icon={Wallet} color="#f59e0b" />
-        <StatCard title="Total Platform Fee" value={stats ? rupiahFormat(stats.totalPlatformFee) : "–"} subtitle={`Dari ${stats?.totalOrders ?? 0} order selesai`} icon={Wallet} color="#8b5cf6" />
-        <StatCard title="Total Mitra Terdaftar" value={stats?.totalMitra ?? "–"} subtitle={`${stats?.pendingMitra ?? 0} menunggu verifikasi`} icon={Wrench} color="#1a7a6a" />
-        <StatCard title="Mitra Sedang Online" value={stats?.onlineMitra ?? "–"} subtitle="Aktif menerima pesanan" icon={Activity} color="#22c55e" />
+        <StatCard title="Order Hari Ini" value={stats?.ordersToday ?? "–"} subtitle="Order berstatus selesai" icon={ShoppingBag} color="#1a7a6a" />
+        <StatCard title="Order Bulan Ini" value={stats?.ordersMonth ?? "–"} subtitle="Order berstatus selesai" icon={ShoppingBag} color="#1a3a5c" />
+        <StatCard title="Platform Fee Bulan Ini" value={stats ? rupiahFormat(stats.monthPlatformFee) : "–"} subtitle="Akumulasi fee dari order selesai bulan ini" icon={Wallet} color="#f59e0b" />
+        <StatCard title="Akumulasi Platform Fee" value={stats ? rupiahFormat(stats.totalPlatformFee) : "–"} subtitle={`Dari ${stats?.totalOrders ?? 0} order selesai sepanjang waktu`} icon={Wallet} color="#8b5cf6" />
+        <StatCard title="Mitra Disetujui" value={stats?.totalMitra ?? "–"} subtitle="Jumlah mitra dengan status disetujui" icon={Wrench} color="#1a7a6a" />
+        <StatCard title="Mitra Sedang Online" value={stats?.onlineMitra ?? "–"} subtitle="Sedang aktif menerima pesanan" icon={Activity} color="#22c55e" />
         <StatCard title="Pengguna Terdaftar" value={stats?.totalPengguna ?? "–"} subtitle={`+${stats?.newPenggunaWeek ?? 0} minggu ini`} icon={Users} color="#1a3a5c" />
-        <StatCard title="Order Aktif" value={stats?.activeOrders ?? "–"} subtitle="Pending + Diterima" icon={Activity} color="#ec4899" />
-        <StatCard title="Antrian Mitra" value={stats?.pendingMitra ?? "–"} subtitle="Perlu diverifikasi" icon={AlertCircle} color="#ef4444" />
+        <StatCard title="Order Aktif" value={stats?.activeOrders ?? "–"} subtitle="Menunggu mitra atau sudah diterima" icon={Activity} color="#ec4899" />
       </div>
+
+      {/* Antrean tindakan admin */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-gray-900">Perlu Tindakan Admin</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Daftar pekerjaan yang masih menunggu penanganan.</p>
+          </div>
+          <span className="text-xs text-gray-400">Pembaruan otomatis 30 detik</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <AdminTaskCard
+            title="Verifikasi Mitra"
+            count={pendingMitraQuery.data?.total}
+            error={pendingMitraQuery.isError}
+            description="Pendaftaran mitra menunggu keputusan."
+            href="/mitra"
+            icon={Wrench}
+          />
+          <AdminTaskCard
+            title="Pendaftaran Warung"
+            count={pendingWarungQuery.data?.applications?.length}
+            error={pendingWarungQuery.isError}
+            description="Lamaran warung yang belum diproses."
+            href="/warung"
+            icon={Store}
+          />
+          <AdminTaskCard
+            title="Setoran Platform Fee"
+            count={pendingFeePaymentsQuery.data?.length}
+            error={pendingFeePaymentsQuery.isError}
+            description="Bukti pembayaran mitra menunggu verifikasi."
+            href="/keuangan"
+            icon={CreditCard}
+          />
+          <AdminTaskCard
+            title="Keluhan & Tiket"
+            count={unresolvedTicketsQuery.data}
+            error={unresolvedTicketsQuery.isError}
+            description="Laporan yang belum dinyatakan selesai."
+            href="/tiket"
+            icon={MessageSquareWarning}
+          />
+        </div>
+      </section>
 
       {/* Live Orders Widget */}
       <LiveOrdersWidget />
