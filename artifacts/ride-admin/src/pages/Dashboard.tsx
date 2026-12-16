@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { Link } from "wouter";
 import { api, rupiahFormat, SERVICE_LABELS, SERVICE_COLORS } from "@/lib/api";
 import { StatCard } from "@/components/StatCard";
-import { ShoppingBag, Wallet, Users, Wrench, AlertCircle, Activity, Radio } from "lucide-react";
+import { ShoppingBag, Wallet, Users, Wrench, Activity, Radio, Store, CreditCard, MessageSquareWarning, ArrowRight } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend
 } from "recharts";
@@ -106,15 +107,62 @@ function LiveOrdersWidget() {
   );
 }
 
+function AdminTaskCard({
+  title,
+  count,
+  error,
+  description,
+  href,
+  icon: Icon,
+}: {
+  title: string;
+  count: number | undefined;
+  error: boolean;
+  description: string;
+  href: string;
+  icon: any;
+}) {
+  const countLabel = error ? "Gagal dimuat" : count === undefined ? "Memuat…" : count.toLocaleString("id-ID");
+  const helper = error
+    ? "Periksa koneksi, lalu buka menu terkait."
+    : count === undefined
+      ? "Mengambil data terbaru."
+      : count === 0
+        ? "Tidak ada antrean saat ini."
+        : "Perlu ditindaklanjuti.";
+
+  return (
+    <Link href={href}>
+      <a className="group block bg-white rounded-xl border border-gray-100 shadow-sm p-4 hover:border-[#1a7a6a]/40 hover:shadow-md transition-all">
+        <div className="flex items-start justify-between gap-3">
+          <div className="w-9 h-9 rounded-lg bg-gray-50 text-[#1a7a6a] flex items-center justify-center">
+            <Icon size={18} />
+          </div>
+          <ArrowRight size={16} className="text-gray-300 group-hover:text-[#1a7a6a] transition-colors" />
+        </div>
+        <p className="text-sm font-semibold text-gray-800 mt-3">{title}</p>
+        <p className="text-2xl font-bold text-gray-900 mt-1 tabular-nums">{countLabel}</p>
+        <p className="text-xs text-gray-500 mt-1">{description}</p>
+        <p className="text-xs text-gray-400 mt-2">{helper}</p>
+      </a>
+    </Link>
+  );
+}
+
 interface Stats {
   ordersToday: number; ordersWeek: number; ordersMonth: number; totalOrders: number;
-  totalPlatformFee: number; weekPlatformFee: number; pendingMitra: number;
+  totalPlatformFee: number; weekPlatformFee: number; monthPlatformFee: number;
+  pendingMitra: number; pendingWarung: number; pendingFeePayments: number; unresolvedTickets: number;
   totalMitra: number; onlineMitra: number; totalPengguna: number; newPenggunaWeek: number; activeOrders: number;
 }
 
 export default function Dashboard() {
   useAdminSocket();
-  const { data: stats } = useQuery<Stats>({ queryKey: ["dashboard-stats"], queryFn: () => api.get("/admin/dashboard/stats") });
+  const { data: stats, isError: statsError } = useQuery<Stats>({
+    queryKey: ["dashboard-stats"],
+    queryFn: () => api.get("/admin/dashboard/stats"),
+    refetchInterval: 30000,
+  });
   const { data: ordersChart } = useQuery<{ date: string; count: number }[]>({ queryKey: ["chart-orders"], queryFn: () => api.get("/admin/dashboard/chart/orders") });
   const { data: revenueChart } = useQuery<{ date: string; revenue: number }[]>({ queryKey: ["chart-revenue"], queryFn: () => api.get("/admin/dashboard/chart/revenue") });
   const { data: byService } = useQuery<{ serviceType: string; count: number; fee: number }[]>({ queryKey: ["chart-service"], queryFn: () => api.get("/admin/dashboard/chart/by-service") });
@@ -125,21 +173,65 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Ringkasan performa platform RIDE</p>
+        <p className="text-sm text-gray-500 mt-0.5">Pusat kendali operasional dan pekerjaan admin RIDE.</p>
       </div>
 
-      {/* Stats grid */}
+      {/* Ringkasan angka utama */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        <StatCard title="Order Hari Ini" value={stats?.ordersToday ?? "–"} subtitle="Status: selesai" icon={ShoppingBag} color="#1a7a6a" />
-        <StatCard title="Order Minggu Ini" value={stats?.ordersWeek ?? "–"} subtitle="7 hari terakhir" icon={ShoppingBag} color="#1a3a5c" />
-        <StatCard title="Pendapatan Bulan Ini" value={stats ? rupiahFormat(stats.weekPlatformFee) : "–"} subtitle="Platform fee minggu ini" icon={Wallet} color="#f59e0b" />
-        <StatCard title="Total Platform Fee" value={stats ? rupiahFormat(stats.totalPlatformFee) : "–"} subtitle={`Dari ${stats?.totalOrders ?? 0} order selesai`} icon={Wallet} color="#8b5cf6" />
-        <StatCard title="Total Mitra Terdaftar" value={stats?.totalMitra ?? "–"} subtitle={`${stats?.pendingMitra ?? 0} menunggu verifikasi`} icon={Wrench} color="#1a7a6a" />
-        <StatCard title="Mitra Sedang Online" value={stats?.onlineMitra ?? "–"} subtitle="Aktif menerima pesanan" icon={Activity} color="#22c55e" />
+        <StatCard title="Order Hari Ini" value={stats?.ordersToday ?? "–"} subtitle="Selesai; tidak termasuk RIDE Travel" icon={ShoppingBag} color="#1a7a6a" />
+        <StatCard title="Order Bulan Ini" value={stats?.ordersMonth ?? "–"} subtitle="Selesai; tidak termasuk RIDE Travel" icon={ShoppingBag} color="#1a3a5c" />
+        <StatCard title="Platform Fee Bulan Ini" value={stats ? rupiahFormat(stats.monthPlatformFee) : "–"} subtitle="Fee order selesai bulan ini; tidak termasuk RIDE Travel" icon={Wallet} color="#f59e0b" />
+        <StatCard title="Akumulasi Fee Order" value={stats ? rupiahFormat(stats.totalPlatformFee) : "–"} subtitle={`Dari ${stats?.totalOrders ?? 0} order selesai; tidak termasuk RIDE Travel`} icon={Wallet} color="#8b5cf6" />
+        <StatCard title="Mitra Disetujui" value={stats?.totalMitra ?? "–"} subtitle="Jumlah mitra dengan status disetujui" icon={Wrench} color="#1a7a6a" />
+        <StatCard title="Mitra Sedang Online" value={stats?.onlineMitra ?? "–"} subtitle="Sedang aktif menerima pesanan" icon={Activity} color="#22c55e" />
         <StatCard title="Pengguna Terdaftar" value={stats?.totalPengguna ?? "–"} subtitle={`+${stats?.newPenggunaWeek ?? 0} minggu ini`} icon={Users} color="#1a3a5c" />
-        <StatCard title="Order Aktif" value={stats?.activeOrders ?? "–"} subtitle="Pending + Diterima" icon={Activity} color="#ec4899" />
-        <StatCard title="Antrian Mitra" value={stats?.pendingMitra ?? "–"} subtitle="Perlu diverifikasi" icon={AlertCircle} color="#ef4444" />
+        <StatCard title="Order Aktif" value={stats?.activeOrders ?? "–"} subtitle="Order layanan utama yang masih aktif" icon={Activity} color="#ec4899" />
       </div>
+
+      {/* Antrean tindakan admin */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-gray-900">Perlu Tindakan Admin</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Daftar pekerjaan yang masih menunggu penanganan.</p>
+          </div>
+          <span className="text-xs text-gray-400">Pembaruan otomatis 30 detik</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <AdminTaskCard
+            title="Verifikasi Mitra"
+            count={stats?.pendingMitra}
+            error={statsError}
+            description="Pendaftaran mitra menunggu keputusan."
+            href="/mitra"
+            icon={Wrench}
+          />
+          <AdminTaskCard
+            title="Pendaftaran Merchant"
+            count={stats?.pendingWarung}
+            error={statsError}
+            description="Pengajuan merchant warung & toko yang belum diproses."
+            href="/warung"
+            icon={Store}
+          />
+          <AdminTaskCard
+            title="Setoran Platform Fee"
+            count={stats?.pendingFeePayments}
+            error={statsError}
+            description="Bukti pembayaran mitra menunggu verifikasi."
+            href="/keuangan"
+            icon={CreditCard}
+          />
+          <AdminTaskCard
+            title="Keluhan & Tiket"
+            count={stats?.unresolvedTickets}
+            error={statsError}
+            description="Laporan yang belum dinyatakan selesai."
+            href="/tiket"
+            icon={MessageSquareWarning}
+          />
+        </div>
+      </section>
 
       {/* Live Orders Widget */}
       <LiveOrdersWidget />
@@ -147,7 +239,7 @@ export default function Dashboard() {
       {/* Charts row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Selesai — 14 Hari Terakhir</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Selesai — 14 Hari Terakhir (di luar Travel)</h3>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={ordersChart ?? []}>
               <defs>
@@ -166,7 +258,7 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee — 14 Hari Terakhir</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee Order — 14 Hari Terakhir (di luar Travel)</h3>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={revenueChart ?? []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -182,7 +274,7 @@ export default function Dashboard() {
       {/* Charts row 2 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Per Layanan</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Order Layanan Utama per Jenis Layanan</h3>
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
               <Pie data={byService?.map(s => ({ ...s, name: SERVICE_LABELS[s.serviceType] ?? s.serviceType })) ?? []} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
@@ -194,7 +286,7 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee Per Layanan</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Platform Fee Order per Jenis Layanan</h3>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={byService?.map(s => ({ ...s, name: SERVICE_LABELS[s.serviceType] ?? s.serviceType })) ?? []} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
