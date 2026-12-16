@@ -207,10 +207,10 @@ export default function Dashboard() {
             icon={Wrench}
           />
           <AdminTaskCard
-            title="Pendaftaran Warung"
+            title="Pendaftaran Merchant"
             count={stats?.pendingWarung}
             error={statsError}
-            description="Lamaran warung yang belum diproses."
+            description="Pengajuan merchant warung & toko yang belum diproses."
             href="/warung"
             icon={Store}
           />
