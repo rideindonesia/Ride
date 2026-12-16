@@ -168,6 +168,23 @@ export default function DashboardPengguna() {
   usePushNotification(true);
   const { toasts, showToast, removeToast } = useRideToast();
   const [, navigate] = useLocation();
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem("ride-user-dark-mode") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const handleDarkModeToggle = () => {
+    const nextValue = !isDarkMode;
+    setIsDarkMode(nextValue);
+    try {
+      localStorage.setItem("ride-user-dark-mode", String(nextValue));
+    } catch {
+      // The switch remains usable for the current session if storage is unavailable.
+    }
+    window.dispatchEvent(new Event("ride-user-theme-change"));
+  };
   const [user, setUser] = useState<{ name: string; id: number } | null>(null);
   // Gunakan lokasi terakhir agar peta dan alamat langsung tampil saat halaman dibuka.
   const [userLat, setUserLat] = useState<number | null>(() => {
@@ -2004,6 +2021,29 @@ export default function DashboardPengguna() {
               </div>
             );
           })()}
+
+          {/* Preferensi tampilan pengguna */}
+          <div className="ride-theme-preference">
+            <div className="ride-theme-preference-copy">
+              <div className="ride-theme-preference-icon" aria-hidden="true">{isDarkMode ? "🌙" : "☀️"}</div>
+              <div>
+                <div className="ride-theme-preference-title">Mode Gelap</div>
+                <div className="ride-theme-preference-description">
+                  {isDarkMode ? "Tampilan gelap sedang aktif" : "Aktifkan tampilan gelap untuk kenyamanan mata"}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isDarkMode}
+              aria-label="Mode Gelap"
+              onClick={handleDarkModeToggle}
+              className={`ride-theme-switch${isDarkMode ? " is-on" : ""}`}
+            >
+              <span className="ride-theme-switch-thumb" />
+            </button>
+          </div>
 
           {/* Edit Profil panel - FULL */}
           {openAkunSection === "profil" && (

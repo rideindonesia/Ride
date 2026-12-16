@@ -101,6 +101,41 @@ function RegisterFormRouter() {
   return <AuthForm mode="register" />;
 }
 
+function UserThemeManager() {
+  const [path] = useLocation();
+
+  useEffect(() => {
+    const isUserFacingRoute =
+      path === "/dashboard/pengguna" ||
+      path.startsWith("/order/") ||
+      path === "/travel" ||
+      path === "/rental" ||
+      path.startsWith("/review/") ||
+      path === "/kebijakan-privasi" ||
+      path === "/syarat-ketentuan" ||
+      path === "/tentang-ride";
+
+    const applyTheme = () => {
+      let darkModeEnabled = false;
+      try {
+        darkModeEnabled = localStorage.getItem("ride-user-dark-mode") === "true";
+      } catch {
+        // Keep the default light theme when local storage is unavailable.
+      }
+
+      const useDarkTheme = isUserFacingRoute && darkModeEnabled;
+      document.documentElement.dataset.rideUserTheme = useDarkTheme ? "dark" : "light";
+      document.documentElement.style.colorScheme = useDarkTheme ? "dark" : "light";
+    };
+
+    applyTheme();
+    window.addEventListener("ride-user-theme-change", applyTheme);
+    return () => window.removeEventListener("ride-user-theme-change", applyTheme);
+  }, [path]);
+
+  return null;
+}
+
 function Router() {
   return (
     <Switch>
@@ -149,6 +184,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <UserThemeManager />
         <Router />
       </WouterRouter>
     </QueryClientProvider>
