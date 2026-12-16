@@ -47,6 +47,21 @@ const ACTIVE_SERVICES = [
   { id: "ride_travel", label: "Ride Travel", emoji: "🚌", color: "#1a7a6a" },
 ];
 
+const SERVICE_SLIDE_DESCRIPTIONS: Record<string, string> = {
+  ride_auto: "Panggil mitra bengkel untuk membantu masalah mobil atau motor.",
+  ride_service: "Perbaikan AC, TV, kulkas, dan perangkat elektronik di lokasi.",
+  ride_goride: "Pesan ojek motor untuk perjalanan harian dengan mudah.",
+  ride_gofood: "Pesan makanan favorit dari merchant yang tersedia di sekitar.",
+  ride_gocar: "Pesan mobil untuk antar-jemput ke lokasi tujuan.",
+  ride_gosend: "Kirim paket atau barang melalui layanan kurir.",
+  ride_goshop: "Titip belanja kebutuhan tanpa harus keluar rumah.",
+  ride_towing: "Panggil bantuan derek saat kendaraan mogok atau perlu dipindahkan.",
+  ride_barber: "Nikmati layanan potong rambut langsung di lokasi Anda.",
+  ride_wash: "Pesan layanan cuci kendaraan tanpa harus ke tempat pencucian.",
+  ride_inspection: "Periksa kondisi kendaraan sebelum digunakan atau dibeli.",
+  ride_travel: "Pesan perjalanan antarkota sesuai rute dan jadwal yang tersedia.",
+};
+
 const COMING_SOON_SERVICES = [
   { id: "ride_laundry", label: "Ride Laundry", emoji: "👕", color: "#8a9aaa" },
   { id: "ride_cleaning", label: "Ride Cleaning", emoji: "🧹", color: "#8a9aaa" },
@@ -217,6 +232,14 @@ export default function DashboardPengguna() {
     serviceType?: string; createdAt?: string;
   }>(null);
   const [showAllServices, setShowAllServices] = useState(false);
+  const [activeServiceSlide, setActiveServiceSlide] = useState(0);
+  const serviceCarouselTouchStartX = useRef<number | null>(null);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveServiceSlide(current => (current + 1) % ACTIVE_SERVICES.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [serviceSearchQuery, setServiceSearchQuery] = useState("");
   const normalizedServiceSearch = serviceSearchQuery.trim().toLocaleLowerCase("id-ID");
   const visibleServices = normalizedServiceSearch
@@ -1408,13 +1431,50 @@ export default function DashboardPengguna() {
             </div>
           )}
 
-          {/* Booking Advance */}
-          <div style={{ borderRadius: 16, background: "#1a3a5c", padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-            <div>
-              <div style={{ color: "#fff", fontSize: 15, fontWeight: 700 }}>Booking Advance 📅</div>
-              <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginTop: 4 }}>Jadwalkan layanan untuk esok atau lusa</div>
+          {/* Carousel layanan RIDE — menggantikan Booking Advance */}
+          <div style={{ borderRadius: 16, background: "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)", overflow: "hidden", boxShadow: "0 4px 14px rgba(26,58,92,0.16)" }}>
+            <div
+              onTouchStart={(event) => { serviceCarouselTouchStartX.current = event.touches[0]?.clientX ?? null; }}
+              onTouchEnd={(event) => {
+                const startX = serviceCarouselTouchStartX.current;
+                const endX = event.changedTouches[0]?.clientX;
+                serviceCarouselTouchStartX.current = null;
+                if (startX === null || typeof endX !== "number") return;
+                const delta = endX - startX;
+                if (Math.abs(delta) < 40) return;
+                setActiveServiceSlide(current => (current + (delta < 0 ? 1 : -1) + ACTIVE_SERVICES.length) % ACTIVE_SERVICES.length);
+              }}
+              style={{ overflow: "hidden", touchAction: "pan-y" }}
+            >
+              <div style={{ display: "flex", width: `${ACTIVE_SERVICES.length * 100}%`, transform: `translateX(-${activeServiceSlide * (100 / ACTIVE_SERVICES.length)}%)`, transition: "transform 550ms cubic-bezier(0.22,1,0.36,1)" }}>
+                {ACTIVE_SERVICES.map(service => (
+                  <button
+                    key={service.id}
+                    onClick={() => navigate(SERVICE_ROUTES[service.id] ?? "/")}
+                    style={{ width: `${100 / ACTIVE_SERVICES.length}%`, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: 16, border: 0, background: "transparent", textAlign: "left", cursor: "pointer", minHeight: 108 }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ color: "rgba(255,255,255,0.72)", fontSize: 10, fontWeight: 700, letterSpacing: 1.1, marginBottom: 6 }}>KENALI LAYANAN RIDE</div>
+                      <div style={{ color: "#fff", fontSize: 16, fontWeight: 800, lineHeight: 1.2 }}>{service.label}</div>
+                      <div style={{ color: "rgba(255,255,255,0.82)", fontSize: 12, lineHeight: 1.4, marginTop: 5 }}>{SERVICE_SLIDE_DESCRIPTIONS[service.id]}</div>
+                      <div style={{ color: "#b9f5e8", fontSize: 11, fontWeight: 700, marginTop: 8 }}>Pesan sekarang ›</div>
+                    </div>
+                    <div aria-hidden="true" style={{ width: 62, height: 62, borderRadius: 18, background: service.color, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 31, flexShrink: 0, boxShadow: "0 6px 14px rgba(0,0,0,0.16)" }}>{service.emoji}</div>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(255,255,255,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>📆</div>
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 6, padding: "0 12px 11px" }}>
+              {ACTIVE_SERVICES.map((service, index) => (
+                <button
+                  key={`${service.id}-indicator`}
+                  onClick={() => setActiveServiceSlide(index)}
+                  aria-label={`Tampilkan ${service.label}`}
+                  aria-current={activeServiceSlide === index ? "true" : undefined}
+                  style={{ width: activeServiceSlide === index ? 18 : 6, height: 6, border: 0, borderRadius: 999, padding: 0, background: activeServiceSlide === index ? "#fff" : "rgba(255,255,255,0.35)", cursor: "pointer", transition: "all 220ms ease" }}
+                />
+              ))}
+            </div>
           </div>
 
           {/* Voucher / Promo banner */}
