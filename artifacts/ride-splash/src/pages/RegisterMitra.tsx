@@ -81,7 +81,7 @@ const SERVICES = [
   { id: "ojol", label: "Ride Ojol (Antar Penumpang, Kirim, Belanja & Makan)", emoji: "🏍️" },
   { id: "gocar", label: "Ride Mobil (antar penumpang dalam kota)", emoji: "🚗" },
   { id: "travel", label: "RIDE Travel (travel antar kota)", emoji: "🚌" },
-  { id: "warung", label: "Warung / Makanan", emoji: "🍽️" },
+  { id: "warung", label: "Pendaftaran Merchant Warung & Toko", emoji: "🏪" },
   { id: "laundry", label: "Laundry Panggilan", emoji: "👕" },
   { id: "cleaning", label: "Cleaning Panggilan", emoji: "🧹" },
   { id: "bangunan", label: "Tukang Bangunan", emoji: "🏗️" },
@@ -329,7 +329,7 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
       </div>
       {form.serviceType === "warung" && (
         <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: 12, background: "rgba(26,122,106,0.08)", border: "1px solid rgba(26,122,106,0.2)", fontSize: 13, color: "#1a7a6a", fontFamily: "'Inter', sans-serif", lineHeight: 1.5 }}>
-          Data akun Anda sudah tersimpan. Klik <b>Lanjut</b> untuk melengkapi data toko &amp; foto warung — tanpa perlu mengisi ulang data akun.
+          Data akun Anda sudah tersimpan. Klik <b>Lanjut</b> untuk melengkapi pendaftaran merchant, termasuk data usaha dan foto tempat usaha — tanpa perlu mengisi ulang data akun.
         </div>
       )}
       {error && <ErrorMsg>{error}</ErrorMsg>}
