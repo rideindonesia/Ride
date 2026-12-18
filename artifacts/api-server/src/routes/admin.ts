@@ -847,7 +847,9 @@ router.get("/orders", requireAdmin, async (req, res) => {
     db.select({
       id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType,
       status: ordersTable.status, totalAmount: ordersTable.totalAmount, platformFee: ordersTable.platformFee,
-      pickupAddress: ordersTable.pickupAddress, createdAt: ordersTable.createdAt,
+      pickupAddress: ordersTable.pickupAddress, createdAt: ordersTable.createdAt, updatedAt: ordersTable.updatedAt,
+      trackingPhase: ordersTable.trackingPhase, penggunaConfirmed: ordersTable.penggunaConfirmed,
+      paymentConfirmedAt: ordersTable.paymentConfirmedAt, rating: ordersTable.rating,
       penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId,
     }).from(ordersTable).where(where.length > 0 ? and(...where as [any, ...any[]]) : undefined)
       .orderBy(desc(ordersTable.createdAt)).limit(limit).offset(offset),
@@ -856,14 +858,20 @@ router.get("/orders", requireAdmin, async (req, res) => {
 
   // Get pengguna + mitra names
   const userIds = [...new Set([...rows.map(r => r.penggunaId), ...rows.filter(r => r.mitraId).map(r => r.mitraId!)])];
-  let nameMap: Record<number, string> = {};
+  let userMap: Record<number, { name: string; phone: string | null }> = {};
   if (userIds.length > 0) {
-    const users = await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(inArray(usersTable.id, userIds as [number, ...number[]]));
-    nameMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+    const users = await db.select({ id: usersTable.id, name: usersTable.name, phone: usersTable.phone }).from(usersTable).where(inArray(usersTable.id, userIds as [number, ...number[]]));
+    userMap = Object.fromEntries(users.map(u => [u.id, { name: u.name, phone: u.phone }]));
   }
 
   res.json({
-    data: rows.map(r => ({ ...r, penggunaName: nameMap[r.penggunaId] ?? "-", mitraName: r.mitraId ? nameMap[r.mitraId] ?? "-" : "-" })),
+    data: rows.map(r => ({
+      ...r,
+      penggunaName: userMap[r.penggunaId]?.name ?? "-",
+      penggunaPhone: userMap[r.penggunaId]?.phone ?? null,
+      mitraName: r.mitraId ? userMap[r.mitraId]?.name ?? "-" : "-",
+      mitraPhone: r.mitraId ? userMap[r.mitraId]?.phone ?? null : null,
+    })),
     total: Number(totalRow.c), page, limit,
   });
 });

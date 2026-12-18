@@ -22,8 +22,9 @@ function exportToCSV(rows: any[], filename: string) {
 interface OrderItem {
   id: number; orderNo: string; serviceType: string; status: string;
   totalAmount: number; platformFee: number; pickupAddress: string;
-  createdAt: string; penggunaId: number; mitraId: number | null;
-  penggunaName: string; mitraName: string;
+  createdAt: string; updatedAt: string; penggunaId: number; mitraId: number | null;
+  penggunaName: string; mitraName: string; penggunaPhone: string | null; mitraPhone: string | null;
+  trackingPhase: string | null; penggunaConfirmed: boolean; paymentConfirmedAt: string | null; rating: number | null;
 }
 
 interface OrderDetail extends OrderItem {
@@ -56,11 +57,21 @@ const STATUS_OPTIONS = ["all", "pending", "accepted", "in_progress", "done", "ca
 const SERVICE_OPTIONS = ["all", "bengkel", "barber", "cuci", "elektronik", "inspeksi", "towing", "goride", "gocar", "gosend", "goshop", "gofood"];
 
 const TRACKING_LABELS: Record<string, string> = {
-  menuju: "Menuju Lokasi",
-  tiba: "Tiba di Lokasi",
-  mulai: "Sedang Mengerjakan",
-  selesai: "Pekerjaan Selesai",
+  menuju: "Mitra menuju lokasi",
+  tiba: "Mitra tiba di lokasi",
+  mulai: "Sedang mengerjakan",
+  pengerjaan: "Perjalanan / pengerjaan berlangsung",
+  selesai: "Pekerjaan selesai",
 };
+
+function orderProgressLabel(order: Pick<OrderItem, "status" | "trackingPhase" | "paymentConfirmedAt">) {
+  if (order.status === "pending") return "Menunggu mitra menerima";
+  if (order.status === "accepted" && order.trackingPhase === "selesai") {
+    return order.paymentConfirmedAt ? "Konfirmasi pembayaran diterima" : "Menunggu konfirmasi pengguna";
+  }
+  if (order.status === "accepted") return TRACKING_LABELS[order.trackingPhase ?? "menuju"] ?? "Menunggu pembaruan mitra";
+  return STATUS_LABELS[order.status] ?? order.status;
+}
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "Tunai",
@@ -222,12 +233,19 @@ export default function Orders() {
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-xs font-medium">{SERVICE_LABELS[o.serviceType] ?? o.serviceType}</span>
                   </td>
-                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{o.penggunaName}</td>
-                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{o.mitraName}</td>
+                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
+                    <div>{o.penggunaName}</div>
+                    {o.penggunaPhone && <div className="text-[11px] text-gray-400">{o.penggunaPhone}</div>}
+                  </td>
+                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
+                    <div>{o.mitraName}</div>
+                    {o.mitraPhone && <div className="text-[11px] text-gray-400">{o.mitraPhone}</div>}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium", STATUS_COLORS[o.status] ?? "bg-gray-100 text-gray-600")}>
                       {STATUS_LABELS[o.status] ?? o.status}
                     </span>
+                    <div className="text-[11px] text-gray-500 mt-1">{orderProgressLabel(o)}</div>
                   </td>
                   <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{rupiahFormat(o.totalAmount ?? 0)}</td>
                   <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{rupiahFormat(o.platformFee ?? 0)}</td>
@@ -239,7 +257,10 @@ export default function Orders() {
                       </div>
                     ) : <span className="text-xs text-gray-300">–</span>}
                   </td>
-                  <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">{formatDatetime(o.createdAt)}</td>
+                  <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">
+                    <div>Dibuat: {formatDatetime(o.createdAt)}</div>
+                    <div className="mt-1 text-gray-500">Update: {formatDatetime(o.updatedAt || o.createdAt)}</div>
+                  </td>
                   <td className="px-4 py-3">
                     <button onClick={() => setSelected(o)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-[#1a3a5c]">
                       <Eye size={15} />
@@ -358,8 +379,10 @@ export default function Orders() {
                   {detail?.trackingPhase && (
                     <Section icon={Clock} title="Fase Pengerjaan">
                       <div className="bg-gray-50 rounded-lg px-3 py-2">
+                        <InfoRow label="Status Pesanan" value={STATUS_LABELS[detail.status] ?? detail.status} />
                         <InfoRow label="Fase Saat Ini" value={TRACKING_LABELS[detail.trackingPhase] ?? detail.trackingPhase} />
                         <InfoRow label="Dikonfirmasi Pengguna" value={detail.penggunaConfirmed ? "Ya ✓" : "Belum"} />
+                        <InfoRow label="Konfirmasi Pembayaran" value={detail.paymentConfirmedAt ? formatDatetime(detail.paymentConfirmedAt) : "Belum dikonfirmasi"} />
                         <InfoRow label="Terakhir Diperbarui" value={formatDatetime(detail.updatedAt)} />
                       </div>
                     </Section>

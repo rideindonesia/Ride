@@ -33,8 +33,8 @@ export default function TravelAdmin() {
   const [tripDecision, setTripDecision] = useState<"completed" | "cancelled" | "awaiting_customer_confirmation" | "resume_trip">("completed");
   const [tripResolutionNote, setTripResolutionNote] = useState("");
   const [tripResolving, setTripResolving] = useState(false);
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [overview, vehicleData] = await Promise.all([
         api.get<any>("/travel/admin/overview"),
@@ -46,10 +46,14 @@ export default function TravelAdmin() {
     } catch (e: any) {
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
-  useEffect(() => { load(); }, [vehicleStatus]);
+  useEffect(() => {
+    void load();
+    const refreshId = window.setInterval(() => { void load(true); }, 15000);
+    return () => window.clearInterval(refreshId);
+  }, [vehicleStatus]);
   const changeBooking = async (id: number, status: string) => {
     try { await api.patch("/travel/admin/bookings/" + id, { status }); await load(); }
     catch (e: any) { setError(e.message); }
@@ -120,7 +124,7 @@ export default function TravelAdmin() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-800 mb-2">RIDE Travel & Rental</h1>
-      <p className="text-sm text-gray-500 mb-6">Pemantauan layanan, mitra, kendaraan, dan pemesanan.</p>
+      <p className="text-sm text-gray-500 mb-6">Pemantauan layanan, mitra, kendaraan, dan pemesanan. Status pesanan diperbarui otomatis setiap 15 detik.</p>
       {error && <div className="p-4 rounded bg-red-50 text-red-700 mb-4">{error}</div>}
       {data && <>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
@@ -141,9 +145,21 @@ export default function TravelAdmin() {
           <table className="w-full text-sm"><thead><tr className="text-left bg-gray-50">
             <th className="p-3">Pesanan</th><th className="p-3">Pengguna</th><th className="p-3">Mitra</th><th className="p-3">Nilai</th><th className="p-3">Status</th><th className="p-3">Aksi</th>
           </tr></thead><tbody>{(data.bookings ?? []).map((b: any) => <tr key={b.id} className="border-t">
-            <td className="p-3">{b.title}<div className="text-xs text-gray-400">{b.category}</div></td>
-            <td className="p-3">{b.customer_name}</td><td className="p-3">{b.provider_name}</td><td className="p-3">{rupiahFormat(Number(b.total_amount))}</td>
-            <td className="p-3">{b.status}<div className="text-xs text-gray-500">Bayar: {b.payment_status}</div><div className="text-xs text-gray-400">{formatDatetime(b.created_at)}</div>
+            <td className="p-3">
+              <div className="font-medium">{b.title}</div><div className="text-xs text-gray-400">{b.category}</div>
+              {(b.pickup_address || b.listing_origin) && <div className="text-xs text-gray-500 mt-1">{b.pickup_address || b.listing_origin} → {b.destination_address || b.listing_destination || "Tujuan belum dicatat"}</div>}
+              {(b.start_date || b.departure_at) && <div className="text-xs text-gray-400 mt-1">{formatDatetime(b.start_date || b.departure_at)}</div>}
+            </td>
+            <td className="p-3">
+              <div>{b.customer_name}</div>{b.customer_phone && <div className="text-xs text-gray-400">{b.customer_phone}</div>}
+            </td>
+            <td className="p-3">
+              <div>{b.provider_name}</div>{b.provider_phone && <div className="text-xs text-gray-400">{b.provider_phone}</div>}
+              {b.driver_name && <div className="text-xs text-gray-500 mt-1">Driver: {b.driver_name}</div>}
+              {b.driver_plate_number && <div className="text-xs text-gray-400">{[b.driver_vehicle_brand,b.driver_vehicle_model].filter(Boolean).join(" ")} · {b.driver_plate_number}</div>}
+            </td><td className="p-3">{rupiahFormat(Number(b.total_amount))}</td>
+            <td className="p-3">
+              <div className="font-semibold">{tripStatusLabel(b.status)}</div><div className="text-xs text-gray-500">Bayar: {b.payment_status}</div><div className="text-xs text-gray-400">{formatDatetime(b.created_at)}</div>
               {b.payment_proof_url && <a className="text-blue-600 underline text-xs" href={b.payment_proof_url} target="_blank" rel="noreferrer">Lihat bukti</a>}
             </td>
             <td className="p-3"><div className="flex flex-wrap gap-2">
@@ -197,15 +213,21 @@ export default function TravelAdmin() {
             <div>
               <div className="text-xs font-bold tracking-widest text-[#1a7a6a]">AUDIT RIDE TRAVEL</div>
               <h2 className="text-xl font-bold text-gray-800 mt-1">Riwayat Perjalanan</h2>
-              {tripAudit?.booking && <div className="text-xs text-gray-500 mt-1">Kode {tripAudit.booking.booking_code} · {tripAudit.booking.customer_name} · Mitra {tripAudit.booking.provider_name}</div>}
+              {tripAudit?.booking && <>
+                <div className="text-xs text-gray-500 mt-1">Kode {tripAudit.booking.booking_code}</div>
+                <div className="text-xs text-gray-500 mt-1">Pengguna: {tripAudit.booking.customer_name}{tripAudit.booking.customer_phone ? " · " + tripAudit.booking.customer_phone : ""}</div>
+                <div className="text-xs text-gray-500 mt-1">Mitra: {tripAudit.booking.provider_name}{tripAudit.booking.provider_phone ? " · " + tripAudit.booking.provider_phone : ""}</div>
+                {tripAudit.booking.driver_name && <div className="text-xs text-gray-500 mt-1">Driver: {tripAudit.booking.driver_name} · {[tripAudit.booking.driver_vehicle_brand,tripAudit.booking.driver_vehicle_model].filter(Boolean).join(" ")} · {tripAudit.booking.driver_plate_number || "Plat belum tercatat"}</div>}
+              </>}
             </div>
             <button type="button" onClick={() => { setTripAuditBookingId(null); setTripAudit(null); }} className="rounded-lg bg-gray-100 text-gray-700 px-3 py-2">Tutup</button>
           </div>
           {tripAuditLoading && <div className="py-8 text-center text-sm text-gray-500">Memuat riwayat perjalanan...</div>}
           {!tripAuditLoading && tripAudit?.booking && <>
             <div className="rounded-xl bg-gray-50 border p-3 mb-4">
-              <div className="font-semibold text-gray-800">{tripAudit.booking.origin} → {tripAudit.booking.destination}</div>
+              <div className="font-semibold text-gray-800">{tripAudit.booking.pickup_address || tripAudit.booking.origin} → {tripAudit.booking.destination_address || tripAudit.booking.destination}</div>
               <div className="text-xs text-gray-500 mt-1">Status: <b>{tripStatusLabel(tripAudit.booking.status)}</b> · Pembayaran: {tripAudit.booking.payment_status}</div>
+              {(tripAudit.booking.start_date || tripAudit.booking.departure_at) && <div className="text-xs text-gray-500 mt-1">Waktu: {formatDatetime(tripAudit.booking.start_date || tripAudit.booking.departure_at)}</div>}
             </div>
             <h3 className="font-bold text-gray-800 mb-2">Kronologi perubahan status</h3>
             {tripAudit.events?.length ? <ol className="space-y-3 mb-5">
