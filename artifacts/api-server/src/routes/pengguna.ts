@@ -10,6 +10,7 @@ import { sendPushToUsers } from "./push";
 import { uploadBufferToCloudinary } from "../lib/cloudinary";
 import { sendOtp, verifyOtp } from "../lib/fazpass";
 import { normalizePhone, isValidPhone, isPhoneRegistered } from "../lib/phone";
+import { recordOrderActivity } from "../lib/orderActivity";
 
 // All photos use memory storage and upload to Cloudinary
 const memStorage = multer.memoryStorage();
@@ -504,6 +505,16 @@ router.post("/orders", (req, res, next) => {
     penggunaPhotoPath,
   }).returning({ id: ordersTable.id, orderNo: ordersTable.orderNo });
 
+  await recordOrderActivity({
+    orderId: order.id,
+    actorId: penggunaId,
+    actorRole: "pengguna",
+    action: "order_created",
+    toValue: "pending",
+    message: "Pengguna membuat pesanan",
+    metadata: { serviceType: svcType, orderNo: order.orderNo },
+  });
+
   // Notify only available (online + no active order) mitra of this service type
   try {
     const [pengguna] = await db.select({ name: usersTable.name, profilePhotoPath: usersTable.profilePhotoPath }).from(usersTable).where(eq(usersTable.id, penggunaId)).limit(1);
@@ -774,6 +785,16 @@ router.patch("/orders/:id/confirm", async (req, res) => {
 
   if (!order) { res.status(404).json({ error: "Order tidak ditemukan" }); return; }
 
+  await recordOrderActivity({
+    orderId,
+    actorId: penggunaId,
+    actorRole: "pengguna",
+    action: "user_confirmed_order",
+    fromValue: "belum dikonfirmasi",
+    toValue: "dikonfirmasi",
+    message: "Pengguna mengonfirmasi pesanan dan memanggil mitra",
+  });
+
   try {
     if (order.mitraId) {
       io?.to(`user:${order.mitraId}`).emit("order:confirmed", { orderId });
@@ -867,6 +888,19 @@ router.post("/orders/:id/confirm-payment", async (req, res) => {
     .where(eq(ordersTable.id, orderId))
     .returning({ mitraId: ordersTable.mitraId, penggunaId: ordersTable.penggunaId });
 
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: penggunaId,
+      actorRole: "pengguna",
+      action: "payment_confirmed_by_pengguna",
+      fromValue: "belum dikonfirmasi",
+      toValue: "dikonfirmasi",
+      message: "Pengguna mengonfirmasi pembayaran",
+      metadata: { paymentMethod, discount, finalTotal },
+    });
+  }
+
   // Notifikasi mitra: konsumen sudah konfirmasi bayar — mitra yang klik selesai
   if (updated?.mitraId) {
     io?.to(`user:${updated.mitraId}`).emit("order:payment_confirmed", {
@@ -907,6 +941,16 @@ router.post("/orders/:id/review", async (req, res) => {
   await db.update(ordersTable)
     .set({ rating, reviewComment: comment?.trim() || null, updatedAt: new Date() })
     .where(eq(ordersTable.id, orderId));
+
+  await recordOrderActivity({
+    orderId,
+    actorId: penggunaId,
+    actorRole: "pengguna",
+    action: "review_submitted",
+    toValue: String(rating),
+    message: "Pengguna mengirim penilaian",
+    metadata: { rating, comment: comment?.trim() || null },
+  });
 
   // Notify mitra bahwa ada rating baru
   const [order] = await db.select({ mitraId: ordersTable.mitraId }).from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
@@ -1043,6 +1087,17 @@ router.delete("/orders/:id", async (req, res) => {
     .returning({ id: ordersTable.id, mitraId: ordersTable.mitraId, serviceType: ordersTable.serviceType });
 
   if (cancelled) {
+    await recordOrderActivity({
+      orderId: cancelled.id,
+      actorId: penggunaId,
+      actorRole: "pengguna",
+      action: "order_cancelled",
+      fromValue: "aktif",
+      toValue: "cancelled",
+      message: "Pengguna membatalkan pesanan",
+      metadata: { cancelReason: cancelReason ?? null },
+    });
+
     try {
       io?.to(`order:${cancelled.id}`).emit("order:cancelled", { orderId: cancelled.id, canceledBy: "pengguna", cancelReason });
       if (cancelled.mitraId) {

@@ -7,6 +7,7 @@ import { eq, and, or, gt, gte, desc, asc, sql, avg, count, sum, inArray } from "
 import crypto from "crypto";
 import { io } from "../socket";
 import { sendPushToUsers } from "./push";
+import { recordOrderActivity } from "../lib/orderActivity";
 
 const router = Router();
 
@@ -827,6 +828,19 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
   }
   const updated = claim.updated;
 
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "order_accepted_by_mitra",
+      fromValue: "pending",
+      toValue: "accepted",
+      message: "Mitra menerima pesanan",
+      metadata: { orderNo: updated.orderNo, serviceType: updated.serviceType },
+    });
+  }
+
   try {
     if (updated) {
       const [mitraUser] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
@@ -952,6 +966,16 @@ router.patch("/orders/:id/reject", requireMitra, async (req, res) => {
     return;
   }
 
+  await recordOrderActivity({
+    orderId,
+    actorId: mitraId,
+    actorRole: "mitra",
+    action: "order_rejected_by_mitra",
+    fromValue: "menunggu mitra",
+    toValue: "mencari mitra lain",
+    message: "Mitra menolak tawaran pesanan; pesanan tetap dicari ke mitra lain",
+  });
+
   try {
     io?.to(`user:${order.penggunaId}`).emit("order:rejected", { orderId });
     sendPushToUsers([order.penggunaId], {
@@ -984,6 +1008,17 @@ router.patch("/orders/:id/cancel", requireMitra, async (req, res) => {
     .returning({ id: ordersTable.id, penggunaId: ordersTable.penggunaId });
 
   if (cancelled) {
+    await recordOrderActivity({
+      orderId: cancelled.id,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "order_cancelled",
+      fromValue: "aktif",
+      toValue: "cancelled",
+      message: "Mitra membatalkan pesanan",
+      metadata: { cancelReason: cancelReason ?? null },
+    });
+
     try {
       io?.to(`order:${orderId}`).emit("order:cancelled", { orderId, canceledBy: "mitra", cancelReason });
       io?.to(`user:${cancelled.penggunaId}`).emit("order:cancelled", { orderId, canceledBy: "mitra", cancelReason });
@@ -1013,6 +1048,7 @@ router.patch("/orders/:id/phase", requireMitra, async (req, res) => {
     penggunaConfirmed: ordersTable.penggunaConfirmed,
     serviceType: ordersTable.serviceType,
     merchantStatus: ordersTable.merchantStatus,
+    trackingPhase: ordersTable.trackingPhase,
   })
     .from(ordersTable)
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
@@ -1030,6 +1066,25 @@ router.patch("/orders/:id/phase", requireMitra, async (req, res) => {
     .set({ trackingPhase: phase, updatedAt: new Date() })
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
     .returning({ penggunaId: ordersTable.penggunaId });
+
+  if (updated && cur.trackingPhase !== phase) {
+    const phaseLabels: Record<string, string> = {
+      menuju: "Mitra mulai menuju lokasi",
+      tiba: "Mitra tiba di lokasi",
+      pengerjaan: "Mitra memulai perjalanan/pengerjaan",
+      selesai: "Pekerjaan selesai",
+    };
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "tracking_phase_changed",
+      fromValue: cur.trackingPhase ?? "belum ada",
+      toValue: phase,
+      message: phaseLabels[phase] ?? "Mitra memperbarui tahapan order",
+      metadata: { phase },
+    });
+  }
 
   // Notify pengguna of phase change in real-time + push notification
   try {
@@ -1127,6 +1182,26 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
     .returning({ penggunaId: ordersTable.penggunaId });
 
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "payment_details_sent",
+      fromValue: "belum dikirim",
+      toValue: "dikirim",
+      message: "Mitra mengirim rincian biaya kepada pengguna",
+      metadata: {
+        biayaJasa: paymentData.biayaJasa,
+        biayaSparepart: paymentData.biayaSparepart,
+        biayaPanggilan: paymentData.biayaPanggilan,
+        biayaLayanan: paymentData.biayaLayanan,
+        total: paymentData.total,
+        paymentMethod: paymentData.paymentMethod,
+      },
+    });
+  }
+
   // Notify pengguna of payment details in real-time
   try {
     if (updated) {
@@ -1167,6 +1242,15 @@ router.patch("/orders/:id/proof-photo", requireMitra, (req, res, next) => {
     .returning({ id: ordersTable.id });
 
   if (!updated) { res.status(404).json({ error: "Order tidak ditemukan" }); return; }
+
+  await recordOrderActivity({
+    orderId,
+    actorId: mitraId,
+    actorRole: "mitra",
+    action: "work_proof_uploaded",
+    message: "Mitra mengunggah foto bukti pekerjaan",
+  });
+
   res.json({ ok: true, photoUrl });
 });
 
@@ -1194,6 +1278,19 @@ router.patch("/orders/:id/done", requireMitra, async (req, res) => {
     .set(doneSet)
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
     .returning({ penggunaId: ordersTable.penggunaId });
+
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "order_marked_done",
+      fromValue: "accepted",
+      toValue: "done",
+      message: "Mitra menyelesaikan pesanan",
+      metadata: { totalAmount: totalAmount ?? null },
+    });
+  }
 
   // Notify pengguna order is done + admin
   try {

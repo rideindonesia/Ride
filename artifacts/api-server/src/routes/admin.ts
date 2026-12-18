@@ -1,11 +1,12 @@
 import { Router } from "express";
-import { db, usersTable, ordersTable, otpCodesTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable, travelBookingsTable, travelListingsTable } from "@workspace/db";
+import { db, usersTable, ordersTable, otpCodesTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable, travelBookingsTable, travelListingsTable, orderActivityLogsTable } from "@workspace/db";
 import { eq, and, or, desc, asc, sql, count, sum, ilike, gte, lte, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import { sendPushToUsers } from "./push";
 import { io } from "../socket";
 import { cloudinary } from "../lib/cloudinary";
+import { recordOrderActivity } from "../lib/orderActivity";
 
 const router = Router();
 
@@ -882,6 +883,20 @@ router.get("/orders/:id", requireAdmin, async (req, res) => {
   const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id)).limit(1);
   if (!order) { res.status(404).json({ error: "Order tidak ditemukan" }); return; }
 
+  const activityLog = await db.select({
+    id: orderActivityLogsTable.id,
+    actorRole: orderActivityLogsTable.actorRole,
+    actorName: orderActivityLogsTable.actorName,
+    action: orderActivityLogsTable.action,
+    fromValue: orderActivityLogsTable.fromValue,
+    toValue: orderActivityLogsTable.toValue,
+    message: orderActivityLogsTable.message,
+    metadata: orderActivityLogsTable.metadata,
+    createdAt: orderActivityLogsTable.createdAt,
+  }).from(orderActivityLogsTable)
+    .where(eq(orderActivityLogsTable.orderId, id))
+    .orderBy(asc(orderActivityLogsTable.createdAt), asc(orderActivityLogsTable.id));
+
   const ids = [order.penggunaId, ...(order.mitraId ? [order.mitraId] : [])];
   const users = await db.select({
     id: usersTable.id, name: usersTable.name, email: usersTable.email,
@@ -909,6 +924,7 @@ router.get("/orders/:id", requireAdmin, async (req, res) => {
     ...order,
     pengguna: pengguna ? { ...pengguna } : null,
     mitra: mitraUser ? { ...mitraUser, serviceType: mitraApp?.serviceType, operatingCity: mitraApp?.operatingCity, mitraStatus: mitraApp?.status } : null,
+    activityLog,
   });
 });
 
@@ -928,6 +944,17 @@ router.patch("/orders/:id/cancel", requireAdmin, async (req, res) => {
 
   // Notify both parties in real-time so their apps don't stay stuck on an active order.
   if (cancelled) {
+    await recordOrderActivity({
+      orderId: cancelled.id,
+      actorId: getAdminId(req),
+      actorRole: "admin",
+      action: "order_cancelled",
+      fromValue: "aktif",
+      toValue: "cancelled",
+      message: "Admin membatalkan pesanan",
+      metadata: { cancelReason: cancelReason ?? "Dibatalkan oleh admin" },
+    });
+
     try {
       const payload = { orderId: cancelled.id, canceledBy: "admin", cancelReason };
       io?.to(`order:${cancelled.id}`).emit("order:cancelled", payload);
