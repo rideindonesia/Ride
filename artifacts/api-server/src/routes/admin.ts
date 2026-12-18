@@ -319,25 +319,55 @@ router.get("/mitra", requireAdmin, async (req, res) => {
       .where(baseWhere.length > 0 ? and(...baseWhere as [any, ...any[]]) : undefined),
   ]);
 
-  // Get order counts + platform fee + avg rating per mitra
+  // Get order stats, last successful login, online state, and Travel schedule activity.
   const mitraEmails = rows.map(r => r.email);
   let orderCounts: Record<string, number> = {};
   let platformFeeTotals: Record<string, number> = {};
   let avgRatings: Record<string, number | null> = {};
+  let lastLoginByEmail: Record<string, Date | null> = {};
+  let onlineByEmail: Record<string, { isOnline: boolean; updatedAt: Date } | null> = {};
+  let travelSchedulesByEmail: Record<string, { total: number; active: number; lastCreatedAt: Date | null }> = {};
   if (mitraEmails.length > 0) {
     const userRows = await db.select({ id: usersTable.id, email: usersTable.email }).from(usersTable)
       .where(inArray(usersTable.email, mitraEmails));
     const userIdToEmail = Object.fromEntries(userRows.map(u => [u.id, u.email]));
     const userIds = userRows.map(u => u.id);
     if (userIds.length > 0) {
-      const stats = await db.select({
-        mitraId: ordersTable.mitraId,
-        c: count(),
-        totalFee: sum(ordersTable.platformFee),
-        avgRating: sql<number>`AVG(${ordersTable.rating})`,
-      }).from(ordersTable)
-        .where(and(eq(ordersTable.status, "done"), inArray(ordersTable.mitraId, userIds as [number, ...number[]])))
-        .groupBy(ordersTable.mitraId);
+      const [stats, loginRows, locationRows, travelRows] = await Promise.all([
+        db.select({
+          mitraId: ordersTable.mitraId,
+          c: count(),
+          totalFee: sum(ordersTable.platformFee),
+          avgRating: sql<number>`AVG(${ordersTable.rating})`,
+        }).from(ordersTable)
+          .where(and(eq(ordersTable.status, "done"), inArray(ordersTable.mitraId, userIds as [number, ...number[]])))
+          .groupBy(ordersTable.mitraId),
+        db.select({
+          userId: loginHistoryTable.userId,
+          lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
+        }).from(loginHistoryTable)
+          .where(and(inArray(loginHistoryTable.userId, userIds as [number, ...number[]]), eq(loginHistoryTable.role, "mitra")))
+          .groupBy(loginHistoryTable.userId),
+        db.select({
+          userId: mitraLocationsTable.userId,
+          isOnline: mitraLocationsTable.isOnline,
+          updatedAt: mitraLocationsTable.updatedAt,
+        }).from(mitraLocationsTable)
+          .where(inArray(mitraLocationsTable.userId, userIds as [number, ...number[]]))
+          .orderBy(desc(mitraLocationsTable.updatedAt)),
+        db.select({
+          providerId: travelListingsTable.providerId,
+          total: count(),
+          active: sql<number>`COUNT(*) FILTER (WHERE ${travelListingsTable.isActive} = true)`,
+          lastCreatedAt: sql<Date | null>`MAX(${travelListingsTable.createdAt})`,
+        }).from(travelListingsTable)
+          .where(and(
+            inArray(travelListingsTable.providerId, userIds as [number, ...number[]]),
+            inArray(travelListingsTable.category, ["schedule", "charter"]),
+          ))
+          .groupBy(travelListingsTable.providerId),
+      ]);
+
       for (const s of stats) {
         const email = userIdToEmail[s.mitraId!];
         if (email) {
@@ -346,16 +376,48 @@ router.get("/mitra", requireAdmin, async (req, res) => {
           avgRatings[email] = s.avgRating != null ? Math.round(Number(s.avgRating) * 10) / 10 : null;
         }
       }
+      for (const row of loginRows) {
+        const email = userIdToEmail[row.userId];
+        if (email) lastLoginByEmail[email] = row.lastLoginAt ?? null;
+      }
+      // Location rows are sorted newest-first; retain the latest status if an older duplicate exists.
+      for (const row of locationRows) {
+        const email = userIdToEmail[row.userId];
+        if (email && onlineByEmail[email] === undefined) {
+          onlineByEmail[email] = { isOnline: row.isOnline, updatedAt: row.updatedAt };
+        }
+      }
+      for (const row of travelRows) {
+        const email = userIdToEmail[row.providerId];
+        if (email) {
+          travelSchedulesByEmail[email] = {
+            total: Number(row.total ?? 0),
+            active: Number(row.active ?? 0),
+            lastCreatedAt: row.lastCreatedAt ?? null,
+          };
+        }
+      }
     }
   }
 
   res.json({
-    data: rows.map(r => ({
-      ...r,
-      totalOrders: orderCounts[r.email] ?? 0,
-      platformFeeTotal: platformFeeTotals[r.email] ?? 0,
-      avgRating: avgRatings[r.email] ?? null,
-    })),
+    data: rows.map(r => {
+      const online = onlineByEmail[r.email] ?? null;
+      const schedules = travelSchedulesByEmail[r.email] ?? { total: 0, active: 0, lastCreatedAt: null };
+      return {
+        ...r,
+        totalOrders: orderCounts[r.email] ?? 0,
+        platformFeeTotal: platformFeeTotals[r.email] ?? 0,
+        avgRating: avgRatings[r.email] ?? null,
+        lastLoginAt: lastLoginByEmail[r.email] ?? null,
+        onlineStatusKnown: online !== null,
+        isOnline: online?.isOnline ?? false,
+        onlineStatusUpdatedAt: online?.updatedAt ?? null,
+        travelScheduleCount: schedules.total,
+        travelActiveScheduleCount: schedules.active,
+        lastTravelScheduleAt: schedules.lastCreatedAt,
+      };
+    }),
     total: Number(totalRow.c),
     page,
     limit,
@@ -371,7 +433,35 @@ router.get("/mitra/:email", requireAdmin, async (req, res) => {
   let orders: any[] = [];
   let platformFeeTotal = 0;
   let totalOrders = 0;
+  let lastLoginAt: Date | null = null;
+  let onlineStatusKnown = false;
+  let isOnline = false;
+  let onlineStatusUpdatedAt: Date | null = null;
+  let travelScheduleCount = 0;
+  let travelActiveScheduleCount = 0;
+  let lastTravelScheduleAt: Date | null = null;
   if (user) {
+    const [loginRows, locationRows, travelRows] = await Promise.all([
+      db.select({ lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})` })
+        .from(loginHistoryTable)
+        .where(and(eq(loginHistoryTable.userId, user.id), eq(loginHistoryTable.role, "mitra"))),
+      db.select({ isOnline: mitraLocationsTable.isOnline, updatedAt: mitraLocationsTable.updatedAt })
+        .from(mitraLocationsTable).where(eq(mitraLocationsTable.userId, user.id))
+        .orderBy(desc(mitraLocationsTable.updatedAt)).limit(1),
+      db.select({
+        total: count(),
+        active: sql<number>`COUNT(*) FILTER (WHERE ${travelListingsTable.isActive} = true)`,
+        lastCreatedAt: sql<Date | null>`MAX(${travelListingsTable.createdAt})`,
+      }).from(travelListingsTable)
+        .where(and(eq(travelListingsTable.providerId, user.id), inArray(travelListingsTable.category, ["schedule", "charter"]))),
+    ]);
+    lastLoginAt = loginRows[0]?.lastLoginAt ?? null;
+    onlineStatusKnown = locationRows.length > 0;
+    isOnline = locationRows[0]?.isOnline ?? false;
+    onlineStatusUpdatedAt = locationRows[0]?.updatedAt ?? null;
+    travelScheduleCount = Number(travelRows[0]?.total ?? 0);
+    travelActiveScheduleCount = Number(travelRows[0]?.active ?? 0);
+    lastTravelScheduleAt = travelRows[0]?.lastCreatedAt ?? null;
     orders = await db.select({ id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType, status: ordersTable.status, totalAmount: ordersTable.totalAmount, platformFee: ordersTable.platformFee, createdAt: ordersTable.createdAt })
       .from(ordersTable).where(eq(ordersTable.mitraId, user.id)).orderBy(desc(ordersTable.createdAt)).limit(20);
     const [feeRow] = await db.select({ total: sum(ordersTable.platformFee), cnt: count() }).from(ordersTable).where(and(eq(ordersTable.mitraId, user.id), eq(ordersTable.status, "done")));
@@ -379,7 +469,22 @@ router.get("/mitra/:email", requireAdmin, async (req, res) => {
     totalOrders = Number(feeRow.cnt ?? 0);
   }
   const { passwordHash: _passwordHash, ...safeApplication } = app;
-  res.json({ ...safeApplication, userId: user?.id, isSuspended: user?.isSuspended ?? false, lastActiveAt: user?.lastActiveAt ?? null, orders, platformFeeTotal, totalOrders });
+  res.json({
+    ...safeApplication,
+    userId: user?.id,
+    isSuspended: user?.isSuspended ?? false,
+    lastActiveAt: user?.lastActiveAt ?? null,
+    lastLoginAt,
+    onlineStatusKnown,
+    isOnline,
+    onlineStatusUpdatedAt,
+    travelScheduleCount,
+    travelActiveScheduleCount,
+    lastTravelScheduleAt,
+    orders,
+    platformFeeTotal,
+    totalOrders,
+  });
 });
 
 // PATCH /api/admin/mitra/:email/status
@@ -679,7 +784,26 @@ router.get("/pengguna", requireAdmin, async (req, res) => {
     for (const c of travelCounts) orderCounts[c.penggunaId] = (orderCounts[c.penggunaId] ?? 0) + Number(c.c);
   }
 
-  res.json({ data: rows.map(r => ({ ...r, totalOrders: orderCounts[r.id] ?? 0 })), total: Number(totalRow.c), page, limit });
+  const lastLoginRows = userIds.length > 0
+    ? await db.select({
+        userId: loginHistoryTable.userId,
+        lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
+      }).from(loginHistoryTable)
+        .where(and(inArray(loginHistoryTable.userId, userIds as [number, ...number[]]), eq(loginHistoryTable.role, "pengguna")))
+        .groupBy(loginHistoryTable.userId)
+    : [];
+  const lastLoginByUserId = Object.fromEntries(lastLoginRows.map(row => [row.userId, row.lastLoginAt ?? null]));
+
+  res.json({
+    data: rows.map(r => ({
+      ...r,
+      totalOrders: orderCounts[r.id] ?? 0,
+      lastLoginAt: lastLoginByUserId[r.id] ?? null,
+    })),
+    total: Number(totalRow.c),
+    page,
+    limit,
+  });
 });
 
 // GET /api/admin/pengguna/:id
@@ -731,7 +855,12 @@ router.get("/pengguna/:id", requireAdmin, async (req, res) => {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 20);
 
-  res.json({ ...user, passwordHash: undefined, orders });
+  const [loginRow] = await db.select({
+    lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
+  }).from(loginHistoryTable)
+    .where(and(eq(loginHistoryTable.userId, id), eq(loginHistoryTable.role, "pengguna")));
+
+  res.json({ ...user, passwordHash: undefined, lastLoginAt: loginRow?.lastLoginAt ?? null, orders });
 });
 
 // PATCH /api/admin/pengguna/:id/suspend
