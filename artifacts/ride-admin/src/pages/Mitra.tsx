@@ -306,7 +306,7 @@ export default function Mitra() {
                   ["No. HP", selected.phone],
                   ["Terdaftar", formatDate(selected.createdAt)],
                   ["Login Terakhir", formatLastLogin(detail?.lastLoginAt ?? selected.lastLoginAt)],
-                  ["Status Online", selected.serviceType === "travel" ? "Menggunakan jadwal Travel" : selected.serviceType === "rental" ? "Dikelola melalui Rental" : detail?.onlineStatusKnown ? (detail.isOnline ? "Online" : "Offline") : "Belum ada data"],
+                  [selected.serviceType === "travel" ? "Aktivitas Travel" : selected.serviceType === "rental" ? "Aktivitas Rental" : "Status Online", selected.serviceType === "travel" ? "Menggunakan jadwal Travel" : selected.serviceType === "rental" ? "Dikelola melalui Rental" : detail?.onlineStatusKnown ? (detail.isOnline ? "Online" : "Offline") : "Belum ada data"],
                 ].map(([k, v]) => (
                   <div key={k} className="bg-gray-50 rounded-lg p-3">
                     <p className="text-xs text-gray-400 mb-0.5">{k}</p>
