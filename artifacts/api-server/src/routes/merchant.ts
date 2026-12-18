@@ -475,22 +475,24 @@ router.patch("/orders/:id/reject", requireMerchant, async (req, res) => {
     res.status(409).json({ error: "Pesanan yang sudah siap tidak dapat ditolak" });
     return;
   }
-  await db
+  const [rejected] = await db
     .update(ordersTable)
     .set({ status: "cancelled", canceledBy: "merchant", cancelReason: reason ?? "Warung menolak pesanan", merchantStatus: "ditolak", updatedAt: new Date() })
     .where(eq(ordersTable.id, orderId))
     .returning({ id: ordersTable.id });
 
-  await recordOrderActivity({
-    orderId,
-    actorId: ownerId,
-    actorRole: "merchant",
-    action: "merchant_rejected_order",
-    fromValue: order.merchantStatus ?? "menunggu",
-    toValue: "ditolak",
-    message: "Warung menolak pesanan",
-    metadata: { reason: reason ?? "Warung menolak pesanan" },
-  });
+  if (rejected) {
+    await recordOrderActivity({
+      orderId,
+      actorId: ownerId,
+      actorRole: "merchant",
+      action: "merchant_rejected_order",
+      fromValue: order.merchantStatus ?? "menunggu",
+      toValue: "ditolak",
+      message: "Warung menolak pesanan",
+      metadata: { reason: reason ?? "Warung menolak pesanan" },
+    });
+  }
 
   try {
     io?.to(`user:${order.penggunaId}`).emit("order:cancelled", { orderId, canceledBy: "merchant", cancelReason: reason ?? "Warung menolak pesanan" });
