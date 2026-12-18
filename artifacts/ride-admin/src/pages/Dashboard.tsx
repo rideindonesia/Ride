@@ -44,6 +44,21 @@ const STATUS_LIVE: Record<string, { label: string; color: string; dot: string }>
   accepted: { label: "Mitra Menuju", color: "#1a7a6a", dot: "#1a7a6a" },
 };
 
+function formatOrderCreatedAt(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Waktu tidak tersedia";
+  return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Makassar",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }) + " WITA";
+}
+
 function LiveOrdersWidget() {
   const { data: liveOrders } = useQuery<LiveOrder[]>({
     queryKey: ["live-orders"],
@@ -83,6 +98,9 @@ function LiveOrdersWidget() {
                     <span className="text-xs font-mono font-semibold text-gray-500">{o.orderNo}</span>
                     <span className="text-xs font-medium" style={{ color: st.color }}>{st.label}</span>
                   </div>
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    Order dibuat: <span className="font-medium text-gray-500">{formatOrderCreatedAt(o.createdAt)}</span>
+                  </p>
                   <p className="text-sm font-medium text-gray-800 truncate">
                     {SERVICE_LABELS[o.serviceType] ?? o.serviceType}
                     {o.pengguna ? ` · ${o.pengguna.name}` : ""}
