@@ -726,11 +726,22 @@ router.get("/orders/:id", requireAdmin, async (req, res) => {
 
   const pengguna = userMap[order.penggunaId] ?? null;
   const mitraUser = order.mitraId ? userMap[order.mitraId] ?? null : null;
+  const [merchant] = order.merchantId
+    ? await db.select({
+        id: merchantsTable.id,
+        name: merchantsTable.name,
+        phone: merchantsTable.phone,
+        address: merchantsTable.address,
+        operatingCity: merchantsTable.operatingCity,
+        status: merchantsTable.status,
+      }).from(merchantsTable).where(eq(merchantsTable.id, order.merchantId)).limit(1)
+    : [];
 
   res.json({
     ...order,
     pengguna: pengguna ? { ...pengguna } : null,
     mitra: mitraUser ? { ...mitraUser, serviceType: mitraApp?.serviceType, operatingCity: mitraApp?.operatingCity, mitraStatus: mitraApp?.status } : null,
+    merchant: merchant ?? null,
   });
 });
 
