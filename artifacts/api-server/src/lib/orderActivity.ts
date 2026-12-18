@@ -15,7 +15,7 @@ type RecordOrderActivityInput = {
 };
 
 /**
- * Best-effort immutable order audit trail.
+ * Best-effort append-only order audit trail.
  * Audit failures must never block an order action that has already succeeded.
  */
 export async function recordOrderActivity(input: RecordOrderActivityInput): Promise<void> {
