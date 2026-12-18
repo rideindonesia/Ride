@@ -92,6 +92,7 @@ interface OrderDetail extends OrderItem {
   updatedAt: string;
   pengguna: { id: number; name: string; email: string; phone: string | null } | null;
   mitra: { id: number; name: string; email: string; phone: string | null; serviceType: string; operatingCity: string; mitraStatus: string } | null;
+  merchant: { id: number; name: string; phone: string | null; address: string | null; operatingCity: string | null; status: string } | null;
 }
 
 const STATUS_OPTIONS = ["all", "pending", "accepted", "menuju", "tiba", "pengerjaan", "done", "cancelled"];
@@ -226,7 +227,7 @@ export default function Orders() {
     refetchInterval: 15000,
   });
 
-  const { data: liveOrders = [] } = useQuery<LiveOrder[]>({
+  const { data: liveOrders = [], isError: liveOrdersError } = useQuery<LiveOrder[]>({
     queryKey: ["admin-orders-live"],
     queryFn: () => api.get("/admin/orders/live"),
     refetchInterval: 10000,
@@ -279,7 +280,11 @@ export default function Orders() {
             {liveOrders.length} aktif
           </span>
         </div>
-        {liveOrders.length > 0 ? (
+        {liveOrdersError ? (
+          <div className="rounded-lg bg-amber-50 border border-amber-100 py-5 text-center text-xs text-amber-800">
+            Gagal memuat order aktif. Periksa koneksi Admin, lalu coba kembali.
+          </div>
+        ) : liveOrders.length > 0 ? (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {liveOrders.map(o => (
               <div key={o.id} className="rounded-lg border border-gray-100 bg-gray-50/70 p-3 space-y-2">
@@ -561,6 +566,18 @@ export default function Orders() {
                       <div className="bg-red-50 rounded-lg px-3 py-2">
                         <InfoRow label="Dibatalkan oleh" value={detail.canceledBy ?? "Tidak diketahui"} />
                         <InfoRow label="Alasan" value={detail.cancelReason ?? "Tidak ada keterangan"} />
+                      </div>
+                    </Section>
+                  )}
+
+                  {detail?.merchant && (
+                    <Section icon={Package} title="Informasi Warung">
+                      <div className="bg-gray-50 rounded-lg px-3 py-2">
+                        <InfoRow label="Nama Warung" value={detail.merchant.name} />
+                        <InfoRow label="No. HP" value={detail.merchant.phone} />
+                        <InfoRow label="Alamat" value={detail.merchant.address} />
+                        <InfoRow label="Kota Operasi" value={detail.merchant.operatingCity} />
+                        <InfoRow label="Status Warung" value={detail.merchant.status} />
                       </div>
                     </Section>
                   )}
