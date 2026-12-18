@@ -239,6 +239,28 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS stnk_document_url text`);
   await db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS offline_seats integer NOT NULL DEFAULT 0`);
 
+  // Append-only audit history for meaningful actions on shared RIDE orders.
+  // Actor names are snapshotted so history remains readable if an account is later removed.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS order_activity_logs (
+      id serial PRIMARY KEY,
+      order_id integer NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      actor_id integer REFERENCES users(id) ON DELETE SET NULL,
+      actor_role varchar(24) NOT NULL,
+      actor_name varchar(160),
+      action varchar(60) NOT NULL,
+      from_value text,
+      to_value text,
+      message text NOT NULL,
+      metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS order_activity_logs_order_created_idx
+    ON order_activity_logs (order_id, created_at, id)
+  `);
+
 
 }
 
