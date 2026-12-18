@@ -8,10 +8,16 @@ interface MitraItem {
   id: number; name: string; email: string; phone: string; serviceType: string;
   operatingCity: string; status: string; createdAt: string; totalOrders: number;
   platformFeeTotal: number; avgRating: number | null;
+  lastLoginAt?: string | null;
+  onlineStatusKnown?: boolean; isOnline?: boolean; onlineStatusUpdatedAt?: string | null;
+  travelScheduleCount?: number; travelActiveScheduleCount?: number; lastTravelScheduleAt?: string | null;
 }
 
 interface MitraDetail extends MitraItem {
   userId: number; isSuspended: boolean; lastActiveAt?: string | null;
+  lastLoginAt?: string | null;
+  onlineStatusKnown?: boolean; isOnline?: boolean; onlineStatusUpdatedAt?: string | null;
+  travelScheduleCount?: number; travelActiveScheduleCount?: number; lastTravelScheduleAt?: string | null;
   orders: { id: number; orderNo: string; serviceType: string; status: string; totalAmount: number; platformFee: number; createdAt: string }[];
   platformFeeTotal: number;
   ktpPath?: string | null; selfieKtpPath?: string | null; simPath?: string | null; certPath?: string | null; details?: Record<string, unknown> | null;
@@ -69,6 +75,17 @@ const MITRA_SERVICE_LABELS: Record<string, string> = {
 const mitraServiceLabel = (serviceType: string) =>
   MITRA_SERVICE_LABELS[serviceType] ?? SERVICE_LABELS[serviceType] ?? serviceType;
 
+const formatWitaDatetime = (value?: string | null) => value
+  ? new Date(value).toLocaleString("id-ID", {
+      timeZone: "Asia/Makassar",
+      day: "2-digit", month: "short", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }) + " WITA"
+  : "Belum tersedia";
+
+const formatLastLogin = (value?: string | null) =>
+  value ? formatWitaDatetime(value) : "Belum pernah login";
+
 export default function Mitra() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -82,12 +99,14 @@ export default function Mitra() {
   const { data } = useQuery<{ data: MitraItem[]; total: number; page: number; limit: number }>({
     queryKey: ["admin-mitra", page, search, status, serviceType],
     queryFn: () => api.get(`/admin/mitra?page=${page}&limit=20&status=${status}&serviceType=${encodeURIComponent(serviceType)}&search=${encodeURIComponent(search)}`),
+    refetchInterval: 15_000,
   });
 
   const { data: detail, isLoading: detailLoading, isError: detailError } = useQuery<MitraDetail>({
     queryKey: ["admin-mitra-detail", selected?.email],
     queryFn: () => api.get(`/admin/mitra/${encodeURIComponent(selected!.email)}`),
     enabled: !!selected,
+    refetchInterval: 15_000,
   });
 
   const statusMut = useMutation({
@@ -176,7 +195,7 @@ export default function Mitra() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                {["Nama & Email", "Layanan", "Kota", "Status", "Order", "Platform Fee", "Rata-rata Rating", "Terdaftar", "Aksi"].map(h => (
+                {["Nama & Email", "Layanan", "Kota", "Status", "Aktivitas Mitra", "Order", "Platform Fee", "Rata-rata Rating", "Login Terakhir", "Terdaftar", "Aksi"].map(h => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -199,6 +218,30 @@ export default function Mitra() {
                       {m.status === "pending" ? "Menunggu" : m.status === "approved" ? "Disetujui" : m.status === "rejected" ? "Ditolak" : m.status}
                     </span>
                   </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {m.serviceType === "travel" ? (
+                      <div className="space-y-1">
+                        <span className={cn("inline-flex px-2 py-0.5 rounded-full text-xs font-semibold",
+                          (m.travelActiveScheduleCount ?? 0) > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600")}>
+                          {(m.travelActiveScheduleCount ?? 0) > 0
+                            ? `${m.travelActiveScheduleCount} Jadwal Aktif`
+                            : (m.travelScheduleCount ?? 0) > 0 ? "Tidak ada jadwal aktif" : "Belum membuat jadwal"}
+                        </span>
+                        <div className="text-xs text-gray-400">{m.travelScheduleCount ?? 0} jadwal dibuat</div>
+                        {m.lastTravelScheduleAt && <div className="text-xs text-gray-400">Terakhir: {formatWitaDatetime(m.lastTravelScheduleAt)}</div>}
+                      </div>
+                    ) : m.serviceType === "rental" ? (
+                      <span className="text-xs text-gray-400">Kelola melalui layanan Rental</span>
+                    ) : m.onlineStatusKnown ? (
+                      <div className="space-y-1">
+                        <span className={cn("inline-flex px-2 py-0.5 rounded-full text-xs font-semibold",
+                          m.isOnline ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600")}>
+                          {m.isOnline ? "Online" : "Offline"}
+                        </span>
+                        {m.onlineStatusUpdatedAt && <div className="text-xs text-gray-400">Update: {formatWitaDatetime(m.onlineStatusUpdatedAt)}</div>}
+                      </div>
+                    ) : <span className="text-xs text-gray-400">Belum ada data online</span>}
+                  </td>
                   <td className="px-4 py-3 text-gray-700 font-medium">{m.totalOrders}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     {m.platformFeeTotal > 0 ? (
@@ -218,6 +261,7 @@ export default function Mitra() {
                       <span className="text-gray-300 text-xs">Belum ada</span>
                     )}
                   </td>
+                  <td className="px-4 py-3 text-gray-600 text-xs whitespace-nowrap">{formatLastLogin(m.lastLoginAt)}</td>
                   <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">{formatDate(m.createdAt)}</td>
                   <td className="px-4 py-3">
                     <button onClick={() => setSelected(m)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-[#1a3a5c]" title="Lihat Detail">
@@ -227,7 +271,7 @@ export default function Mitra() {
                 </tr>
               ))}
               {!data?.data?.length && (
-                <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400 text-sm">Tidak ada data</td></tr>
+                <tr><td colSpan={11} className="px-4 py-8 text-center text-gray-400 text-sm">Tidak ada data</td></tr>
               )}
             </tbody>
           </table>
@@ -261,7 +305,8 @@ export default function Mitra() {
                   ["Kota Operasi", selected.operatingCity],
                   ["No. HP", selected.phone],
                   ["Terdaftar", formatDate(selected.createdAt)],
-                  ["Terakhir Aktif", detail?.lastActiveAt ? formatDate(detail.lastActiveAt) : "Belum pernah"],
+                  ["Login Terakhir", formatLastLogin(detail?.lastLoginAt ?? selected.lastLoginAt)],
+                  ["Status Online", selected.serviceType === "travel" ? "Menggunakan jadwal Travel" : selected.serviceType === "rental" ? "Dikelola melalui Rental" : detail?.onlineStatusKnown ? (detail.isOnline ? "Online" : "Offline") : "Belum ada data"],
                 ].map(([k, v]) => (
                   <div key={k} className="bg-gray-50 rounded-lg p-3">
                     <p className="text-xs text-gray-400 mb-0.5">{k}</p>
@@ -270,6 +315,31 @@ export default function Mitra() {
                 ))}
               </div>
 
+              {selected.serviceType === "travel" && detail && (
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-gray-800">Aktivitas Jadwal RIDE Travel</h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-lg bg-white p-3">
+                      <p className="text-xs text-gray-400">Jadwal aktif</p>
+                      <p className="text-xl font-bold text-emerald-700">{detail.travelActiveScheduleCount ?? 0}</p>
+                    </div>
+                    <div className="rounded-lg bg-white p-3">
+                      <p className="text-xs text-gray-400">Total jadwal dibuat</p>
+                      <p className="text-xl font-bold text-gray-800">{detail.travelScheduleCount ?? 0}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500">Jadwal terakhir dibuat: {formatWitaDatetime(detail.lastTravelScheduleAt)}</p>
+                </div>
+              )}
+              {selected.serviceType !== "travel" && selected.serviceType !== "rental" && detail && (
+                <div className="rounded-xl border border-gray-100 bg-gray-50 p-4 space-y-1">
+                  <h3 className="text-sm font-semibold text-gray-800">Status Online Mitra</h3>
+                  <p className={cn("text-sm font-semibold", detail.onlineStatusKnown ? detail.isOnline ? "text-green-700" : "text-gray-600" : "text-gray-400")}>
+                    {detail.onlineStatusKnown ? detail.isOnline ? "Online" : "Offline" : "Belum ada data status online"}
+                  </p>
+                  {detail.onlineStatusUpdatedAt && <p className="text-xs text-gray-500">Status diperbarui: {formatWitaDatetime(detail.onlineStatusUpdatedAt)}</p>}
+                </div>
+              )}
               {detailLoading && <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700">Memuat detail dan dokumen pendaftaran...</div>}
               {detailError && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Gagal memuat detail mitra. Tutup lalu buka kembali detailnya.</div>}
               {["travel", "rental", "gocar", "ojol"].includes(selected.serviceType) && detail && (
