@@ -217,8 +217,23 @@ function playOrderBeep() {
 export default function DashboardMitra({ initialTab = "beranda", hideBottomNav = false }: { initialTab?: "beranda" | "pesanan" | "chat" | "akun"; hideBottomNav?: boolean } = {}) {
   usePushNotification(true);
   const { toasts, showToast, removeToast } = useRideToast();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const [data, setData] = useState<DashData | null>(null);
+  const isTravelMitra = location.startsWith("/mitra/travel") || data?.serviceType?.trim().toLowerCase() === "travel";
+  const mitraGuideSteps = isTravelMitra ? [
+    { step:"1", title:"Buat Rute dan Jadwal", desc:"Di Beranda Mitra Travel, tekan 'Buat rute'. Pilih Jadwal Tetap atau Carter, pilih kendaraan terdaftar, isi kota asal, tujuan, tanggal, tarif, dan jumlah kursi, lalu publikasikan." },
+    { step:"2", title:"Atur Waktu Keberangkatan", desc:"Jadwal Tetap: Anda menentukan tanggal dan jam keberangkatan. Carter: tentukan tanggal serta jam operasional (atau 24 jam); penumpang memilih jam keberangkatan sesuai ketersediaan." },
+    { step:"3", title:"Pahami Aturan Carter", desc:"Carter hanya untuk satu penumpang. Setelah satu penumpang memesan, jadwal Carter dianggap penuh dan tidak menerima pemesanan berikutnya." },
+    { step:"4", title:"Terima Pesanan dan Jemput Penumpang", desc:"Di tab Pesanan, terima pesanan setelah pembayaran diverifikasi admin. Lanjutkan status: Mulai Jemput → Sudah Tiba di Titik Jemput → Sudah Dijemput. Masa tunggu di titik jemput adalah 5 menit." },
+    { step:"5", title:"Mulai dan Selesaikan Perjalanan", desc:"Setelah penumpang aktif sudah dijemput, mulai perjalanan ke kota tujuan. Setelah mengantar, tekan 'Selesaikan Pengantaran' dan tunggu konfirmasi dari penumpang." },
+    { step:"6", title:"Kelola Jadwal dan Riwayat", desc:"Jadwal yang ditutup masuk ke bagian Jadwal Ditutup dan tidak dapat dibuka kembali. Untuk beroperasi lagi, buat jadwal baru." },
+  ] : [
+    { step:"1", title:"Aktifkan Status Online", desc:"Tap tombol 'Go Online' di Beranda untuk mulai menerima order." },
+    { step:"2", title:"Terima Order", desc:"Saat order masuk, Anda punya 30 detik untuk menerima. Tap 'Terima Order'." },
+    { step:"3", title:"Perjalanan & Pengerjaan", desc:"Update status perjalanan, tiba, dan mulai pengerjaan sesuai progres." },
+    { step:"4", title:"Selesaikan & Foto Bukti", desc:"Upload foto bukti pekerjaan selesai, lalu masukkan biaya jasa." },
+    { step:"5", title:"Terima Pembayaran", desc:"Konfirmasi pembayaran dari pelanggan (cash/transfer/QRIS)." },
+  ];
   const [loading, setLoading] = useState(initialTab !== "akun");
   const [chartMode, setChartMode] = useState<"minggu" | "bulan">("minggu");
   const [isOnline, setIsOnline] = useState(false);
@@ -3038,20 +3053,14 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                   style={{ width:"100%", background:"none", border:"none", padding:"12px 14px", display:"flex", alignItems:"center", gap:12, cursor:"pointer", textAlign:"left" as const, borderTop:"1px solid #f0f4f8" }}>
                   <span style={{ fontSize:20 }}>📖</span>
                   <div style={{ flex:1 }}>
-                    <div style={{ fontSize:14, fontWeight:700, color:"#1a2a3a" }}>Panduan Penggunaan Aplikasi</div>
-                    <div style={{ fontSize:12, color:"#9aa5b4", marginTop:1 }}>Panduan lengkap untuk mitra RIDE</div>
+                    <div style={{ fontSize:14, fontWeight:700, color:"#1a2a3a" }}>{isTravelMitra ? "Panduan Penggunaan RIDE Travel" : "Panduan Penggunaan Aplikasi"}</div>
+                    <div style={{ fontSize:12, color:"#9aa5b4", marginTop:1 }}>{isTravelMitra ? "Panduan rute, jadwal, penumpang, dan perjalanan" : "Panduan lengkap untuk mitra RIDE"}</div>
                   </div>
                   <span style={{ fontSize:16, color:"#b0bec5" }}>{openAkunSection==="panduan-m"?"∨":"›"}</span>
                 </button>
                 {openAkunSection === "panduan-m" && (
                   <div style={{ padding:"0 14px 14px", borderTop:"1px solid #f0f4f8" }}>
-                    {[
-                      { step:"1", title:"Aktifkan Status Online", desc:"Tap tombol 'Go Online' di Beranda untuk mulai menerima order." },
-                      { step:"2", title:"Terima Order", desc:"Saat order masuk, Anda punya 30 detik untuk menerima. Tap 'Terima Order'." },
-                      { step:"3", title:"Perjalanan & Pengerjaan", desc:"Update status perjalanan, tiba, dan mulai pengerjaan sesuai progres." },
-                      { step:"4", title:"Selesaikan & Foto Bukti", desc:"Upload foto bukti pekerjaan selesai, lalu masukkan biaya jasa." },
-                      { step:"5", title:"Terima Pembayaran", desc:"Konfirmasi pembayaran dari pelanggan (cash/transfer/QRIS)." },
-                    ].map((s, i) => (
+                    {mitraGuideSteps.map((s, i) => (
                       <div key={i} style={{ display:"flex", gap:12, padding:"10px 0", borderTop: i>0?"1px solid #f0f4f8":"none" }}>
                         <div style={{ width:28, height:28, borderRadius:"50%", background:"#1a7a6a", color:"#fff", fontSize:12, fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>{s.step}</div>
                         <div>
