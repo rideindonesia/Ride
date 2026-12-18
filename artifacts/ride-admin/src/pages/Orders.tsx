@@ -95,7 +95,7 @@ interface OrderDetail extends OrderItem {
   merchant: { id: number; name: string; phone: string | null; address: string | null; operatingCity: string | null; status: string } | null;
 }
 
-const STATUS_OPTIONS = ["all", "pending", "accepted", "menuju", "tiba", "pengerjaan", "done", "cancelled"];
+const STATUS_OPTIONS = ["all", "pending", "accepted", "done", "cancelled"];
 const SERVICE_OPTIONS = ["all", "bengkel", "barber", "cuci", "elektronik", "inspeksi", "towing", "goride", "gocar", "gosend", "goshop", "gofood"];
 
 const TRACKING_LABELS: Record<string, string> = {
