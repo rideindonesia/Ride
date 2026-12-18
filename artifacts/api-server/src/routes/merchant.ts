@@ -14,6 +14,7 @@ import { eq, and, or, desc, asc, inArray, sql, count, sum } from "drizzle-orm";
 import crypto from "crypto";
 import { io } from "../socket";
 import { sendPushToUsers } from "./push";
+import { recordOrderActivity } from "../lib/orderActivity";
 
 const router = Router();
 
@@ -404,7 +405,21 @@ router.patch("/orders/:id/accept", requireMerchant, async (req, res) => {
     res.status(409).json({ error: "Pesanan tidak dapat diterima pada status ini" });
     return;
   }
-  await db.update(ordersTable).set({ merchantStatus: "diterima", updatedAt: new Date() }).where(eq(ordersTable.id, orderId));
+  const [updated] = await db.update(ordersTable)
+    .set({ merchantStatus: "diterima", updatedAt: new Date() })
+    .where(eq(ordersTable.id, orderId))
+    .returning({ id: ordersTable.id });
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: ownerId,
+      actorRole: "merchant",
+      action: "merchant_accepted_order",
+      fromValue: "menunggu",
+      toValue: "diterima",
+      message: "Warung menerima pesanan dan mulai menyiapkan makanan",
+    });
+  }
   emitMerchantStatus(order, "diterima");
   res.json({ ok: true });
 });
@@ -421,7 +436,21 @@ router.patch("/orders/:id/ready", requireMerchant, async (req, res) => {
     res.status(409).json({ error: "Terima pesanan terlebih dahulu sebelum menandai siap" });
     return;
   }
-  await db.update(ordersTable).set({ merchantStatus: "siap", merchantReadyAt: new Date(), updatedAt: new Date() }).where(eq(ordersTable.id, orderId));
+  const [updated] = await db.update(ordersTable)
+    .set({ merchantStatus: "siap", merchantReadyAt: new Date(), updatedAt: new Date() })
+    .where(eq(ordersTable.id, orderId))
+    .returning({ id: ordersTable.id });
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: ownerId,
+      actorRole: "merchant",
+      action: "merchant_marked_ready",
+      fromValue: "diterima",
+      toValue: "siap",
+      message: "Warung menyatakan makanan siap dijemput",
+    });
+  }
   emitMerchantStatus(order, "siap");
   if (order.mitraId) {
     sendPushToUsers([order.mitraId], {
@@ -449,7 +478,19 @@ router.patch("/orders/:id/reject", requireMerchant, async (req, res) => {
   await db
     .update(ordersTable)
     .set({ status: "cancelled", canceledBy: "merchant", cancelReason: reason ?? "Warung menolak pesanan", merchantStatus: "ditolak", updatedAt: new Date() })
-    .where(eq(ordersTable.id, orderId));
+    .where(eq(ordersTable.id, orderId))
+    .returning({ id: ordersTable.id });
+
+  await recordOrderActivity({
+    orderId,
+    actorId: ownerId,
+    actorRole: "merchant",
+    action: "merchant_rejected_order",
+    fromValue: order.merchantStatus ?? "menunggu",
+    toValue: "ditolak",
+    message: "Warung menolak pesanan",
+    metadata: { reason: reason ?? "Warung menolak pesanan" },
+  });
 
   try {
     io?.to(`user:${order.penggunaId}`).emit("order:cancelled", { orderId, canceledBy: "merchant", cancelReason: reason ?? "Warung menolak pesanan" });
