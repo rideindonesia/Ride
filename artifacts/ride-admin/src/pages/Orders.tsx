@@ -104,7 +104,7 @@ const TRACKING_LABELS: Record<string, string> = {
   selesai: "Pekerjaan Selesai",
 };
 
-const getStatusLabel = (status: string) => ({
+const ADMIN_STATUS_LABELS: Record<string, string> = {
   pending: "Menunggu Mitra",
   accepted: "Diterima Mitra",
   menuju: "Mitra Menuju Lokasi",
@@ -112,7 +112,17 @@ const getStatusLabel = (status: string) => ({
   pengerjaan: "Sedang Dikerjakan",
   done: "Selesai",
   cancelled: "Dibatalkan",
-}[status] ?? STATUS_LABELS[status] ?? status);
+};
+
+const MERCHANT_STATUS_LABELS: Record<string, string> = {
+  menunggu: "Menunggu konfirmasi Warung",
+  diterima: "Warung sedang menyiapkan pesanan",
+  siap: "Pesanan siap",
+  ditolak: "Pesanan ditolak Warung",
+};
+
+const getStatusLabel = (status: string) =>
+  ADMIN_STATUS_LABELS[status] ?? STATUS_LABELS[status] ?? status;
 
 function getCurrentStage(order: OrderProgressFields) {
   const legacyPhase = ["menuju", "tiba", "pengerjaan"].includes(order.status) ? order.status : null;
@@ -541,7 +551,7 @@ export default function Orders() {
                   )}
                   <InfoRow label="Konfirmasi Pengguna" value={detail?.penggunaConfirmed ? "Sudah ✓" : "Belum"} />
                   <InfoRow label="Konfirmasi pembayaran" value={detail?.paymentConfirmedAt ? formatDatetime(detail.paymentConfirmedAt) : "Belum dikonfirmasi"} />
-                  <InfoRow label="Tahap Warung" value={detail?.merchantStatus ? ({ menunggu: "Menunggu konfirmasi", diterima: "Pesanan diterima, sedang disiapkan", siap: "Pesanan siap", ditolak: "Ditolak" }[detail.merchantStatus] ?? detail.merchantStatus) : "Tidak berlaku"} />
+                  <InfoRow label="Tahap Warung" value={detail?.merchantStatus ? MERCHANT_STATUS_LABELS[detail.merchantStatus] ?? detail.merchantStatus : "Tidak berlaku"} />
                   <InfoRow label="Terakhir diperbarui" value={detail?.updatedAt ? formatDatetime(detail.updatedAt) : "–"} />
                 </div>
               </Section>
