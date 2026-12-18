@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, formatDatetime, rupiahFormat, SERVICE_LABELS, STATUS_LABELS, STATUS_COLORS } from "@/lib/api";
-import { Search, Eye, ChevronLeft, ChevronRight, Star, MapPin, Car, Phone, Mail, CreditCard, Wrench, MessageSquare, Clock, User, Shield, Download } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, Star, MapPin, Car, Phone, Mail, CreditCard, Wrench, MessageSquare, Clock, User, Shield, Download, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function exportToCSV(rows: any[], filename: string) {
@@ -22,8 +22,33 @@ function exportToCSV(rows: any[], filename: string) {
 interface OrderItem {
   id: number; orderNo: string; serviceType: string; status: string;
   totalAmount: number; platformFee: number; pickupAddress: string;
-  createdAt: string; penggunaId: number; mitraId: number | null;
+  createdAt: string; updatedAt: string; penggunaId: number; mitraId: number | null;
   penggunaName: string; mitraName: string;
+  trackingPhase: string | null; penggunaConfirmed: boolean;
+  paymentConfirmedAt: string | null; merchantStatus: string | null;
+  merchantReadyAt: string | null; destAddress: string | null;
+}
+
+interface LiveOrder {
+  id: number; orderNo: string; serviceType: string; status: string;
+  trackingPhase: string | null; penggunaConfirmed: boolean;
+  paymentConfirmedAt: string | null; merchantStatus: string | null;
+  merchantReadyAt: string | null; merchantId: number | null;
+  foodTotal: number | null; orderItems: { name: string; qty: number; price: number; note?: string }[] | null;
+  itemNote: string | null; recipientName: string | null; recipientPhone: string | null;
+  vehicleType: string | null; vehicleModel: string | null; description: string | null;
+  pickupAddress: string | null; destAddress: string | null;
+  totalAmount: number | null; createdAt: string; updatedAt: string;
+  penggunaId: number; mitraId: number | null;
+  pengguna: { id: number; name: string; phone: string | null } | null;
+  mitra: { id: number; name: string; phone: string | null } | null;
+  merchant: { id: number; name: string; phone: string | null } | null;
+}
+
+interface OrderProgressFields {
+  serviceType: string; status: string; trackingPhase?: string | null;
+  penggunaConfirmed?: boolean; paymentConfirmedAt?: string | null;
+  merchantStatus?: string | null;
 }
 
 interface OrderDetail extends OrderItem {
@@ -32,6 +57,23 @@ interface OrderDetail extends OrderItem {
   vehicleYear: string | null;
   damageCategories: string[] | null;
   description: string | null;
+  destAddress: string | null;
+  destLat: number | null;
+  destLng: number | null;
+  tripDistanceKm: number | null;
+  recipientName: string | null;
+  recipientPhone: string | null;
+  itemNote: string | null;
+  orderItems: { name: string; qty: number; price: number; note?: string }[] | null;
+  foodTotal: number | null;
+  merchantId: number | null;
+  merchantStatus: string | null;
+  merchantReadyAt: string | null;
+  paymentConfirmedAt: string | null;
+  penggunaPhotoPath: string | null;
+  mitraProofPhotoPath: string | null;
+  cancelReason: string | null;
+  canceledBy: string | null;
   detailAlamat: string | null;
   pickupLat: number | null;
   pickupLng: number | null;
@@ -52,15 +94,50 @@ interface OrderDetail extends OrderItem {
   mitra: { id: number; name: string; email: string; phone: string | null; serviceType: string; operatingCity: string; mitraStatus: string } | null;
 }
 
-const STATUS_OPTIONS = ["all", "pending", "accepted", "in_progress", "done", "cancelled"];
+const STATUS_OPTIONS = ["all", "pending", "accepted", "menuju", "tiba", "pengerjaan", "done", "cancelled"];
 const SERVICE_OPTIONS = ["all", "bengkel", "barber", "cuci", "elektronik", "inspeksi", "towing", "goride", "gocar", "gosend", "goshop", "gofood"];
 
 const TRACKING_LABELS: Record<string, string> = {
-  menuju: "Menuju Lokasi",
-  tiba: "Tiba di Lokasi",
-  mulai: "Sedang Mengerjakan",
+  menuju: "Mitra Menuju Lokasi",
+  tiba: "Mitra Tiba di Lokasi",
+  pengerjaan: "Sedang Mengerjakan Pesanan",
   selesai: "Pekerjaan Selesai",
 };
+
+const getStatusLabel = (status: string) => ({
+  pending: "Menunggu Mitra",
+  accepted: "Diterima Mitra",
+  menuju: "Mitra Menuju Lokasi",
+  tiba: "Mitra Tiba di Lokasi",
+  pengerjaan: "Sedang Dikerjakan",
+  done: "Selesai",
+  cancelled: "Dibatalkan",
+}[status] ?? STATUS_LABELS[status] ?? status);
+
+function getCurrentStage(order: OrderProgressFields) {
+  const legacyPhase = ["menuju", "tiba", "pengerjaan"].includes(order.status) ? order.status : null;
+  if (order.status === "cancelled") return "Order dibatalkan";
+  if (order.status === "done") return "Order selesai";
+  if (legacyPhase) return TRACKING_LABELS[legacyPhase] ?? legacyPhase;
+  if (order.status === "pending") return "Menunggu mitra menerima order";
+  if (!order.penggunaConfirmed) return "Menunggu konfirmasi Pengguna";
+
+  if (order.serviceType === "gofood") {
+    if (order.merchantStatus === "menunggu") return "Menunggu konfirmasi Warung";
+    if (order.merchantStatus === "diterima") return "Warung sedang menyiapkan pesanan";
+    if (order.merchantStatus === "siap" && (order.trackingPhase ?? "menuju") === "menuju") {
+      return "Pesanan siap • menunggu mitra mengantar";
+    }
+  }
+
+  const phase = legacyPhase ?? order.trackingPhase ?? "menuju";
+  if (phase === "selesai") {
+    return order.paymentConfirmedAt
+      ? "Pembayaran dikonfirmasi • menunggu penyelesaian mitra"
+      : "Pekerjaan selesai • menunggu pembayaran";
+  }
+  return TRACKING_LABELS[phase] ?? "Tahap belum diperbarui";
+}
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "Tunai",
@@ -139,10 +216,17 @@ export default function Orders() {
     refetchInterval: 15000,
   });
 
+  const { data: liveOrders = [] } = useQuery<LiveOrder[]>({
+    queryKey: ["admin-orders-live"],
+    queryFn: () => api.get("/admin/orders/live"),
+    refetchInterval: 10000,
+  });
+
   const { data: detail, isLoading: detailLoading } = useQuery<OrderDetail>({
     queryKey: ["admin-order-detail", selected?.id],
     queryFn: () => api.get(`/admin/orders/${selected!.id}`),
     enabled: !!selected,
+    refetchInterval: selected ? 10000 : false,
   });
 
   const cancelMut = useMutation({
@@ -174,6 +258,64 @@ export default function Orders() {
         </div>
       </div>
 
+      {/* Live active orders */}
+      <section className="bg-white rounded-xl border border-emerald-100 shadow-sm p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900">Order Berjalan</h2>
+            <p className="text-xs text-gray-500">Order aktif dan tahap terbaru, diperbarui otomatis setiap 10 detik.</p>
+          </div>
+          <span className="shrink-0 rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-bold">
+            {liveOrders.length} aktif
+          </span>
+        </div>
+        {liveOrders.length > 0 ? (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            {liveOrders.map(o => (
+              <div key={o.id} className="rounded-lg border border-gray-100 bg-gray-50/70 p-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-gray-700">{o.orderNo}</p>
+                    <p className="text-xs text-gray-500">{SERVICE_LABELS[o.serviceType] ?? o.serviceType} • {formatDatetime(o.createdAt)}</p>
+                  </div>
+                  <span className="rounded-full bg-blue-50 text-blue-700 px-2 py-1 text-[11px] font-semibold">
+                    {getStatusLabel(o.status)}
+                  </span>
+                </div>
+                <div className="rounded-md bg-white border border-emerald-100 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Tahap saat ini</p>
+                  <p className="text-sm font-bold text-gray-900">{getCurrentStage(o)}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div><p className="text-gray-400">Pengguna</p><p className="font-semibold text-gray-800">{o.pengguna?.name ?? "Tidak ditemukan"}</p>{o.pengguna?.phone && <p className="text-gray-500">{o.pengguna.phone}</p>}</div>
+                  <div><p className="text-gray-400">Mitra</p><p className="font-semibold text-gray-800">{o.mitra?.name ?? "Belum menerima"}</p>{o.mitra?.phone && <p className="text-gray-500">{o.mitra.phone}</p>}</div>
+                </div>
+                {o.merchant?.name && <p className="text-xs text-gray-500">Warung: <span className="font-semibold text-gray-700">{o.merchant.name}</span></p>}
+                {o.pickupAddress && <p className="text-xs text-gray-500 line-clamp-2">Lokasi: {o.pickupAddress}</p>}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-gray-700">{rupiahFormat(o.totalAmount ?? 0)}</span>
+                  <button onClick={() => setSelected({
+                    id: o.id, orderNo: o.orderNo, serviceType: o.serviceType, status: o.status,
+                    totalAmount: o.totalAmount ?? 0, platformFee: 0, pickupAddress: o.pickupAddress ?? "",
+                    createdAt: o.createdAt, updatedAt: o.updatedAt, penggunaId: o.penggunaId, mitraId: o.mitraId,
+                    penggunaName: o.pengguna?.name ?? "-", mitraName: o.mitra?.name ?? "-",
+                    trackingPhase: o.trackingPhase, penggunaConfirmed: o.penggunaConfirmed,
+                    paymentConfirmedAt: o.paymentConfirmedAt, merchantStatus: o.merchantStatus,
+                    merchantReadyAt: o.merchantReadyAt, destAddress: o.destAddress,
+                  })} className="text-xs font-semibold text-[#1a3a5c] hover:underline">
+                    Lihat detail
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-lg bg-gray-50 py-6 text-center text-xs text-gray-400">
+            Tidak ada order yang sedang berjalan saat ini.
+          </div>
+        )}
+      </section>
+
       {/* Filters */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
@@ -184,7 +326,7 @@ export default function Orders() {
                 <button key={s} onClick={() => { setStatus(s); setPage(1); }}
                   className={cn("px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border",
                     status === s ? "bg-[#1a3a5c] text-white border-[#1a3a5c]" : "bg-white text-gray-600 border-gray-200 hover:border-[#1a3a5c]")}>
-                  {s === "all" ? "Semua" : STATUS_LABELS[s] ?? s}
+                  {s === "all" ? "Semua" : getStatusLabel(s)}
                 </button>
               ))}
             </div>
@@ -210,7 +352,7 @@ export default function Orders() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                {["Order No", "Layanan", "Pengguna", "Mitra", "Status", "Total", "Platform Fee", "Rating", "Waktu", "Aksi"].map(h => (
+                {["Order No", "Layanan", "Pengguna", "Mitra", "Status", "Tahap Saat Ini", "Total", "Platform Fee", "Rating", "Waktu", "Aksi"].map(h => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -226,8 +368,12 @@ export default function Orders() {
                   <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{o.mitraName}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium", STATUS_COLORS[o.status] ?? "bg-gray-100 text-gray-600")}>
-                      {STATUS_LABELS[o.status] ?? o.status}
+                      {getStatusLabel(o.status)}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 min-w-[190px]">
+                    <span className="text-xs font-semibold text-gray-700">{getCurrentStage(o)}</span>
+                    <p className="text-[10px] text-gray-400 mt-0.5">{o.updatedAt ? formatDatetime(o.updatedAt) : "Belum ada pembaruan"}</p>
                   </td>
                   <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{rupiahFormat(o.totalAmount ?? 0)}</td>
                   <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{rupiahFormat(o.platformFee ?? 0)}</td>
@@ -248,7 +394,7 @@ export default function Orders() {
                 </tr>
               ))}
               {!data?.data?.length && (
-                <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-400 text-sm">Tidak ada order</td></tr>
+                <tr><td colSpan={11} className="px-4 py-8 text-center text-gray-400 text-sm">Tidak ada order</td></tr>
               )}
             </tbody>
           </table>
@@ -333,8 +479,13 @@ export default function Orders() {
                     <div className="bg-gray-50 rounded-lg px-3 py-2">
                       <InfoRow label="Alamat" value={detail?.pickupAddress ?? selected.pickupAddress} />
                       {detail?.detailAlamat && <InfoRow label="Detail Alamat" value={detail.detailAlamat} />}
-                      {detail?.pickupLat && detail?.pickupLng && (
-                        <InfoRow label="Koordinat" value={`${detail.pickupLat.toFixed(6)}, ${detail.pickupLng.toFixed(6)}`} mono />
+                      {detail?.destAddress && <InfoRow label="Alamat Tujuan" value={detail.destAddress} />}
+                      {detail?.tripDistanceKm != null && <InfoRow label="Jarak Perjalanan" value={`${Number(detail.tripDistanceKm).toFixed(1)} km`} />}
+                      {detail?.pickupLat != null && detail?.pickupLng != null && (
+                        <InfoRow label="Koordinat Jemput" value={`${detail.pickupLat.toFixed(6)}, ${detail.pickupLng.toFixed(6)}`} mono />
+                      )}
+                      {detail?.destLat != null && detail?.destLng != null && (
+                        <InfoRow label="Koordinat Tujuan" value={`${detail.destLat.toFixed(6)}, ${detail.destLng.toFixed(6)}`} mono />
                       )}
                     </div>
                   </Section>
@@ -354,13 +505,52 @@ export default function Orders() {
                     </Section>
                   )}
 
-                  {/* Fase Tracking */}
-                  {detail?.trackingPhase && (
-                    <Section icon={Clock} title="Fase Pengerjaan">
+                  {(detail?.recipientName || detail?.recipientPhone || detail?.itemNote || detail?.orderItems?.length) && (
+                    <Section icon={Package} title="Rincian Barang / Penerima">
                       <div className="bg-gray-50 rounded-lg px-3 py-2">
-                        <InfoRow label="Fase Saat Ini" value={TRACKING_LABELS[detail.trackingPhase] ?? detail.trackingPhase} />
-                        <InfoRow label="Dikonfirmasi Pengguna" value={detail.penggunaConfirmed ? "Ya ✓" : "Belum"} />
-                        <InfoRow label="Terakhir Diperbarui" value={formatDatetime(detail.updatedAt)} />
+                        {detail?.recipientName && <InfoRow label="Nama Penerima" value={detail.recipientName} />}
+                        {detail?.recipientPhone && <InfoRow label="No. Penerima" value={detail.recipientPhone} />}
+                        {detail?.itemNote && <InfoRow label="Catatan" value={detail.itemNote} />}
+                        {detail?.orderItems?.map((item, index) => (
+                          <InfoRow key={index} label={`${item.name} × ${item.qty}`} value={rupiahFormat(item.price * item.qty)} />
+                        ))}
+                        {detail?.foodTotal != null && <InfoRow label="Total makanan" value={rupiahFormat(detail.foodTotal)} />}
+                      </div>
+                    </Section>
+                  )}
+
+                  {/* Fase Tracking */}
+                  <Section icon={Clock} title="Tahap dan Progres Order">
+                <div className="bg-gray-50 rounded-lg px-3 py-3 space-y-3">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wide font-semibold text-gray-400">Posisi sekarang</p>
+                    <p className="text-sm font-bold text-gray-900">{getCurrentStage(detail ?? selected)}</p>
+                  </div>
+                  {detail?.status === "accepted" && detail?.penggunaConfirmed && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {["menuju", "tiba", "pengerjaan", "selesai"].map((phase, index) => {
+                        const currentPhase = detail.trackingPhase ?? "menuju";
+                        const currentIndex = ["menuju", "tiba", "pengerjaan", "selesai"].indexOf(currentPhase);
+                        const done = currentIndex >= index;
+                        return <div key={phase} className={cn("rounded-md px-2 py-2 text-center border", done ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-white border-gray-200 text-gray-400")}>
+                          <p className="text-[10px] font-bold">{done ? "✓" : index + 1}</p>
+                          <p className="text-[10px] font-semibold mt-1">{TRACKING_LABELS[phase]}</p>
+                        </div>;
+                      })}
+                    </div>
+                  )}
+                  <InfoRow label="Konfirmasi Pengguna" value={detail?.penggunaConfirmed ? "Sudah ✓" : "Belum"} />
+                  <InfoRow label="Konfirmasi pembayaran" value={detail?.paymentConfirmedAt ? formatDatetime(detail.paymentConfirmedAt) : "Belum dikonfirmasi"} />
+                  <InfoRow label="Tahap Warung" value={detail?.merchantStatus ? ({ menunggu: "Menunggu konfirmasi", diterima: "Pesanan diterima, sedang disiapkan", siap: "Pesanan siap", ditolak: "Ditolak" }[detail.merchantStatus] ?? detail.merchantStatus) : "Tidak berlaku"} />
+                  <InfoRow label="Terakhir diperbarui" value={detail?.updatedAt ? formatDatetime(detail.updatedAt) : "–"} />
+                </div>
+              </Section>
+
+                  {(detail?.cancelReason || detail?.canceledBy) && (
+                    <Section icon={Shield} title="Informasi Pembatalan">
+                      <div className="bg-red-50 rounded-lg px-3 py-2">
+                        <InfoRow label="Dibatalkan oleh" value={detail.canceledBy ?? "Tidak diketahui"} />
+                        <InfoRow label="Alasan" value={detail.cancelReason ?? "Tidak ada keterangan"} />
                       </div>
                     </Section>
                   )}
@@ -379,6 +569,7 @@ export default function Orders() {
                           <div className="border-t border-gray-200 mt-1.5 pt-1.5">
                             <InfoRow label="Total Dibayar" value={<span className="font-bold text-[#1a3a5c]">{rupiahFormat(detail.paymentData.total)}</span>} />
                             <InfoRow label="Metode Pembayaran" value={PAYMENT_METHOD_LABELS[detail.paymentData.paymentMethod] ?? detail.paymentData.paymentMethod} />
+                          <InfoRow label="Konfirmasi Pembayaran" value={detail.paymentConfirmedAt ? formatDatetime(detail.paymentConfirmedAt) : "Belum dikonfirmasi"} />
                           </div>
                         </>
                       ) : (

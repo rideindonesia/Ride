@@ -576,32 +576,56 @@ router.get("/orders/live", requireAdmin, async (_req, res) => {
     orderNo: ordersTable.orderNo,
     serviceType: ordersTable.serviceType,
     status: ordersTable.status,
+    trackingPhase: ordersTable.trackingPhase,
+    penggunaConfirmed: ordersTable.penggunaConfirmed,
+    paymentConfirmedAt: ordersTable.paymentConfirmedAt,
+    merchantStatus: ordersTable.merchantStatus,
+    merchantReadyAt: ordersTable.merchantReadyAt,
+    merchantId: ordersTable.merchantId,
+    foodTotal: ordersTable.foodTotal,
+    orderItems: ordersTable.orderItems,
+    itemNote: ordersTable.itemNote,
+    recipientName: ordersTable.recipientName,
+    recipientPhone: ordersTable.recipientPhone,
+    vehicleType: ordersTable.vehicleType,
+    vehicleModel: ordersTable.vehicleModel,
+    description: ordersTable.description,
+    pickupAddress: ordersTable.pickupAddress,
+    destAddress: ordersTable.destAddress,
+    pickupLat: ordersTable.pickupLat,
+    pickupLng: ordersTable.pickupLng,
+    destLat: ordersTable.destLat,
+    destLng: ordersTable.destLng,
+    tripDistanceKm: ordersTable.tripDistanceKm,
     totalAmount: ordersTable.totalAmount,
     createdAt: ordersTable.createdAt,
     updatedAt: ordersTable.updatedAt,
     penggunaId: ordersTable.penggunaId,
     mitraId: ordersTable.mitraId,
-    pickupAddress: ordersTable.pickupAddress,
   }).from(ordersTable)
-    .where(inArray(ordersTable.status, ["pending", "accepted"] as [string, ...string[]]))
+    .where(inArray(ordersTable.status, ["pending", "accepted", "menuju", "tiba", "pengerjaan"] as [string, ...string[]]))
     .orderBy(desc(ordersTable.createdAt))
     .limit(50);
 
   const penggunaIds = [...new Set(rows.map(r => r.penggunaId).filter(Boolean))];
   const mitraIds = [...new Set(rows.map(r => r.mitraId).filter(Boolean))] as number[];
+  const merchantIds = [...new Set(rows.map(r => r.merchantId).filter(Boolean))] as number[];
 
-  const [penggunaList, mitraList] = await Promise.all([
+  const [penggunaList, mitraList, merchantList] = await Promise.all([
     penggunaIds.length > 0 ? db.select({ id: usersTable.id, name: usersTable.name, phone: usersTable.phone }).from(usersTable).where(inArray(usersTable.id, penggunaIds as number[])) : [],
-    mitraIds.length > 0 ? db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(inArray(usersTable.id, mitraIds)) : [],
+    mitraIds.length > 0 ? db.select({ id: usersTable.id, name: usersTable.name, phone: usersTable.phone }).from(usersTable).where(inArray(usersTable.id, mitraIds)) : [],
+    merchantIds.length > 0 ? db.select({ id: merchantsTable.id, name: merchantsTable.name, phone: merchantsTable.phone }).from(merchantsTable).where(inArray(merchantsTable.id, merchantIds)) : [],
   ]);
 
   const penggunaMap = Object.fromEntries(penggunaList.map(u => [u.id, u]));
   const mitraMap = Object.fromEntries(mitraList.map(u => [u.id, u]));
+  const merchantMap = Object.fromEntries(merchantList.map(m => [m.id, m]));
 
   res.json(rows.map(r => ({
     ...r,
     pengguna: r.penggunaId ? penggunaMap[r.penggunaId] ?? null : null,
     mitra: r.mitraId ? mitraMap[r.mitraId] ?? null : null,
+    merchant: r.merchantId ? merchantMap[r.merchantId] ?? null : null,
   })));
 });
 
@@ -648,8 +672,12 @@ router.get("/orders", requireAdmin, async (req, res) => {
   const [rows, [totalRow]] = await Promise.all([
     db.select({
       id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType,
-      status: ordersTable.status, totalAmount: ordersTable.totalAmount, platformFee: ordersTable.platformFee,
-      pickupAddress: ordersTable.pickupAddress, createdAt: ordersTable.createdAt,
+      status: ordersTable.status, trackingPhase: ordersTable.trackingPhase,
+      penggunaConfirmed: ordersTable.penggunaConfirmed, paymentConfirmedAt: ordersTable.paymentConfirmedAt,
+      merchantStatus: ordersTable.merchantStatus, merchantReadyAt: ordersTable.merchantReadyAt,
+      totalAmount: ordersTable.totalAmount, platformFee: ordersTable.platformFee,
+      pickupAddress: ordersTable.pickupAddress, destAddress: ordersTable.destAddress,
+      createdAt: ordersTable.createdAt, updatedAt: ordersTable.updatedAt,
       penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId,
     }).from(ordersTable).where(where.length > 0 ? and(...where as [any, ...any[]]) : undefined)
       .orderBy(desc(ordersTable.createdAt)).limit(limit).offset(offset),
