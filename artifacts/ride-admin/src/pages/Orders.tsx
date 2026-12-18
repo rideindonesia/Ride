@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, formatDatetime, rupiahFormat, SERVICE_LABELS, STATUS_LABELS, STATUS_COLORS } from "@/lib/api";
-import { Search, Eye, ChevronLeft, ChevronRight, Star, MapPin, Car, Phone, Mail, CreditCard, Wrench, MessageSquare, Clock, User, Shield, Download } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, Star, MapPin, Car, Phone, Mail, CreditCard, Wrench, MessageSquare, Clock, User, Shield, Download, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function exportToCSV(rows: any[], filename: string) {
@@ -118,6 +118,7 @@ function getCurrentStage(order: OrderProgressFields) {
   const legacyPhase = ["menuju", "tiba", "pengerjaan"].includes(order.status) ? order.status : null;
   if (order.status === "cancelled") return "Order dibatalkan";
   if (order.status === "done") return "Order selesai";
+  if (legacyPhase) return TRACKING_LABELS[legacyPhase] ?? legacyPhase;
   if (order.status === "pending") return "Menunggu mitra menerima order";
   if (!order.penggunaConfirmed) return "Menunggu konfirmasi Pengguna";
 
