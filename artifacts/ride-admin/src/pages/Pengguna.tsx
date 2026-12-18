@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 interface PenggunaItem {
   id: number; name: string; email: string; phone: string;
-  isSuspended: boolean; createdAt: string; totalOrders: number;
+  isSuspended: boolean; createdAt: string; totalOrders: number; lastLoginAt?: string | null;
 }
 
 const USER_SERVICE_LABELS: Record<string, string> = {
@@ -41,6 +41,14 @@ const USER_SERVICE_LABELS: Record<string, string> = {
 const userServiceLabel = (serviceType: string) =>
   USER_SERVICE_LABELS[serviceType] ?? SERVICE_LABELS[serviceType] ?? serviceType;
 
+const formatLastLogin = (value?: string | null) => value
+  ? new Date(value).toLocaleString("id-ID", {
+      timeZone: "Asia/Makassar",
+      day: "2-digit", month: "short", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }) + " WITA"
+  : "Belum pernah login";
+
 const userOrderStatusLabel = (status: string) =>
   STATUS_LABELS[status] ?? ({
     completed: "Selesai",
@@ -64,12 +72,14 @@ export default function Pengguna() {
   const { data } = useQuery<{ data: PenggunaItem[]; total: number }>({
     queryKey: ["admin-pengguna", page, search],
     queryFn: () => api.get(`/admin/pengguna?page=${page}&limit=20&search=${encodeURIComponent(search)}`),
+    refetchInterval: 15_000,
   });
 
   const { data: detail } = useQuery<any>({
     queryKey: ["admin-pengguna-detail", selected?.id],
     queryFn: () => api.get(`/admin/pengguna/${selected!.id}`),
     enabled: !!selected,
+    refetchInterval: 15_000,
   });
 
   const suspendMut = useMutation({
@@ -115,7 +125,7 @@ export default function Pengguna() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                {["Nama & Email", "Telepon", "Status", "Total Order", "Terdaftar", "Aksi"].map(h => (
+                {["Nama & Email", "Telepon", "Status", "Total Order", "Login Terakhir", "Terdaftar", "Aksi"].map(h => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -134,6 +144,7 @@ export default function Pengguna() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-gray-600">{u.totalOrders}</td>
+                  <td className="px-4 py-3 text-gray-600 text-xs whitespace-nowrap">{formatLastLogin(u.lastLoginAt)}</td>
                   <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">{formatDate(u.createdAt)}</td>
                   <td className="px-4 py-3">
                     <button onClick={() => setSelected(u)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-[#1a3a5c]" title="Detail">
@@ -143,7 +154,7 @@ export default function Pengguna() {
                 </tr>
               ))}
               {!data?.data?.length && (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400 text-sm">Tidak ada data</td></tr>
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400 text-sm">Tidak ada data</td></tr>
               )}
             </tbody>
           </table>
@@ -174,6 +185,7 @@ export default function Pengguna() {
                   ["Telepon", selected.phone || "-"],
                   ["Status", selected.isSuspended ? "Disuspend" : "Aktif"],
                   ["Total Order", String(selected.totalOrders)],
+                  ["Login Terakhir", formatLastLogin(detail?.lastLoginAt ?? selected.lastLoginAt)],
                   ["Terdaftar", formatDate(selected.createdAt)],
                 ].map(([k, v]) => (
                   <div key={k} className="bg-gray-50 rounded-lg p-3">
