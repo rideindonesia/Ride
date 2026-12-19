@@ -1,4 +1,4 @@
-import { and, eq, isNull, lte } from "drizzle-orm";
+import { and, eq, isNull, lte, ne } from "drizzle-orm";
 import { db, ordersTable } from "@workspace/db";
 import { io } from "../socket";
 import { recordOrderActivity } from "./orderActivity";
@@ -34,6 +34,7 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
       })
       .where(and(
         eq(ordersTable.status, "pending"),
+        ne(ordersTable.serviceType, "travel"),
         isNull(ordersTable.mitraId),
         isNull(ordersTable.merchantId),
         lte(ordersTable.createdAt, cutoff),
