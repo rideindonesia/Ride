@@ -3,6 +3,7 @@ import app from "./app";
 import { initSocket } from "./socket";
 import { logger } from "./lib/logger";
 import { ensureSchema } from "@workspace/db";
+import { startUnassignedOrderExpiryScheduler } from "./lib/orderExpiry";
 
 const rawPort = process.env["PORT"];
 
@@ -24,5 +25,6 @@ ensureSchema()
   .finally(() => {
     server.listen(port, () => {
       logger.info({ port }, "Server listening (HTTP + Socket.io)");
+      startUnassignedOrderExpiryScheduler();
     });
   });
