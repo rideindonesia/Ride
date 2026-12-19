@@ -43,6 +43,8 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(
     sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_prefs jsonb NOT NULL DEFAULT '{}'::jsonb`,
   );
+  // Dedicated Travel/Rental mitra application metadata; additive and backward-compatible.
+  await db.execute(sql`ALTER TABLE mitra_applications ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}'::jsonb`);
   // Track when a user last used the app (updated, throttled, on authenticated
   // requests) so admins can see a mitra's last activity.
   await db.execute(
@@ -106,6 +108,8 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(
     sql`CREATE INDEX IF NOT EXISTS voucher_usage_pengguna_idx ON voucher_usage (pengguna_id, used_at)`,
   );
+  // Persist per-order mitra rejections so the same mitra does not receive an order it rejected.
+  await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS rejected_mitra_ids jsonb NOT NULL DEFAULT '[]'::jsonb`);
   // New Gojek-style verticals (transport/courier/food): extra order fields.
   await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS trip_distance_km double precision`);
   await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS recipient_name varchar(120)`);
@@ -234,6 +238,28 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS sim_document_url text`);
   await db.execute(sql`ALTER TABLE travel_drivers ADD COLUMN IF NOT EXISTS stnk_document_url text`);
   await db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS offline_seats integer NOT NULL DEFAULT 0`);
+
+  // Append-only audit history for meaningful actions on shared RIDE orders.
+  // Actor names are snapshotted so history remains readable if an account is later removed.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS order_activity_logs (
+      id serial PRIMARY KEY,
+      order_id integer NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      actor_id integer REFERENCES users(id) ON DELETE SET NULL,
+      actor_role varchar(24) NOT NULL,
+      actor_name varchar(160),
+      action varchar(60) NOT NULL,
+      from_value text,
+      to_value text,
+      message text NOT NULL,
+      metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS order_activity_logs_order_created_idx
+    ON order_activity_logs (order_id, created_at, id)
+  `);
 
 
 }

@@ -7,6 +7,7 @@ import { eq, and, or, gt, gte, desc, asc, sql, avg, count, sum, inArray } from "
 import crypto from "crypto";
 import { io } from "../socket";
 import { sendPushToUsers } from "./push";
+import { recordOrderActivity } from "../lib/orderActivity";
 
 const router = Router();
 
@@ -148,15 +149,7 @@ const upload = multer({
     else cb(new Error("Format file tidak didukung"));
   },
 });
-const uploadProfilePhoto = multer({
-  storage: memStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
-    if (allowed.includes(file.mimetype)) cb(null, true);
-    else cb(new Error("Hanya format gambar yang didukung (jpg, png, webp)"));
-  },
-});
+
 
 function hashPassword(password: string): string {
   const salt = process.env.SESSION_SECRET;
@@ -169,10 +162,32 @@ const uploadFields = upload.fields([
   { name: "selfieKtp", maxCount: 1 },
   { name: "sim", maxCount: 1 },
   { name: "cert", maxCount: 1 },
+  { name: "vehiclePhoto", maxCount: 1 },
 ]);
 
 router.post("/apply", uploadFields, async (req, res) => {
   const { name, email, password, serviceType, operatingCity } = req.body;
+  let applicationDetails: Record<string, unknown> = {};
+  if (req.body.details) {
+    try { applicationDetails = typeof req.body.details === "string" ? JSON.parse(req.body.details) : req.body.details; }
+    catch { res.status(400).json({ error: "Detail pendaftaran tidak valid" }); return; }
+  }
+  if (["travel", "rental"].includes(String(serviceType).toLowerCase())) {
+    const required = serviceType === "travel" ? ["vehicleType", "vehicleBrand", "vehicleModel", "plateNumber", "routes"] : ["vehicleType", "vehicleBrand", "vehicleModel", "plateNumber", "serviceMode"];
+    const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
+    if (missing.length) { res.status(400).json({ error: "Lengkapi data kendaraan dan layanan: " + missing.join(", ") }); return; }
+  }
+  const vehicleServiceType = String(serviceType).toLowerCase();
+  if (["gocar", "ojol"].includes(vehicleServiceType)) {
+    const required = ["vehicleBrand", "vehicleModel", "vehicleColor", "plateNumber"];
+    const missing = required.filter((key) => !String(applicationDetails[key] ?? "").trim());
+    if (missing.length) {
+      res.status(400).json({ error: "Lengkapi data kendaraan wajib: " + missing.join(", ") });
+      return;
+    }
+    applicationDetails.vehicleType = vehicleServiceType === "gocar" ? "Mobil" : "Motor";
+    applicationDetails.plateNumber = String(applicationDetails.plateNumber).trim().toUpperCase();
+  }
   const phone = normalizePhone(req.body.phone ?? "");
 
   if (!name || !req.body.phone || !email || !password || !serviceType || !operatingCity) {
@@ -206,6 +221,17 @@ router.post("/apply", uploadFields, async (req, res) => {
   }
 
   const files = req.files as Record<string, Express.Multer.File[]>;
+  const serviceTypeKey = String(serviceType).toLowerCase();
+  const isVehiclePhotoRequired = ["travel", "rental", "gocar", "ojol"].includes(serviceTypeKey);
+  if (isVehiclePhotoRequired && !files?.vehiclePhoto?.[0]) {
+    const requiredPhotoLabel = serviceTypeKey === "gocar" ? "Foto mobil tampak depan" : serviceTypeKey === "ojol" ? "Foto motor tampak depan" : "Foto kendaraan";
+    res.status(400).json({ error: requiredPhotoLabel + " wajib diunggah." });
+    return;
+  }
+  if (["gocar", "ojol"].includes(serviceTypeKey) && !files?.vehiclePhoto?.[0]?.mimetype?.startsWith("image/")) {
+    res.status(400).json({ error: serviceTypeKey === "gocar" ? "Foto mobil tampak depan harus berupa gambar." : "Foto motor tampak depan harus berupa gambar." });
+    return;
+  }
 
   // Upload dokumen ke Cloudinary
   const uploadDoc = async (field: string, folder: string): Promise<string | null> => {
@@ -214,12 +240,18 @@ router.post("/apply", uploadFields, async (req, res) => {
     try { return await uploadBufferToCloudinary(file.buffer, { folder }); }
     catch (err) { console.error(`Gagal upload ${field}:`, err); return null; }
   };
-  const [ktpUrl, selfieKtpUrl, simUrl, certUrl] = await Promise.all([
+  const [ktpUrl, selfieKtpUrl, simUrl, certUrl, vehiclePhotoUrl] = await Promise.all([
     uploadDoc("ktp", "ride/mitra-docs"),
     uploadDoc("selfieKtp", "ride/mitra-docs"),
     uploadDoc("sim", "ride/mitra-docs"),
     uploadDoc("cert", "ride/mitra-docs"),
+    uploadDoc("vehiclePhoto", "ride/mitra-vehicles"),
   ]);
+  if (isVehiclePhotoRequired && !vehiclePhotoUrl) {
+    res.status(500).json({ error: "Foto kendaraan gagal diunggah. Silakan coba kembali." });
+    return;
+  }
+  if (vehiclePhotoUrl) applicationDetails.vehiclePhotoPath = vehiclePhotoUrl;
 
   const [application] = await db.insert(mitraApplicationsTable).values({
     name,
@@ -232,6 +264,7 @@ router.post("/apply", uploadFields, async (req, res) => {
     simPath: simUrl,
     certPath: certUrl,
     operatingCity,
+    details: applicationDetails,
     status: "pending",
   }).returning({
     id: mitraApplicationsTable.id,
@@ -301,15 +334,13 @@ router.get("/dashboard", requireMitra, async (req, res) => {
   const [userRow] = await db.select({ name: usersTable.name, email: usersTable.email, profilePhotoPath: usersTable.profilePhotoPath, isSuspended: usersTable.isSuspended })
     .from(usersTable).where(eq(usersTable.id, mitraId));
 
-  // Get serviceType from mitra_applications if not in location row
-  let serviceType = locRow?.serviceType ?? null;
-  if (!serviceType) {
-    const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
-      .from(mitraApplicationsTable)
-      .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
-      .limit(1);
-    serviceType = appRow?.serviceType ?? null;
-  }
+  // Registration is the source of truth for a partner's service category.
+  // Location rows may contain an older serviceType from a previous account flow.
+  const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType, selfieKtpPath: mitraApplicationsTable.selfieKtpPath })
+    .from(mitraApplicationsTable)
+    .where(eq(mitraApplicationsTable.email, userRow?.email ?? ""))
+    .limit(1);
+  const serviceType = appRow?.serviceType ?? locRow?.serviceType ?? null;
 
   // Weekly chart (last 7 days)
   const weeklyRaw = await db.select({
@@ -414,7 +445,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
       .where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
     db.select({ total: sum(platformFeePaymentsTable.amountVerified) })
       .from(platformFeePaymentsTable)
-      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), eq(platformFeePaymentsTable.status, "verified"))),
+      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), eq(platformFeePaymentsTable.status, "verified"), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`)),
     db.select({
       weekEndEpoch: sql<string>`extract(epoch from date_trunc('week', min(${ordersTable.createdAt})) + interval '6 days')`,
     }).from(ordersTable).where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
@@ -440,7 +471,7 @@ router.get("/dashboard", requireMitra, async (req, res) => {
 
   res.json({
     name: userRow?.name ?? "",
-    profilePhotoPath: userRow?.profilePhotoPath ?? null,
+    profilePhotoPath: appRow?.selfieKtpPath ?? userRow?.profilePhotoPath ?? null,
     serviceType,
     isOnline: locRow?.isOnline ?? false,
     todayIncome: Number(todayStats?.income) || 0,
@@ -576,11 +607,13 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
   const radiusClause = (locRow.lat != null && locRow.lng != null)
     ? sql`(${ordersTable.pickupLat} IS NULL OR ${ordersTable.pickupLng} IS NULL OR (6371 * 2 * asin(sqrt(power(sin(radians(${ordersTable.pickupLat} - ${locRow.lat}) / 2), 2) + cos(radians(${locRow.lat})) * cos(radians(${ordersTable.pickupLat})) * power(sin(radians(${ordersTable.pickupLng} - ${locRow.lng}) / 2), 2)))) <= ${ORDER_RADIUS_KM})`
     : sql`true`;
+  const notRejectedByThisMitra = sql`NOT (COALESCE(${ordersTable.rejectedMitraIds}, '[]'::jsonb) @> ${JSON.stringify([mitraId])}::jsonb)`;
 
   const whereClause = locRow?.serviceType
     ? and(
         eq(ordersTable.status, "pending"),
         sql`${ordersTable.mitraId} IS NULL`,
+        notRejectedByThisMitra,
         isOjolCapableMitra(locRow.serviceType)
           ? inArray(ordersTable.serviceType, OJOL_ORDER_TYPES)
           : eq(ordersTable.serviceType, locRow.serviceType),
@@ -589,6 +622,7 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
     : and(
         eq(ordersTable.status, "pending"),
         sql`${ordersTable.mitraId} IS NULL`,
+        notRejectedByThisMitra,
         radiusClause,
       );
 
@@ -674,103 +708,137 @@ router.get("/active-order", requireMitra, async (req, res) => {
 router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const orderId = parseInt(req.params.id);
-
-  // Cegah double order: blokir jika mitra sudah punya order aktif
-  const [existingActive] = await db.select({ id: ordersTable.id })
-    .from(ordersTable)
-    .where(and(
-      eq(ordersTable.mitraId, mitraId),
-      inArray(ordersTable.status, ["accepted", "menuju", "tiba", "pengerjaan"])
-    ))
-    .limit(1);
-  if (existingActive) {
-    res.status(409).json({ error: "Kamu masih punya order aktif. Selesaikan terlebih dahulu sebelum menerima order baru." });
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    res.status(400).json({ error: "ID order tidak valid." });
     return;
   }
 
-  // Server-side capability guard: mitra hanya boleh menerima order yang sesuai layanannya.
-  // Mencocokkan matrix yang sama dengan daftar order masuk (mitra ojol payung = 4 layanan;
-  // gocar & layanan on-site = exact match). Mencegah bypass via panggilan API langsung.
-  const [orderRow] = await db.select({ serviceType: ordersTable.serviceType, pickupLat: ordersTable.pickupLat, pickupLng: ordersTable.pickupLng })
-    .from(ordersTable)
-    .where(and(eq(ordersTable.id, orderId), eq(ordersTable.status, "pending")))
-    .limit(1);
-  if (!orderRow) {
-    res.status(404).json({ error: "Order tidak ditemukan atau sudah diambil mitra lain." });
-    return;
-  }
-  // Resolve the mitra's REGISTERED service type (yang didaftarkan saat pendaftaran mitra):
-  // mitra_locations dulu (disalin dari aplikasi saat go-online), fallback ke mitra_applications.
-  let mitraSvc: string | null = null;
-  const [mLocSvc] = await db.select({ serviceType: mitraLocationsTable.serviceType, lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng })
-    .from(mitraLocationsTable)
-    .where(eq(mitraLocationsTable.userId, mitraId))
-    .limit(1);
-  mitraSvc = mLocSvc?.serviceType ?? null;
-  if (!mitraSvc) {
-    const [u] = await db.select({ email: usersTable.email }).from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
-    if (u?.email) {
-      const [appRow] = await db.select({ serviceType: mitraApplicationsTable.serviceType })
-        .from(mitraApplicationsTable)
-        .where(eq(mitraApplicationsTable.email, u.email))
-        .limit(1);
-      mitraSvc = appRow?.serviceType ?? null;
+  // Serialize all accept attempts from the same mitra by locking its user row.
+  // This prevents two different pending orders from being assigned to one mitra
+  // when both requests arrive at nearly the same time.
+  const claim = await db.transaction(async (tx) => {
+    const [lockedMitra] = await tx.select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.id, mitraId))
+      .for("update")
+      .limit(1);
+    if (!lockedMitra) {
+      return { ok: false as const, status: 401, error: "Sesi mitra tidak valid." };
     }
-  }
-  // Enforce: mitra HANYA boleh menerima order sesuai layanan yang didaftarkan.
-  // Cocok persis, ATAU payung ojol (mitra ojol → 4 tipe order ojol). Selain itu → 403.
-  // Contoh yang ditolak: mitra ojol ambil order gocar; mitra towing ambil order ojol.
-  const orderSvc = normSvc(orderRow.serviceType);
-  const allowed = !!mitraSvc && (
-    normSvc(mitraSvc) === orderSvc
-    || (isOjolCapableMitra(mitraSvc) && OJOL_ORDER_TYPES.includes(orderSvc))
-  );
-  if (!allowed) {
-    req.log.warn({ mitraId, mitraServiceType: mitraSvc, orderId, orderServiceType: orderRow.serviceType }, "tolak terima order: layanan tidak sesuai pendaftaran mitra");
-    res.status(403).json({ error: "Layanan order ini tidak sesuai dengan layanan yang Anda daftarkan." });
-    return;
-  }
 
-  // Kunci wilayah: mitra hanya boleh menerima order dalam radius dari titik jemput.
-  // Menutup bypass via panggilan API langsung (mitra luar kota tidak bisa ambil order).
-  // Jika koordinat tidak lengkap, lewati cek (fallback ke perilaku lama).
-  if (mLocSvc?.lat != null && mLocSvc?.lng != null && orderRow.pickupLat != null && orderRow.pickupLng != null) {
-    const distKm = serverHaversineKm(mLocSvc.lat, mLocSvc.lng, orderRow.pickupLat, orderRow.pickupLng);
-    if (distKm > ORDER_RADIUS_KM) {
-      req.log.warn({ mitraId, orderId, distKm }, "tolak terima order: di luar radius wilayah mitra");
-      res.status(403).json({ error: "Order ini berada di luar area layanan Anda (terlalu jauh dari titik jemput)." });
-      return;
+    const [existingActive] = await tx.select({ id: ordersTable.id })
+      .from(ordersTable)
+      .where(and(
+        eq(ordersTable.mitraId, mitraId),
+        inArray(ordersTable.status, ["accepted", "menuju", "tiba", "pengerjaan"])
+      ))
+      .limit(1);
+    if (existingActive) {
+      return { ok: false as const, status: 409, error: "Kamu masih punya order aktif. Selesaikan terlebih dahulu sebelum menerima order baru." };
     }
-  }
 
-  // Assign mitraId + set accepted.
-  // ATOMIC anti-double-order: hanya berhasil jika (a) order masih pending DAN (b) mitra ini
-  // belum punya order aktif apa pun (lintas SEMUA layanan — mitra ojol yang menerima ojek
-  // otomatis tidak bisa menerima kirim/belanja/makan). Kondisi NOT EXISTS di level DB menutup
-  // race-condition dua "terima" bersamaan yang bisa lolos dari cek SELECT di atas.
-  const [updated] = await db.update(ordersTable)
-    .set({ status: "accepted", mitraId, updatedAt: new Date() })
-    .where(and(
-      eq(ordersTable.id, orderId),
-      eq(ordersTable.status, "pending"),
-      sql`NOT EXISTS (SELECT 1 FROM orders o2 WHERE o2.mitra_id = ${mitraId} AND o2.status IN ('accepted','menuju','tiba','pengerjaan'))`,
-    ))
-    .returning({
-      penggunaId: ordersTable.penggunaId,
-      orderNo: ordersTable.orderNo,
+    // Only unassigned pending orders can be claimed.
+    const [orderRow] = await tx.select({
       serviceType: ordersTable.serviceType,
       pickupLat: ordersTable.pickupLat,
       pickupLng: ordersTable.pickupLng,
-      destLat: ordersTable.destLat,
-      destLng: ordersTable.destLng,
-      tripDistanceKm: ordersTable.tripDistanceKm,
-    });
+    })
+      .from(ordersTable)
+      .where(and(
+        eq(ordersTable.id, orderId),
+        eq(ordersTable.status, "pending"),
+        sql`${ordersTable.mitraId} IS NULL`,
+      ))
+      .limit(1);
+    if (!orderRow) {
+      return { ok: false as const, status: 409, error: "Order sudah diambil mitra lain atau tidak lagi tersedia." };
+    }
 
-  // Update tidak mengenai baris apa pun → order sudah diambil mitra lain, atau mitra ini
-  // baru saja menerima order lain (race). Jangan balas sukses palsu.
-  if (!updated) {
-    res.status(409).json({ error: "Order sudah diambil mitra lain atau kamu masih punya order aktif." });
+    // Resolve the mitra's registered service type.
+    const [mLocSvc] = await tx.select({
+      serviceType: mitraLocationsTable.serviceType,
+      lat: mitraLocationsTable.lat,
+      lng: mitraLocationsTable.lng,
+    })
+      .from(mitraLocationsTable)
+      .where(eq(mitraLocationsTable.userId, mitraId))
+      .limit(1);
+    let mitraSvc: string | null = mLocSvc?.serviceType ?? null;
+    if (!mitraSvc) {
+      const [user] = await tx.select({ email: usersTable.email })
+        .from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
+      if (user?.email) {
+        const [appRow] = await tx.select({ serviceType: mitraApplicationsTable.serviceType })
+          .from(mitraApplicationsTable)
+          .where(eq(mitraApplicationsTable.email, user.email))
+          .limit(1);
+        mitraSvc = appRow?.serviceType ?? null;
+      }
+    }
+
+    // Mitra can only accept orders matching its registered service.
+    const orderSvc = normSvc(orderRow.serviceType);
+    const allowed = !!mitraSvc && (
+      normSvc(mitraSvc) === orderSvc
+      || (isOjolCapableMitra(mitraSvc) && OJOL_ORDER_TYPES.includes(orderSvc))
+    );
+    if (!allowed) {
+      req.log.warn({ mitraId, mitraServiceType: mitraSvc, orderId, orderServiceType: orderRow.serviceType }, "tolak terima order: layanan tidak sesuai pendaftaran mitra");
+      return { ok: false as const, status: 403, error: "Layanan order ini tidak sesuai dengan layanan yang Anda daftarkan." };
+    }
+
+    // Preserve the existing 25 km service-radius restriction.
+    if (mLocSvc?.lat != null && mLocSvc?.lng != null && orderRow.pickupLat != null && orderRow.pickupLng != null) {
+      const distKm = serverHaversineKm(mLocSvc.lat, mLocSvc.lng, orderRow.pickupLat, orderRow.pickupLng);
+      if (distKm > ORDER_RADIUS_KM) {
+        req.log.warn({ mitraId, orderId, distKm }, "tolak terima order: di luar radius wilayah mitra");
+        return { ok: false as const, status: 403, error: "Order ini berada di luar area layanan Anda (terlalu jauh dari titik jemput)." };
+      }
+    }
+
+    // The order row condition protects against two different mitras claiming the same order.
+    // The user-row lock above protects against one mitra claiming two different orders in parallel.
+    const [updated] = await tx.update(ordersTable)
+      .set({ status: "accepted", mitraId, updatedAt: new Date() })
+      .where(and(
+        eq(ordersTable.id, orderId),
+        eq(ordersTable.status, "pending"),
+        sql`${ordersTable.mitraId} IS NULL`,
+      ))
+      .returning({
+        penggunaId: ordersTable.penggunaId,
+        orderNo: ordersTable.orderNo,
+        serviceType: ordersTable.serviceType,
+        pickupLat: ordersTable.pickupLat,
+        pickupLng: ordersTable.pickupLng,
+        destLat: ordersTable.destLat,
+        destLng: ordersTable.destLng,
+        tripDistanceKm: ordersTable.tripDistanceKm,
+      });
+
+    if (!updated) {
+      return { ok: false as const, status: 409, error: "Order sudah diambil mitra lain atau kamu masih punya order aktif." };
+    }
+    return { ok: true as const, updated };
+  });
+
+  if (!claim.ok) {
+    res.status(claim.status).json({ ok: false, error: claim.error });
     return;
+  }
+  const updated = claim.updated;
+
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "order_accepted_by_mitra",
+      fromValue: "pending",
+      toValue: "accepted",
+      message: "Mitra menerima pesanan",
+      metadata: { orderNo: updated.orderNo, serviceType: updated.serviceType },
+    });
   }
 
   try {
@@ -863,30 +931,63 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
 
 // PATCH /api/mitra/orders/:id/reject
 router.patch("/orders/:id/reject", requireMitra, async (req, res) => {
+  const mitraId = getMitraId(req) as number;
   const orderId = parseInt(req.params.id);
-
-  // Keep status as "pending" so other mitras can still accept the order
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId })
-    .from(ordersTable)
-    .where(and(eq(ordersTable.id, orderId), eq(ordersTable.status, "pending")))
-    .limit(1);
-
-  if (order) {
-    try {
-      // Emit order:rejected so pengguna stays in searching state (not cancelled)
-      io?.to(`user:${order.penggunaId}`).emit("order:rejected", { orderId });
-      sendPushToUsers([order.penggunaId], {
-        title: "⚠️ Mitra Tidak Tersedia",
-        body: "Mitra menolak pesanan Anda. Pesanan akan dicari ke mitra lain.",
-        url: "/",
-      }, "pesanan");
-    } catch {}
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    res.status(400).json({ error: "ID order tidak valid." });
+    return;
   }
+
+  // Atomically remember which mitra rejected this pending order.
+  const [order] = await db.update(ordersTable)
+    .set({
+      rejectedMitraIds: sql`COALESCE(${ordersTable.rejectedMitraIds}, '[]'::jsonb) || ${JSON.stringify([mitraId])}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(ordersTable.id, orderId),
+      eq(ordersTable.status, "pending"),
+      sql`${ordersTable.mitraId} IS NULL`,
+      sql`NOT (COALESCE(${ordersTable.rejectedMitraIds}, '[]'::jsonb) @> ${JSON.stringify([mitraId])}::jsonb)`,
+    ))
+    .returning({ penggunaId: ordersTable.penggunaId });
+
+  if (!order) {
+    const [current] = await db.select({
+      status: ordersTable.status,
+      mitraId: ordersTable.mitraId,
+      rejectedMitraIds: ordersTable.rejectedMitraIds,
+    }).from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
+    if (current?.status === "pending" && current.mitraId == null && (current.rejectedMitraIds ?? []).includes(mitraId)) {
+      res.json({ ok: true, alreadyRejected: true });
+      return;
+    }
+    res.status(409).json({ ok: false, error: "Order sudah diambil, dibatalkan, atau tidak lagi tersedia." });
+    return;
+  }
+
+  await recordOrderActivity({
+    orderId,
+    actorId: mitraId,
+    actorRole: "mitra",
+    action: "order_rejected_by_mitra",
+    fromValue: "menunggu mitra",
+    toValue: "mencari mitra lain",
+    message: "Mitra menolak tawaran pesanan; pesanan tetap dicari ke mitra lain",
+  });
+
+  try {
+    io?.to(`user:${order.penggunaId}`).emit("order:rejected", { orderId });
+    sendPushToUsers([order.penggunaId], {
+      title: "⚠️ Mitra Tidak Tersedia",
+      body: "Mitra menolak pesanan Anda. Pesanan akan dicari ke mitra lain.",
+      url: "/",
+    }, "pesanan");
+  } catch {}
 
   res.json({ ok: true });
 });
 
-// PATCH /api/mitra/orders/:id/cancel — mitra membatalkan order yang sudah diterima
 router.patch("/orders/:id/cancel", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const orderId = parseInt(req.params.id);
@@ -907,6 +1008,17 @@ router.patch("/orders/:id/cancel", requireMitra, async (req, res) => {
     .returning({ id: ordersTable.id, penggunaId: ordersTable.penggunaId });
 
   if (cancelled) {
+    await recordOrderActivity({
+      orderId: cancelled.id,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "order_cancelled",
+      fromValue: "aktif",
+      toValue: "cancelled",
+      message: "Mitra membatalkan pesanan",
+      metadata: { cancelReason: cancelReason ?? null },
+    });
+
     try {
       io?.to(`order:${orderId}`).emit("order:cancelled", { orderId, canceledBy: "mitra", cancelReason });
       io?.to(`user:${cancelled.penggunaId}`).emit("order:cancelled", { orderId, canceledBy: "mitra", cancelReason });
@@ -936,6 +1048,7 @@ router.patch("/orders/:id/phase", requireMitra, async (req, res) => {
     penggunaConfirmed: ordersTable.penggunaConfirmed,
     serviceType: ordersTable.serviceType,
     merchantStatus: ordersTable.merchantStatus,
+    trackingPhase: ordersTable.trackingPhase,
   })
     .from(ordersTable)
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
@@ -953,6 +1066,25 @@ router.patch("/orders/:id/phase", requireMitra, async (req, res) => {
     .set({ trackingPhase: phase, updatedAt: new Date() })
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
     .returning({ penggunaId: ordersTable.penggunaId });
+
+  if (updated && cur.trackingPhase !== phase) {
+    const phaseLabels: Record<string, string> = {
+      menuju: "Mitra mulai menuju lokasi",
+      tiba: "Mitra tiba di lokasi",
+      pengerjaan: "Mitra memulai perjalanan/pengerjaan",
+      selesai: "Pekerjaan selesai",
+    };
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "tracking_phase_changed",
+      fromValue: cur.trackingPhase ?? "belum ada",
+      toValue: phase,
+      message: phaseLabels[phase] ?? "Mitra memperbarui tahapan order",
+      metadata: { phase },
+    });
+  }
 
   // Notify pengguna of phase change in real-time + push notification
   try {
@@ -1050,6 +1182,26 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
     .returning({ penggunaId: ordersTable.penggunaId });
 
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "payment_details_sent",
+      fromValue: "belum dikirim",
+      toValue: "dikirim",
+      message: "Mitra mengirim rincian biaya kepada pengguna",
+      metadata: {
+        biayaJasa: paymentData.biayaJasa,
+        biayaSparepart: paymentData.biayaSparepart,
+        biayaPanggilan: paymentData.biayaPanggilan,
+        biayaLayanan: paymentData.biayaLayanan,
+        total: paymentData.total,
+        paymentMethod: paymentData.paymentMethod,
+      },
+    });
+  }
+
   // Notify pengguna of payment details in real-time
   try {
     if (updated) {
@@ -1090,6 +1242,15 @@ router.patch("/orders/:id/proof-photo", requireMitra, (req, res, next) => {
     .returning({ id: ordersTable.id });
 
   if (!updated) { res.status(404).json({ error: "Order tidak ditemukan" }); return; }
+
+  await recordOrderActivity({
+    orderId,
+    actorId: mitraId,
+    actorRole: "mitra",
+    action: "work_proof_uploaded",
+    message: "Mitra mengunggah foto bukti pekerjaan",
+  });
+
   res.json({ ok: true, photoUrl });
 });
 
@@ -1118,6 +1279,19 @@ router.patch("/orders/:id/done", requireMitra, async (req, res) => {
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.mitraId, mitraId)))
     .returning({ penggunaId: ordersTable.penggunaId });
 
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: mitraId,
+      actorRole: "mitra",
+      action: "order_marked_done",
+      fromValue: "accepted",
+      toValue: "done",
+      message: "Mitra menyelesaikan pesanan",
+      metadata: { totalAmount: totalAmount ?? null },
+    });
+  }
+
   // Notify pengguna order is done + admin
   try {
     if (updated) {
@@ -1139,7 +1313,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
   const [user] = await db.select({
     id: usersTable.id, name: usersTable.name, email: usersTable.email,
-    phone: usersTable.phone, createdAt: usersTable.createdAt,
+    phone: usersTable.phone, profilePhotoPath: usersTable.profilePhotoPath, createdAt: usersTable.createdAt,
   }).from(usersTable).where(eq(usersTable.id, mitraId)).limit(1);
   if (!user) { res.status(404).json({ error: "User tidak ditemukan" }); return; }
 
@@ -1159,6 +1333,7 @@ router.get("/profile-detail", requireMitra, async (req, res) => {
 
   res.json({
     ...user,
+    profilePhotoPath: app?.selfieKtpPath ?? user.profilePhotoPath ?? null,
     documents: {
       ktp: { uploaded: !!app?.ktpPath, status: app?.status ?? "pending" },
       selfieKtp: { uploaded: !!app?.selfieKtpPath, status: app?.status ?? "pending" },
@@ -1201,6 +1376,7 @@ router.get("/chat-history", requireMitra, async (req, res) => {
     .leftJoin(usersTable, eq(ordersTable.penggunaId, usersTable.id))
     .where(and(
       eq(ordersTable.mitraId, mitraId),
+      inArray(ordersTable.status, ["done", "cancelled", "rejected"]),
       sql`exists (select 1 from chat_messages cm where cm.order_id = ${ordersTable.id})`,
     ))
     .orderBy(desc(sql`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`))
@@ -1300,27 +1476,6 @@ router.put("/change-password", requireMitra, async (req, res) => {
   res.json({ ok: true });
 });
 
-// POST /api/mitra/upload-photo — upload foto profil mitra
-router.post("/upload-photo", (req, res, next) => {
-  uploadProfilePhoto.single("photo")(req, res, (err) => {
-    if (err) { res.status(400).json({ error: err.message }); return; }
-    next();
-  });
-}, async (req: any, res) => {
-  const mitraId = getMitraId(req);
-  if (!mitraId) { res.status(401).json({ error: "Belum login" }); return; }
-  if (!req.file) { res.status(400).json({ error: "Tidak ada file yang diunggah" }); return; }
-  let photoUrl: string;
-  try {
-    photoUrl = await uploadBufferToCloudinary(req.file.buffer, { folder: "ride/profile" });
-  } catch (err) {
-    console.error("Gagal upload foto profil mitra ke Cloudinary:", err);
-    res.status(500).json({ error: "Gagal upload foto, coba lagi" }); return;
-  }
-  await db.update(usersTable).set({ profilePhotoPath: photoUrl }).where(eq(usersTable.id, mitraId as number));
-  res.json({ ok: true, photoUrl });
-});
-
 // GET /api/mitra/platform-fee/detail — detail fee, riwayat bayar, dan mingguan
 router.get("/platform-fee/detail", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
@@ -1342,7 +1497,7 @@ router.get("/platform-fee/detail", requireMitra, async (req, res) => {
       .from(ordersTable)
       .where(and(eq(ordersTable.mitraId, mitraId), eq(ordersTable.status, "done"))),
     db.select().from(platformFeePaymentsTable)
-      .where(eq(platformFeePaymentsTable.mitraId, mitraId))
+      .where(and(eq(platformFeePaymentsTable.mitraId, mitraId), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`))
       .orderBy(desc(platformFeePaymentsTable.createdAt))
       .limit(30),
   ]);
@@ -1442,9 +1597,10 @@ router.post("/chat/:orderId", requireMitra, async (req, res) => {
   const { message } = req.body;
   if (isNaN(orderId) || !message?.trim()) { res.status(400).json({ error: "Data tidak valid" }); return; }
 
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId })
+  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId, status: ordersTable.status })
     .from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
   if (!order || order.mitraId !== mitraId) { res.status(403).json({ error: "Akses ditolak" }); return; }
+  if (["done", "cancelled", "rejected"].includes(String(order.status))) { res.status(409).json({ error: "Pesanan sudah selesai, ditolak, atau dibatalkan. Chat hanya dapat dibaca." }); return; }
 
   const [msg] = await db.insert(chatMessagesTable).values({
     orderId, senderId: mitraId, senderRole: "mitra", message: message.trim(),
@@ -1463,3 +1619,5 @@ router.post("/chat/:orderId", requireMitra, async (req, res) => {
 });
 
 export default router;
+
+// Trigger production build for Travel/Rental document requirement updates.

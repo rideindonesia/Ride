@@ -22,11 +22,25 @@ function exportToCSV(rows: any[], filename: string) {
 interface OrderItem {
   id: number; orderNo: string; serviceType: string; status: string;
   totalAmount: number; platformFee: number; pickupAddress: string;
-  createdAt: string; penggunaId: number; mitraId: number | null;
-  penggunaName: string; mitraName: string;
+  createdAt: string; updatedAt: string; penggunaId: number; mitraId: number | null;
+  penggunaName: string; mitraName: string; penggunaPhone: string | null; mitraPhone: string | null;
+  trackingPhase: string | null; penggunaConfirmed: boolean; paymentConfirmedAt: string | null; rating: number | null;
+}
+
+interface OrderActivityItem {
+  id: number;
+  actorRole: string;
+  actorName: string | null;
+  action: string;
+  fromValue: string | null;
+  toValue: string | null;
+  message: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 interface OrderDetail extends OrderItem {
+  activityLog: OrderActivityItem[];
   vehicleType: string | null;
   vehicleModel: string | null;
   vehicleYear: string | null;
@@ -56,15 +70,33 @@ const STATUS_OPTIONS = ["all", "pending", "accepted", "in_progress", "done", "ca
 const SERVICE_OPTIONS = ["all", "bengkel", "barber", "cuci", "elektronik", "inspeksi", "towing", "goride", "gocar", "gosend", "goshop", "gofood"];
 
 const TRACKING_LABELS: Record<string, string> = {
-  menuju: "Menuju Lokasi",
-  tiba: "Tiba di Lokasi",
-  mulai: "Sedang Mengerjakan",
-  selesai: "Pekerjaan Selesai",
+  menuju: "Mitra menuju lokasi",
+  tiba: "Mitra tiba di lokasi",
+  mulai: "Sedang mengerjakan",
+  pengerjaan: "Perjalanan / pengerjaan berlangsung",
+  selesai: "Pekerjaan selesai",
 };
+
+function orderProgressLabel(order: Pick<OrderItem, "status" | "trackingPhase" | "paymentConfirmedAt">) {
+  if (order.status === "pending") return "Menunggu mitra menerima";
+  if (order.status === "accepted" && order.trackingPhase === "selesai") {
+    return order.paymentConfirmedAt ? "Konfirmasi pembayaran diterima" : "Menunggu konfirmasi pengguna";
+  }
+  if (order.status === "accepted") return TRACKING_LABELS[order.trackingPhase ?? "menuju"] ?? "Menunggu pembaruan mitra";
+  return STATUS_LABELS[order.status] ?? order.status;
+}
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "Tunai",
   transfer: "Transfer Bank",
+};
+
+const ACTOR_ROLE_LABELS: Record<string, string> = {
+  pengguna: "Pengguna",
+  mitra: "Mitra",
+  merchant: "Warung",
+  admin: "Admin",
+  system: "Sistem",
 };
 
 function StarRating({ rating }: { rating: number }) {
@@ -143,6 +175,7 @@ export default function Orders() {
     queryKey: ["admin-order-detail", selected?.id],
     queryFn: () => api.get(`/admin/orders/${selected!.id}`),
     enabled: !!selected,
+    refetchInterval: 5000,
   });
 
   const cancelMut = useMutation({
@@ -222,12 +255,19 @@ export default function Orders() {
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-xs font-medium">{SERVICE_LABELS[o.serviceType] ?? o.serviceType}</span>
                   </td>
-                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{o.penggunaName}</td>
-                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{o.mitraName}</td>
+                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
+                    <div>{o.penggunaName}</div>
+                    {o.penggunaPhone && <div className="text-[11px] text-gray-400">{o.penggunaPhone}</div>}
+                  </td>
+                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
+                    <div>{o.mitraName}</div>
+                    {o.mitraPhone && <div className="text-[11px] text-gray-400">{o.mitraPhone}</div>}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium", STATUS_COLORS[o.status] ?? "bg-gray-100 text-gray-600")}>
                       {STATUS_LABELS[o.status] ?? o.status}
                     </span>
+                    <div className="text-[11px] text-gray-500 mt-1">{orderProgressLabel(o)}</div>
                   </td>
                   <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{rupiahFormat(o.totalAmount ?? 0)}</td>
                   <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{rupiahFormat(o.platformFee ?? 0)}</td>
@@ -239,7 +279,10 @@ export default function Orders() {
                       </div>
                     ) : <span className="text-xs text-gray-300">–</span>}
                   </td>
-                  <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">{formatDatetime(o.createdAt)}</td>
+                  <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">
+                    <div>Dibuat: {formatDatetime(o.createdAt)}</div>
+                    <div className="mt-1 text-gray-500">Update: {formatDatetime(o.updatedAt || o.createdAt)}</div>
+                  </td>
                   <td className="px-4 py-3">
                     <button onClick={() => setSelected(o)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-[#1a3a5c]">
                       <Eye size={15} />
@@ -358,12 +401,48 @@ export default function Orders() {
                   {detail?.trackingPhase && (
                     <Section icon={Clock} title="Fase Pengerjaan">
                       <div className="bg-gray-50 rounded-lg px-3 py-2">
+                        <InfoRow label="Status Pesanan" value={STATUS_LABELS[detail.status] ?? detail.status} />
                         <InfoRow label="Fase Saat Ini" value={TRACKING_LABELS[detail.trackingPhase] ?? detail.trackingPhase} />
                         <InfoRow label="Dikonfirmasi Pengguna" value={detail.penggunaConfirmed ? "Ya ✓" : "Belum"} />
+                        <InfoRow label="Konfirmasi Pembayaran" value={detail.paymentConfirmedAt ? formatDatetime(detail.paymentConfirmedAt) : "Belum dikonfirmasi"} />
                         <InfoRow label="Terakhir Diperbarui" value={formatDatetime(detail.updatedAt)} />
                       </div>
                     </Section>
                   )}
+
+                  {/* Riwayat aktivitas dari pengguna, mitra, dan warung */}
+                  <Section icon={Clock} title="Riwayat Aktivitas Order">
+                    {detail?.activityLog?.length ? (
+                      <ol className="space-y-3">
+                        {detail.activityLog.map((activity) => (
+                          <li key={activity.id} className="relative pl-5 border-l-2 border-gray-100 pb-1 last:border-l-transparent">
+                            <span className="absolute -left-[5px] top-1 w-2 h-2 rounded-full bg-[#1a7a6a]" />
+                            <div className="flex flex-wrap items-start justify-between gap-1">
+                              <p className="text-xs font-semibold text-gray-800">
+                                {activity.actorName || ACTOR_ROLE_LABELS[activity.actorRole] || activity.actorRole}
+                                <span className="ml-1 font-normal text-gray-400">
+                                  ({ACTOR_ROLE_LABELS[activity.actorRole] || activity.actorRole})
+                                </span>
+                              </p>
+                              <time className="text-[11px] text-gray-400 whitespace-nowrap">
+                                {formatDatetime(activity.createdAt)}
+                              </time>
+                            </div>
+                            <p className="mt-1 text-sm text-gray-700">{activity.message}</p>
+                            {(activity.fromValue || activity.toValue) && (
+                              <p className="mt-1 text-[11px] text-gray-500">
+                                {activity.fromValue || "—"} → {activity.toValue || "—"}
+                              </p>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="rounded-lg bg-gray-50 px-3 py-3 text-xs text-gray-400">
+                        Belum ada riwayat aktivitas tercatat. Aktivitas order akan muncul di sini sejak pencatatan diaktifkan.
+                      </p>
+                    )}
+                  </Section>
 
                   {/* Rincian Pembayaran */}
                   <Section icon={CreditCard} title="Rincian Pembayaran">

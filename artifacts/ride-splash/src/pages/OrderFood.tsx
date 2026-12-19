@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { ServiceExperienceBanner } from "@/components/ServiceExperience";
 import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/socket";
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -15,7 +16,7 @@ const svc = "gofood";
 const meta = {
   emoji: "🍔",
   title: "RIDE Food",
-  sub: "Pesan makanan dari merchant favorit",
+  sub: "Pesan, Antar, Nikmati",
   step1Title: "🍔 Pilih Merchant & Menu",
 };
 
@@ -144,6 +145,8 @@ export default function OrderFood() {
     id: number; name: string; lat: number; lng: number; serviceType: string;
     rating: number | null; totalOrders: number; dist: number; callFee: number; etaMin: number;
     photo: string | null;
+    vehicleType?: string | null; vehicleBrand?: string | null; vehicleModel?: string | null;
+    vehicleColor?: string | null; plateNumber?: string | null; vehiclePhotoPath?: string | null;
   };
   const [orderId, setOrderId] = useState<number | null>(null);
   const [orderNo, setOrderNo] = useState("");
@@ -274,6 +277,12 @@ export default function OrderFood() {
           callFee: data.totalAmount ?? 0,
           etaMin,
           photo: data.mitra.profilePhotoPath ?? null,
+          vehicleType: data.mitra.vehicleType ?? null,
+          vehicleBrand: data.mitra.vehicleBrand ?? null,
+          vehicleModel: data.mitra.vehicleModel ?? null,
+          vehicleColor: data.mitra.vehicleColor ?? null,
+          plateNumber: data.mitra.plateNumber ?? null,
+          vehiclePhotoPath: data.mitra.vehiclePhotoPath ?? null,
         });
         setMitraConfirmed(true);
         if (data.merchantStatus) setMerchantStatus(data.merchantStatus);
@@ -552,6 +561,12 @@ export default function OrderFood() {
           callFee,
           etaMin,
           photo: od.mitra.profilePhotoPath ?? null,
+          vehicleType: od.mitra.vehicleType ?? null,
+          vehicleBrand: od.mitra.vehicleBrand ?? null,
+          vehicleModel: od.mitra.vehicleModel ?? null,
+          vehicleColor: od.mitra.vehicleColor ?? null,
+          plateNumber: od.mitra.plateNumber ?? null,
+          vehiclePhotoPath: od.mitra.vehiclePhotoPath ?? null,
         });
         setOrderStatus("accepted");
       } else if (od.status === "cancelled") {
@@ -809,8 +824,8 @@ export default function OrderFood() {
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden" }}>
 
       {/* Header */}
-      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 0", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 13 }}>
           {step !== 3 && (
             <button
               onClick={() => {
@@ -821,11 +836,11 @@ export default function OrderFood() {
                 if (step === 2) { setStep(1); return; }
                 navigate("/dashboard/pengguna");
               }}
-              style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
-            >&lt;-</button>
+              style={{ width: 46, height: 46, borderRadius: 15, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 28, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
+            >←</button>
           )}
           <div>
-            <div style={{ color: "#fff", fontSize: 17, fontWeight: 700 }}>{meta.emoji} {meta.title}</div>
+            <div style={{ color: "#fff", fontSize: 19, fontWeight: 900 }}>{meta.emoji} {meta.title}</div>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, marginTop: 2 }}>{meta.sub}</div>
           </div>
         </div>
@@ -836,7 +851,8 @@ export default function OrderFood() {
       {step === 1 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 120px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "22px 16px" }}>
+            <ServiceExperienceBanner service="food" />
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
 
               {viewMode === "list" && (
                 <>
@@ -978,7 +994,7 @@ export default function OrderFood() {
       {step === 2 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "20px 14px" }}>
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 14px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 16 }}>🗺️ Titik Antar</div>
 
               {/* Cari tujuan */}
@@ -1169,6 +1185,18 @@ export default function OrderFood() {
                         </div>
                       </div>
                     </div>
+
+                    {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                      <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 14, background: "#f5f8fb", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                        {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700, marginBottom: 4 }}>KENDARAAN MITRA</div>
+                          <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                          {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                          {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                        </div>
+                      </div>
+                    )}
 
                     <div style={{ display: "flex", marginBottom: 14, borderTop: "1px solid #f0f4f8", paddingTop: 14 }}>
                       <div style={{ flex: 1, paddingRight: 14 }}>
@@ -1370,6 +1398,18 @@ export default function OrderFood() {
                   <div style={{ display: "flex", gap: 8, padding: "10px 12px", background: "#f8fafc", borderTop: "1px solid #f0f4f8" }}>
                     <input type="text" value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendChatMessage()} placeholder="Ketik pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 12, border: "1.5px solid #e0e8f0", fontSize: 13, outline: "none", background: "#fff" }} />
                     <button onClick={sendChatMessage} disabled={!chatInput.trim() || chatSending} style={{ width: 40, height: 40, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg,#1a3a5c,#1a7a6a)" : "#e0e8f0", color: "#fff", fontSize: 16, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>➤</button>
+                  </div>
+                </div>
+              )}
+
+              {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 16, background: "#fff", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                  {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700 }}>KENDARAAN MITRA</div>
+                    <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                    {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                    {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
                   </div>
                 </div>
               )}

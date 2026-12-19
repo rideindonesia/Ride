@@ -1,10 +1,12 @@
 import { Router } from "express";
-import { db, usersTable, ordersTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable } from "@workspace/db";
+import { db, usersTable, ordersTable, otpCodesTable, mitraApplicationsTable, mitraLocationsTable, systemSettingsTable, vouchersTable, reportsTable, platformFeePaymentsTable, merchantsTable, menuItemsTable, merchantApplicationsTable, chatMessagesTable, userAddressesTable, voucherUsageTable, notificationsTable, pushSubscriptionsTable, loginHistoryTable, travelBookingsTable, travelListingsTable, orderActivityLogsTable } from "@workspace/db";
 import { eq, and, or, desc, asc, sql, count, sum, ilike, gte, lte, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import { sendPushToUsers } from "./push";
 import { io } from "../socket";
+import { cloudinary } from "../lib/cloudinary";
+import { recordOrderActivity } from "../lib/orderActivity";
 
 const router = Router();
 
@@ -66,6 +68,105 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
 
 const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
 
+// Delete all account-owned and account-linked data across RIDE services.
+// Runs inside the caller's transaction so a constraint failure rolls back the
+// entire deletion instead of leaving a partially-cleaned account.
+async function purgeAccountData(tx: any, user: { id: number; email: string; phone: string | null }) {
+  const { id, email, phone } = user;
+
+  // Legacy orders are shared between the customer and the partner. Removing
+  // either account removes the linked order and its entire conversation from
+  // both sides, preventing orphaned order/chat history.
+  await tx.execute(sql`
+    DELETE FROM chat_messages
+    WHERE sender_id = ${id}
+       OR order_id IN (SELECT id FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id})
+  `);
+  await tx.execute(sql`
+    DELETE FROM reports
+    WHERE user_id = ${id}
+       OR order_id IN (SELECT id FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id})
+  `);
+  await tx.execute(sql`
+    DELETE FROM voucher_usage
+    WHERE pengguna_id = ${id}
+       OR order_id IN (SELECT id FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id})
+  `);
+  await tx.execute(sql`DELETE FROM orders WHERE pengguna_id = ${id} OR mitra_id = ${id}`);
+
+  // Travel/Rental: remove bookings first, then their schedules, vehicles and
+  // drivers. Booking child records (tickets, location, issues, messages and
+  // status events) are removed by their booking foreign-key cascade or by the
+  // generic user-reference cleanup below.
+  await tx.execute(sql`
+    DELETE FROM travel_bookings WHERE customer_id = ${id} OR provider_id = ${id}
+  `);
+  await tx.execute(sql`DELETE FROM travel_listings WHERE provider_id = ${id}`);
+  await tx.execute(sql`DELETE FROM travel_drivers WHERE provider_id = ${id}`);
+
+  // Ride Makan/merchant data owned by this account, including its menu.
+  await tx.execute(sql`
+    DELETE FROM menu_items
+    WHERE merchant_id IN (SELECT id FROM merchants WHERE owner_user_id = ${id})
+  `);
+  await tx.execute(sql`DELETE FROM merchants WHERE owner_user_id = ${id}`);
+
+  // Registration, OTP and account-specific records.
+  await tx.delete(otpCodesTable).where(phone ? eq(otpCodesTable.phone, phone) : sql`false`);
+  await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.email, email));
+  await tx.delete(merchantApplicationsTable).where(eq(merchantApplicationsTable.email, email));
+  await tx.delete(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.mitraId, id));
+  await tx.delete(mitraLocationsTable).where(eq(mitraLocationsTable.userId, id));
+  await tx.delete(userAddressesTable).where(eq(userAddressesTable.penggunaId, id));
+  await tx.delete(voucherUsageTable).where(eq(voucherUsageTable.penggunaId, id));
+  await tx.delete(reportsTable).where(eq(reportsTable.userId, id));
+  await tx.delete(notificationsTable).where(eq(notificationsTable.userId, id));
+  await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, id));
+  await tx.delete(loginHistoryTable).where(eq(loginHistoryTable.userId, id));
+
+  // Safety net for current and future service tables that have a direct FK to
+  // users.id. Mandatory owner rows are deleted; optional actor/approver links
+  // are nulled so unrelated records are retained without retaining this user.
+  const references = await tx.execute(sql`
+    SELECT child_ns.nspname AS schema_name,
+           child_table.relname AS table_name,
+           child_column.attname AS column_name,
+           child_column.attnotnull AS not_null
+    FROM pg_constraint fk
+    JOIN pg_class child_table ON child_table.oid = fk.conrelid
+    JOIN pg_namespace child_ns ON child_ns.oid = child_table.relnamespace
+    JOIN pg_attribute child_column
+      ON child_column.attrelid = child_table.oid
+     AND child_column.attnum = fk.conkey[1]
+    JOIN pg_class parent_table ON parent_table.oid = fk.confrelid
+    JOIN pg_namespace parent_ns ON parent_ns.oid = parent_table.relnamespace
+    JOIN pg_attribute parent_column
+      ON parent_column.attrelid = parent_table.oid
+     AND parent_column.attnum = fk.confkey[1]
+    WHERE fk.contype = 'f'
+      AND array_length(fk.conkey, 1) = 1
+      AND array_length(fk.confkey, 1) = 1
+      AND parent_ns.nspname = 'public'
+      AND parent_table.relname = 'users'
+      AND parent_column.attname = 'id'
+      AND child_ns.nspname = 'public'
+      AND child_table.relname <> 'users'
+  `);
+
+  for (const reference of references.rows as Array<{ schema_name: string; table_name: string; column_name: string; not_null: boolean }>) {
+    const table = sql`${sql.identifier(reference.schema_name)}.${sql.identifier(reference.table_name)}`;
+    const column = sql.identifier(reference.column_name);
+    if (reference.not_null) {
+      await tx.execute(sql`DELETE FROM ${table} WHERE ${column} = ${id}`);
+    } else {
+      await tx.execute(sql`UPDATE ${table} SET ${column} = NULL WHERE ${column} = ${id}`);
+    }
+  }
+
+  await tx.delete(usersTable).where(eq(usersTable.id, id));
+}
+
+
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
 // POST /api/admin/login
@@ -104,15 +205,20 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
 
   const [[ordersToday], [ordersWeek], [ordersMonth], [totalOrders],
-         [totalPlatformFee], [weekFee], [pendingMitra], [totalMitra],
-         [totalPengguna], [newPenggunaWeek], [activeOrders], [onlineMitra]] = await Promise.all([
+         [totalPlatformFee], [weekFee], [monthFee], [pendingMitra], [pendingWarung],
+         [pendingFeePayments], [unresolvedTickets], [totalMitra], [totalPengguna],
+         [newPenggunaWeek], [activeOrders], [onlineMitra]] = await Promise.all([
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, todayStart))),
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, weekStart))),
     db.select({ c: count() }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, monthStart))),
     db.select({ c: count() }).from(ordersTable).where(eq(ordersTable.status, "done")),
     db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(eq(ordersTable.status, "done")),
     db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, weekStart))),
+    db.select({ total: sum(ordersTable.platformFee) }).from(ordersTable).where(and(eq(ordersTable.status, "done"), gte(ordersTable.createdAt, monthStart))),
     db.select({ c: count() }).from(mitraApplicationsTable).where(eq(mitraApplicationsTable.status, "pending")),
+    db.select({ c: count() }).from(merchantApplicationsTable).where(eq(merchantApplicationsTable.status, "pending")),
+    db.select({ c: count() }).from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.status, "pending")),
+    db.select({ c: count() }).from(reportsTable).where(inArray(reportsTable.status, ["open", "in_progress"])),
     db.select({ c: count() }).from(mitraApplicationsTable).where(eq(mitraApplicationsTable.status, "approved")),
     db.select({ c: count() }).from(usersTable).where(and(eq(usersTable.role, "pengguna"), eq(usersTable.isAdmin, false))),
     db.select({ c: count() }).from(usersTable).where(and(eq(usersTable.role, "pengguna"), gte(usersTable.createdAt, weekStart))),
@@ -127,7 +233,11 @@ router.get("/dashboard/stats", requireAdmin, async (_req, res) => {
     totalOrders: Number(totalOrders.c),
     totalPlatformFee: Number(totalPlatformFee.total ?? 0),
     weekPlatformFee: Number(weekFee.total ?? 0),
+    monthPlatformFee: Number(monthFee.total ?? 0),
     pendingMitra: Number(pendingMitra.c),
+    pendingWarung: Number(pendingWarung.c),
+    pendingFeePayments: Number(pendingFeePayments.c),
+    unresolvedTickets: Number(unresolvedTickets.c),
     totalMitra: Number(totalMitra.c),
     onlineMitra: Number(onlineMitra.c),
     totalPengguna: Number(totalPengguna.c),
@@ -170,16 +280,25 @@ router.get("/dashboard/chart/by-service", requireAdmin, async (_req, res) => {
 
 // ── Mitra Management ──────────────────────────────────────────────────────────
 
-// GET /api/admin/mitra?status=&search=&page=&limit=
+// GET /api/admin/mitra?status=&serviceType=&search=&page=&limit=
 router.get("/mitra", requireAdmin, async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(50, parseInt(req.query.limit as string) || 20);
   const offset = (page - 1) * limit;
   const status = req.query.status as string | undefined;
+  const serviceType = req.query.serviceType as string | undefined;
   const search = req.query.search as string | undefined;
 
   const baseWhere = [];
   if (status && status !== "all") baseWhere.push(eq(mitraApplicationsTable.status, status));
+  if (serviceType && serviceType !== "all") {
+    const serviceTypes = [...new Set(serviceType.split(",").map(value => value.trim()).filter(Boolean))];
+    if (serviceTypes.length === 1) {
+      baseWhere.push(eq(mitraApplicationsTable.serviceType, serviceTypes[0]));
+    } else if (serviceTypes.length > 1) {
+      baseWhere.push(inArray(mitraApplicationsTable.serviceType, serviceTypes as [string, ...string[]]));
+    }
+  }
   if (search) baseWhere.push(or(ilike(mitraApplicationsTable.name, `%${search}%`), ilike(mitraApplicationsTable.email, `%${search}%`))!);
 
   const [rows, [totalRow]] = await Promise.all([
@@ -200,25 +319,55 @@ router.get("/mitra", requireAdmin, async (req, res) => {
       .where(baseWhere.length > 0 ? and(...baseWhere as [any, ...any[]]) : undefined),
   ]);
 
-  // Get order counts + platform fee + avg rating per mitra
+  // Get order stats, last successful login, online state, and Travel schedule activity.
   const mitraEmails = rows.map(r => r.email);
   let orderCounts: Record<string, number> = {};
   let platformFeeTotals: Record<string, number> = {};
   let avgRatings: Record<string, number | null> = {};
+  let lastLoginByEmail: Record<string, Date | null> = {};
+  let onlineByEmail: Record<string, { isOnline: boolean; updatedAt: Date } | null> = {};
+  let travelSchedulesByEmail: Record<string, { total: number; active: number; lastCreatedAt: Date | null }> = {};
   if (mitraEmails.length > 0) {
     const userRows = await db.select({ id: usersTable.id, email: usersTable.email }).from(usersTable)
       .where(inArray(usersTable.email, mitraEmails));
     const userIdToEmail = Object.fromEntries(userRows.map(u => [u.id, u.email]));
     const userIds = userRows.map(u => u.id);
     if (userIds.length > 0) {
-      const stats = await db.select({
-        mitraId: ordersTable.mitraId,
-        c: count(),
-        totalFee: sum(ordersTable.platformFee),
-        avgRating: sql<number>`AVG(${ordersTable.rating})`,
-      }).from(ordersTable)
-        .where(and(eq(ordersTable.status, "done"), inArray(ordersTable.mitraId, userIds as [number, ...number[]])))
-        .groupBy(ordersTable.mitraId);
+      const [stats, loginRows, locationRows, travelRows] = await Promise.all([
+        db.select({
+          mitraId: ordersTable.mitraId,
+          c: count(),
+          totalFee: sum(ordersTable.platformFee),
+          avgRating: sql<number>`AVG(${ordersTable.rating})`,
+        }).from(ordersTable)
+          .where(and(eq(ordersTable.status, "done"), inArray(ordersTable.mitraId, userIds as [number, ...number[]])))
+          .groupBy(ordersTable.mitraId),
+        db.select({
+          userId: loginHistoryTable.userId,
+          lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
+        }).from(loginHistoryTable)
+          .where(and(inArray(loginHistoryTable.userId, userIds as [number, ...number[]]), eq(loginHistoryTable.role, "mitra")))
+          .groupBy(loginHistoryTable.userId),
+        db.select({
+          userId: mitraLocationsTable.userId,
+          isOnline: mitraLocationsTable.isOnline,
+          updatedAt: mitraLocationsTable.updatedAt,
+        }).from(mitraLocationsTable)
+          .where(inArray(mitraLocationsTable.userId, userIds as [number, ...number[]]))
+          .orderBy(desc(mitraLocationsTable.updatedAt)),
+        db.select({
+          providerId: travelListingsTable.providerId,
+          total: count(),
+          active: sql<number>`COUNT(*) FILTER (WHERE ${travelListingsTable.isActive} = true)`,
+          lastCreatedAt: sql<Date | null>`MAX(${travelListingsTable.createdAt})`,
+        }).from(travelListingsTable)
+          .where(and(
+            inArray(travelListingsTable.providerId, userIds as [number, ...number[]]),
+            inArray(travelListingsTable.category, ["schedule", "charter"]),
+          ))
+          .groupBy(travelListingsTable.providerId),
+      ]);
+
       for (const s of stats) {
         const email = userIdToEmail[s.mitraId!];
         if (email) {
@@ -227,16 +376,48 @@ router.get("/mitra", requireAdmin, async (req, res) => {
           avgRatings[email] = s.avgRating != null ? Math.round(Number(s.avgRating) * 10) / 10 : null;
         }
       }
+      for (const row of loginRows) {
+        const email = userIdToEmail[row.userId];
+        if (email) lastLoginByEmail[email] = row.lastLoginAt ?? null;
+      }
+      // Location rows are sorted newest-first; retain the latest status if an older duplicate exists.
+      for (const row of locationRows) {
+        const email = userIdToEmail[row.userId];
+        if (email && onlineByEmail[email] === undefined) {
+          onlineByEmail[email] = { isOnline: row.isOnline, updatedAt: row.updatedAt };
+        }
+      }
+      for (const row of travelRows) {
+        const email = userIdToEmail[row.providerId];
+        if (email) {
+          travelSchedulesByEmail[email] = {
+            total: Number(row.total ?? 0),
+            active: Number(row.active ?? 0),
+            lastCreatedAt: row.lastCreatedAt ?? null,
+          };
+        }
+      }
     }
   }
 
   res.json({
-    data: rows.map(r => ({
-      ...r,
-      totalOrders: orderCounts[r.email] ?? 0,
-      platformFeeTotal: platformFeeTotals[r.email] ?? 0,
-      avgRating: avgRatings[r.email] ?? null,
-    })),
+    data: rows.map(r => {
+      const online = onlineByEmail[r.email] ?? null;
+      const schedules = travelSchedulesByEmail[r.email] ?? { total: 0, active: 0, lastCreatedAt: null };
+      return {
+        ...r,
+        totalOrders: orderCounts[r.email] ?? 0,
+        platformFeeTotal: platformFeeTotals[r.email] ?? 0,
+        avgRating: avgRatings[r.email] ?? null,
+        lastLoginAt: lastLoginByEmail[r.email] ?? null,
+        onlineStatusKnown: online !== null,
+        isOnline: online?.isOnline ?? false,
+        onlineStatusUpdatedAt: online?.updatedAt ?? null,
+        travelScheduleCount: schedules.total,
+        travelActiveScheduleCount: schedules.active,
+        lastTravelScheduleAt: schedules.lastCreatedAt,
+      };
+    }),
     total: Number(totalRow.c),
     page,
     limit,
@@ -252,14 +433,58 @@ router.get("/mitra/:email", requireAdmin, async (req, res) => {
   let orders: any[] = [];
   let platformFeeTotal = 0;
   let totalOrders = 0;
+  let lastLoginAt: Date | null = null;
+  let onlineStatusKnown = false;
+  let isOnline = false;
+  let onlineStatusUpdatedAt: Date | null = null;
+  let travelScheduleCount = 0;
+  let travelActiveScheduleCount = 0;
+  let lastTravelScheduleAt: Date | null = null;
   if (user) {
+    const [loginRows, locationRows, travelRows] = await Promise.all([
+      db.select({ lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})` })
+        .from(loginHistoryTable)
+        .where(and(eq(loginHistoryTable.userId, user.id), eq(loginHistoryTable.role, "mitra"))),
+      db.select({ isOnline: mitraLocationsTable.isOnline, updatedAt: mitraLocationsTable.updatedAt })
+        .from(mitraLocationsTable).where(eq(mitraLocationsTable.userId, user.id))
+        .orderBy(desc(mitraLocationsTable.updatedAt)).limit(1),
+      db.select({
+        total: count(),
+        active: sql<number>`COUNT(*) FILTER (WHERE ${travelListingsTable.isActive} = true)`,
+        lastCreatedAt: sql<Date | null>`MAX(${travelListingsTable.createdAt})`,
+      }).from(travelListingsTable)
+        .where(and(eq(travelListingsTable.providerId, user.id), inArray(travelListingsTable.category, ["schedule", "charter"]))),
+    ]);
+    lastLoginAt = loginRows[0]?.lastLoginAt ?? null;
+    onlineStatusKnown = locationRows.length > 0;
+    isOnline = locationRows[0]?.isOnline ?? false;
+    onlineStatusUpdatedAt = locationRows[0]?.updatedAt ?? null;
+    travelScheduleCount = Number(travelRows[0]?.total ?? 0);
+    travelActiveScheduleCount = Number(travelRows[0]?.active ?? 0);
+    lastTravelScheduleAt = travelRows[0]?.lastCreatedAt ?? null;
     orders = await db.select({ id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType, status: ordersTable.status, totalAmount: ordersTable.totalAmount, platformFee: ordersTable.platformFee, createdAt: ordersTable.createdAt })
       .from(ordersTable).where(eq(ordersTable.mitraId, user.id)).orderBy(desc(ordersTable.createdAt)).limit(20);
     const [feeRow] = await db.select({ total: sum(ordersTable.platformFee), cnt: count() }).from(ordersTable).where(and(eq(ordersTable.mitraId, user.id), eq(ordersTable.status, "done")));
     platformFeeTotal = Number(feeRow.total ?? 0);
     totalOrders = Number(feeRow.cnt ?? 0);
   }
-  res.json({ ...app, userId: user?.id, isSuspended: user?.isSuspended ?? false, lastActiveAt: user?.lastActiveAt ?? null, orders, platformFeeTotal, totalOrders });
+  const { passwordHash: _passwordHash, ...safeApplication } = app;
+  res.json({
+    ...safeApplication,
+    userId: user?.id,
+    isSuspended: user?.isSuspended ?? false,
+    lastActiveAt: user?.lastActiveAt ?? null,
+    lastLoginAt,
+    onlineStatusKnown,
+    isOnline,
+    onlineStatusUpdatedAt,
+    travelScheduleCount,
+    travelActiveScheduleCount,
+    lastTravelScheduleAt,
+    orders,
+    platformFeeTotal,
+    totalOrders,
+  });
 });
 
 // PATCH /api/admin/mitra/:email/status
@@ -273,6 +498,22 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
   if (!application) { res.status(404).json({ error: "Lamaran mitra tidak ditemukan" }); return; }
 
   if (status === "approved") {
+    if (application.serviceType === "travel" && !application.certPath) {
+      res.status(400).json({ error: "STNK kendaraan wajib tersedia sebelum mitra Travel disetujui." });
+      return;
+    }
+    if (["travel", "rental"].includes(application.serviceType) && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto kendaraan wajib tersedia sebelum mitra Travel atau Rental disetujui." });
+      return;
+    }
+    if (application.serviceType === "gocar" && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto mobil tampak depan wajib tersedia sebelum mitra Ride Mobil disetujui." });
+      return;
+    }
+    if (application.serviceType === "ojol" && !(application.details as any)?.vehiclePhotoPath) {
+      res.status(400).json({ error: "Foto motor tampak depan wajib tersedia sebelum mitra Ride Ojol disetujui." });
+      return;
+    }
     // Email unik di tabel users — pastikan tidak bentrok dengan akun non-mitra
     const [existingUser] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
       .where(eq(usersTable.email, application.email)).limit(1);
@@ -290,6 +531,7 @@ router.patch("/mitra/:email/status", requireAdmin, async (req, res) => {
             email: application.email,
             phone: application.phone,
             passwordHash: application.passwordHash,
+            profilePhotoPath: application.selfieKtpPath ?? null,
             role: "mitra",
           });
         }
@@ -345,27 +587,58 @@ router.patch("/mitra/:email/suspend", requireAdmin, async (req, res) => {
 // tagihan platform fee, chat, & aplikasi mitra ikut dihapus. Aksi tidak bisa dibatalkan.
 router.delete("/mitra/:email", requireAdmin, async (req, res) => {
   const email = decodeURIComponent(req.params.email);
-  const [user] = await db.select({ id: usersTable.id, isAdmin: usersTable.isAdmin, role: usersTable.role })
-    .from(usersTable).where(eq(usersTable.email, email)).limit(1);
-  if (!user) { res.status(404).json({ error: "Mitra tidak ditemukan" }); return; }
-  if (user.isAdmin) { res.status(400).json({ error: "Akun admin tidak dapat dihapus dari sini" }); return; }
-  if (user.role !== "mitra") { res.status(400).json({ error: "Akun ini bukan mitra. Gunakan menu yang sesuai." }); return; }
-  const id = user.id;
+  const [application] = await db.select().from(mitraApplicationsTable)
+    .where(eq(mitraApplicationsTable.email, email)).limit(1);
+  if (!application) { res.status(404).json({ error: "Pendaftaran mitra tidak ditemukan" }); return; }
+
+  const [user] = await db.select({
+    id: usersTable.id,
+    email: usersTable.email,
+    phone: usersTable.phone,
+    isAdmin: usersTable.isAdmin,
+    role: usersTable.role,
+  }).from(usersTable).where(eq(usersTable.email, email)).limit(1);
+
+  if (user?.isAdmin) {
+    res.status(400).json({ error: "Akun admin tidak dapat dihapus dari menu mitra." });
+    return;
+  }
+
+  // An existing passenger account may legitimately share this email when a
+  // partner application was submitted by mistake. Delete only the application
+  // and its uploaded documents; never delete the passenger account or its data.
+  if (!user || user.role !== "mitra") {
+    const documentUrls = [
+      application.ktpPath,
+      application.selfieKtpPath,
+      application.simPath,
+      application.certPath,
+      typeof application.details?.vehiclePhotoPath === "string" ? application.details.vehiclePhotoPath : null,
+    ].filter((url): url is string => typeof url === "string" && url.startsWith("https://"));
+
+    await db.transaction(async (tx) => {
+      await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.id, application.id));
+    });
+
+    // Cloudinary cleanup is best-effort; account data deletion must not touch
+    // the separate pengguna account with the same email.
+    await Promise.all(documentUrls.map(async (url) => {
+      try {
+        const publicId = cloudinary.utils.extractPublicId(url);
+        if (publicId) await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+      } catch (error) {
+        console.error("[admin] Gagal menghapus dokumen pendaftaran mitra dari Cloudinary:", error);
+      }
+    }));
+
+    res.json({ ok: true, deleted: "mitra_application_only", preservedUserAccount: !!user });
+    return;
+  }
 
   await db.transaction(async (tx) => {
-    // Lepas keterkaitan order agar riwayat & keuangan pengguna tetap utuh
-    await tx.update(ordersTable).set({ mitraId: null }).where(eq(ordersTable.mitraId, id));
-    await tx.delete(chatMessagesTable).where(eq(chatMessagesTable.senderId, id));
-    await tx.delete(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.mitraId, id));
-    await tx.delete(mitraLocationsTable).where(eq(mitraLocationsTable.userId, id));
-    await tx.delete(mitraApplicationsTable).where(eq(mitraApplicationsTable.email, email));
-    await tx.delete(reportsTable).where(eq(reportsTable.userId, id));
-    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, id));
-    await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, id));
-    await tx.delete(loginHistoryTable).where(eq(loginHistoryTable.userId, id));
-    await tx.delete(usersTable).where(eq(usersTable.id, id));
+    await purgeAccountData(tx, { id: user.id, email: user.email, phone: user.phone });
   });
-  res.json({ ok: true });
+  res.json({ ok: true, deleted: "mitra_account" });
 });
 
 // ── Merchant / Warung Management ──────────────────────────────────────────────
@@ -497,26 +770,97 @@ router.get("/pengguna", requireAdmin, async (req, res) => {
     db.select({ c: count() }).from(usersTable).where(and(...whereClause as [any, ...any[]])),
   ]);
 
-  // Get order counts
+  // Count both standard service orders and dedicated Travel/Rental bookings.
   const userIds = rows.map(r => r.id);
   let orderCounts: Record<number, number> = {};
   if (userIds.length > 0) {
-    const counts = await db.select({ penggunaId: ordersTable.penggunaId, c: count() })
-      .from(ordersTable).where(inArray(ordersTable.penggunaId, userIds as [number, ...number[]])).groupBy(ordersTable.penggunaId);
+    const [counts, travelCounts] = await Promise.all([
+      db.select({ penggunaId: ordersTable.penggunaId, c: count() })
+        .from(ordersTable).where(inArray(ordersTable.penggunaId, userIds as [number, ...number[]])).groupBy(ordersTable.penggunaId),
+      db.select({ penggunaId: travelBookingsTable.customerId, c: count() })
+        .from(travelBookingsTable).where(inArray(travelBookingsTable.customerId, userIds as [number, ...number[]])).groupBy(travelBookingsTable.customerId),
+    ]);
     for (const c of counts) orderCounts[c.penggunaId] = Number(c.c);
+    for (const c of travelCounts) orderCounts[c.penggunaId] = (orderCounts[c.penggunaId] ?? 0) + Number(c.c);
   }
 
-  res.json({ data: rows.map(r => ({ ...r, totalOrders: orderCounts[r.id] ?? 0 })), total: Number(totalRow.c), page, limit });
+  const lastLoginRows = userIds.length > 0
+    ? await db.select({
+        userId: loginHistoryTable.userId,
+        lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
+      }).from(loginHistoryTable)
+        .where(and(inArray(loginHistoryTable.userId, userIds as [number, ...number[]]), eq(loginHistoryTable.role, "pengguna")))
+        .groupBy(loginHistoryTable.userId)
+    : [];
+  const lastLoginByUserId = Object.fromEntries(lastLoginRows.map(row => [row.userId, row.lastLoginAt ?? null]));
+
+  res.json({
+    data: rows.map(r => ({
+      ...r,
+      totalOrders: orderCounts[r.id] ?? 0,
+      lastLoginAt: lastLoginByUserId[r.id] ?? null,
+    })),
+    total: Number(totalRow.c),
+    page,
+    limit,
+  });
 });
 
 // GET /api/admin/pengguna/:id
 router.get("/pengguna/:id", requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "ID pengguna tidak valid" }); return; }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) { res.status(404).json({ error: "Pengguna tidak ditemukan" }); return; }
-  const orders = await db.select({ id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType, status: ordersTable.status, totalAmount: ordersTable.totalAmount, createdAt: ordersTable.createdAt })
-    .from(ordersTable).where(eq(ordersTable.penggunaId, id)).orderBy(desc(ordersTable.createdAt)).limit(20);
-  res.json({ ...user, passwordHash: undefined, orders });
+
+  const [serviceOrders, travelBookings] = await Promise.all([
+    db.select({
+      id: ordersTable.id,
+      orderNo: ordersTable.orderNo,
+      serviceType: ordersTable.serviceType,
+      status: ordersTable.status,
+      totalAmount: ordersTable.totalAmount,
+      createdAt: ordersTable.createdAt,
+      mitraName: usersTable.name,
+      mitraEmail: usersTable.email,
+      mitraPhone: usersTable.phone,
+      merchantName: merchantsTable.name,
+    })
+      .from(ordersTable)
+      .leftJoin(usersTable, eq(ordersTable.mitraId, usersTable.id))
+      .leftJoin(merchantsTable, eq(ordersTable.merchantId, merchantsTable.id))
+      .where(eq(ordersTable.penggunaId, id))
+      .orderBy(desc(ordersTable.createdAt))
+      .limit(20),
+    db.select({
+      id: travelBookingsTable.id,
+      orderNo: travelBookingsTable.bookingCode,
+      serviceType: travelListingsTable.category,
+      status: travelBookingsTable.status,
+      totalAmount: travelBookingsTable.totalAmount,
+      createdAt: travelBookingsTable.createdAt,
+      mitraName: usersTable.name,
+      mitraEmail: usersTable.email,
+      mitraPhone: usersTable.phone,
+      merchantName: sql<string | null>`NULL`,
+    })
+      .from(travelBookingsTable)
+      .innerJoin(travelListingsTable, eq(travelBookingsTable.listingId, travelListingsTable.id))
+      .leftJoin(usersTable, eq(travelBookingsTable.providerId, usersTable.id))
+      .where(eq(travelBookingsTable.customerId, id))
+      .orderBy(desc(travelBookingsTable.createdAt))
+      .limit(20),
+  ]);
+  const orders = [...serviceOrders, ...travelBookings]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 20);
+
+  const [loginRow] = await db.select({
+    lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
+  }).from(loginHistoryTable)
+    .where(and(eq(loginHistoryTable.userId, id), eq(loginHistoryTable.role, "pengguna")));
+
+  res.json({ ...user, passwordHash: undefined, lastLoginAt: loginRow?.lastLoginAt ?? null, orders });
 });
 
 // PATCH /api/admin/pengguna/:id/suspend
@@ -539,30 +883,14 @@ router.patch("/pengguna/:id/suspend", requireAdmin, async (req, res) => {
 // menghapus seluruh riwayat order mereka (tidak bisa disisakan). Aksi tidak bisa dibatalkan.
 router.delete("/pengguna/:id", requireAdmin, async (req, res) => {
   const id = parseInt(String(req.params.id));
-  const [user] = await db.select({ id: usersTable.id, isAdmin: usersTable.isAdmin, role: usersTable.role })
+  const [user] = await db.select({ id: usersTable.id, email: usersTable.email, phone: usersTable.phone, isAdmin: usersTable.isAdmin, role: usersTable.role })
     .from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) { res.status(404).json({ error: "Pengguna tidak ditemukan" }); return; }
   if (user.isAdmin) { res.status(400).json({ error: "Akun admin tidak dapat dihapus dari sini" }); return; }
   if (user.role !== "pengguna") { res.status(400).json({ error: "Akun ini bukan pengguna. Gunakan menu yang sesuai." }); return; }
 
   await db.transaction(async (tx) => {
-    const userOrders = await tx.select({ id: ordersTable.id }).from(ordersTable).where(eq(ordersTable.penggunaId, id));
-    const orderIds = userOrders.map(o => o.id);
-    // Chat pada order milik pengguna (dari sisi manapun) + chat yang dia kirim
-    if (orderIds.length > 0) {
-      await tx.delete(chatMessagesTable).where(inArray(chatMessagesTable.orderId, orderIds as [number, ...number[]]));
-    }
-    await tx.delete(chatMessagesTable).where(eq(chatMessagesTable.senderId, id));
-    // orders (FK notNull) — harus dihapus
-    await tx.delete(ordersTable).where(eq(ordersTable.penggunaId, id));
-    // Data non-FK
-    await tx.delete(userAddressesTable).where(eq(userAddressesTable.penggunaId, id));
-    await tx.delete(voucherUsageTable).where(eq(voucherUsageTable.penggunaId, id));
-    await tx.delete(reportsTable).where(eq(reportsTable.userId, id));
-    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, id));
-    await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, id));
-    await tx.delete(loginHistoryTable).where(eq(loginHistoryTable.userId, id));
-    await tx.delete(usersTable).where(eq(usersTable.id, id));
+    await purgeAccountData(tx, { id: user.id, email: user.email, phone: user.phone });
   });
   res.json({ ok: true });
 });
@@ -649,7 +977,9 @@ router.get("/orders", requireAdmin, async (req, res) => {
     db.select({
       id: ordersTable.id, orderNo: ordersTable.orderNo, serviceType: ordersTable.serviceType,
       status: ordersTable.status, totalAmount: ordersTable.totalAmount, platformFee: ordersTable.platformFee,
-      pickupAddress: ordersTable.pickupAddress, createdAt: ordersTable.createdAt,
+      pickupAddress: ordersTable.pickupAddress, createdAt: ordersTable.createdAt, updatedAt: ordersTable.updatedAt,
+      trackingPhase: ordersTable.trackingPhase, penggunaConfirmed: ordersTable.penggunaConfirmed,
+      paymentConfirmedAt: ordersTable.paymentConfirmedAt, rating: ordersTable.rating,
       penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId,
     }).from(ordersTable).where(where.length > 0 ? and(...where as [any, ...any[]]) : undefined)
       .orderBy(desc(ordersTable.createdAt)).limit(limit).offset(offset),
@@ -658,14 +988,20 @@ router.get("/orders", requireAdmin, async (req, res) => {
 
   // Get pengguna + mitra names
   const userIds = [...new Set([...rows.map(r => r.penggunaId), ...rows.filter(r => r.mitraId).map(r => r.mitraId!)])];
-  let nameMap: Record<number, string> = {};
+  let userMap: Record<number, { name: string; phone: string | null }> = {};
   if (userIds.length > 0) {
-    const users = await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(inArray(usersTable.id, userIds as [number, ...number[]]));
-    nameMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+    const users = await db.select({ id: usersTable.id, name: usersTable.name, phone: usersTable.phone }).from(usersTable).where(inArray(usersTable.id, userIds as [number, ...number[]]));
+    userMap = Object.fromEntries(users.map(u => [u.id, { name: u.name, phone: u.phone }]));
   }
 
   res.json({
-    data: rows.map(r => ({ ...r, penggunaName: nameMap[r.penggunaId] ?? "-", mitraName: r.mitraId ? nameMap[r.mitraId] ?? "-" : "-" })),
+    data: rows.map(r => ({
+      ...r,
+      penggunaName: userMap[r.penggunaId]?.name ?? "-",
+      penggunaPhone: userMap[r.penggunaId]?.phone ?? null,
+      mitraName: r.mitraId ? userMap[r.mitraId]?.name ?? "-" : "-",
+      mitraPhone: r.mitraId ? userMap[r.mitraId]?.phone ?? null : null,
+    })),
     total: Number(totalRow.c), page, limit,
   });
 });
@@ -675,6 +1011,20 @@ router.get("/orders/:id", requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id);
   const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id)).limit(1);
   if (!order) { res.status(404).json({ error: "Order tidak ditemukan" }); return; }
+
+  const activityLog = await db.select({
+    id: orderActivityLogsTable.id,
+    actorRole: orderActivityLogsTable.actorRole,
+    actorName: orderActivityLogsTable.actorName,
+    action: orderActivityLogsTable.action,
+    fromValue: orderActivityLogsTable.fromValue,
+    toValue: orderActivityLogsTable.toValue,
+    message: orderActivityLogsTable.message,
+    metadata: orderActivityLogsTable.metadata,
+    createdAt: orderActivityLogsTable.createdAt,
+  }).from(orderActivityLogsTable)
+    .where(eq(orderActivityLogsTable.orderId, id))
+    .orderBy(asc(orderActivityLogsTable.createdAt), asc(orderActivityLogsTable.id));
 
   const ids = [order.penggunaId, ...(order.mitraId ? [order.mitraId] : [])];
   const users = await db.select({
@@ -703,6 +1053,7 @@ router.get("/orders/:id", requireAdmin, async (req, res) => {
     ...order,
     pengguna: pengguna ? { ...pengguna } : null,
     mitra: mitraUser ? { ...mitraUser, serviceType: mitraApp?.serviceType, operatingCity: mitraApp?.operatingCity, mitraStatus: mitraApp?.status } : null,
+    activityLog,
   });
 });
 
@@ -722,6 +1073,17 @@ router.patch("/orders/:id/cancel", requireAdmin, async (req, res) => {
 
   // Notify both parties in real-time so their apps don't stay stuck on an active order.
   if (cancelled) {
+    await recordOrderActivity({
+      orderId: cancelled.id,
+      actorId: getAdminId(req),
+      actorRole: "admin",
+      action: "order_cancelled",
+      fromValue: "aktif",
+      toValue: "cancelled",
+      message: "Admin membatalkan pesanan",
+      metadata: { cancelReason: cancelReason ?? "Dibatalkan oleh admin" },
+    });
+
     try {
       const payload = { orderId: cancelled.id, canceledBy: "admin", cancelReason };
       io?.to(`order:${cancelled.id}`).emit("order:cancelled", payload);
@@ -885,18 +1247,43 @@ router.patch("/keuangan/fee-payments/:id/verify", requireAdmin, async (req, res)
   if (isNaN(amt) || amt <= 0) {
     res.status(400).json({ error: "Jumlah verifikasi harus lebih dari 0" }); return;
   }
+  const [existing] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
+  if (!existing) { res.status(404).json({ error: "Pembayaran fee tidak ditemukan" }); return; }
+  const isTravelFee = String(existing.notes ?? "").startsWith("RIDE_TRAVEL|");
+  const preservedNotes = isTravelFee
+    ? `${existing.notes}|admin_note=${String(notes ?? "").replace(/\|/g, " ")}`
+    : (notes ?? null);
   await db.update(platformFeePaymentsTable)
-    .set({ status: "verified", amountVerified: amt, notes: notes ?? null, verifiedAt: new Date(), verifiedById: adminId ?? undefined })
+    .set({ status: "verified", amountVerified: amt, notes: preservedNotes, verifiedAt: new Date(), verifiedById: adminId ?? undefined })
     .where(eq(platformFeePaymentsTable.id, id));
 
-  // Cek apakah mitra sudah lunas → unsuspend
   const [payment] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
-  if (payment) {
+  if (payment && isTravelFee) {
+    const [[feeRow], [paidRow]] = await Promise.all([
+      db.execute(sql`SELECT COALESCE(SUM(fee),0)::int AS total FROM (
+        SELECT CASE WHEN l.category='schedule' THEN ROUND(l.price*0.05)::int*b.quantity
+                    ELSE ROUND(b.total_amount*0.05)::int END AS fee
+        FROM travel_bookings b JOIN travel_listings l ON l.id=b.listing_id
+        WHERE b.provider_id=${payment.mitraId} AND b.status IN ('accepted','completed')
+      ) travel_fees`),
+      db.execute(sql`SELECT COALESCE(SUM(amount_verified),0)::int AS total
+        FROM platform_fee_payments WHERE mitra_id=${payment.mitraId}
+        AND status='verified' AND notes LIKE 'RIDE_TRAVEL|%'`),
+    ]);
+    const pending = Math.max(0, Number(feeRow?.total ?? 0) - Number(paidRow?.total ?? 0));
+    sendPushToUsers([payment.mitraId], {
+      title: "✅ Pembayaran Platform Fee Travel Diverifikasi",
+      body: pending === 0
+        ? "Pembayaran platform fee Travel Anda telah lunas."
+        : `Pembayaran fee Travel diterima. Sisa tagihan: Rp ${pending.toLocaleString("id-ID")}.`,
+      url: "/mitra/travel",
+    });
+  } else if (payment) {
     const [[allFeeRow], verifiedRows] = await Promise.all([
       db.select({ fee: sum(ordersTable.platformFee) }).from(ordersTable)
         .where(and(eq(ordersTable.mitraId, payment.mitraId), eq(ordersTable.status, "done"))),
       db.select({ total: sum(platformFeePaymentsTable.amountVerified) }).from(platformFeePaymentsTable)
-        .where(and(eq(platformFeePaymentsTable.mitraId, payment.mitraId), eq(platformFeePaymentsTable.status, "verified"))),
+        .where(and(eq(platformFeePaymentsTable.mitraId, payment.mitraId), eq(platformFeePaymentsTable.status, "verified"), sql`${platformFeePaymentsTable.notes} NOT LIKE 'RIDE_TRAVEL|%'`)),
     ]);
     const pending = Math.max(0, Number(allFeeRow?.fee ?? 0) - Number(verifiedRows[0]?.total ?? 0));
     if (pending === 0) {
@@ -922,15 +1309,20 @@ router.patch("/keuangan/fee-payments/:id/verify", requireAdmin, async (req, res)
 router.patch("/keuangan/fee-payments/:id/reject", requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id);
   const { notes } = req.body;
+  const [existing] = await db.select().from(platformFeePaymentsTable).where(eq(platformFeePaymentsTable.id, id));
+  const isTravelFee = String(existing?.notes ?? "").startsWith("RIDE_TRAVEL|");
+  const preservedNotes = isTravelFee
+    ? `${existing?.notes}|admin_reject_note=${String(notes ?? "").replace(/\|/g, " ")}`
+    : (notes ?? null);
   const [updated] = await db.update(platformFeePaymentsTable)
-    .set({ status: "rejected", notes: notes ?? null })
+    .set({ status: "rejected", notes: preservedNotes })
     .where(eq(platformFeePaymentsTable.id, id))
     .returning({ mitraId: platformFeePaymentsTable.mitraId });
   if (updated?.mitraId) {
     sendPushToUsers([updated.mitraId], {
       title: "❌ Bukti Pembayaran Ditolak",
       body: notes ? `Alasan: ${notes}` : "Bukti pembayaran fee Anda ditolak admin. Silakan kirim ulang.",
-      url: "/",
+      url: isTravelFee ? "/mitra/travel" : "/",
     });
   }
   res.json({ ok: true });

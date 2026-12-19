@@ -2,26 +2,15 @@ import { useState } from "react";
 
 const TEAM = [
   {
-    name: "H. Safwana S.E., M.M",
-    role: "Chief Executive Officer",
-    sub: "Founder & CEO PT Ride Indonesia",
-    desc: "Memimpin visi dan inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
-    initials: "HS",
+    name: "Dira Kurniawan",
+    role: "Founder & CTO",
+    sub: "Founder & CTO PT Ride Indonesia",
+    desc: "Membangun dan memimpin pengembangan teknologi serta inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
+    initials: "DK",
     color: "#2563eb",
     bg: "#eff6ff",
     border: "#bfdbfe",
-    photo: null,
-  },
-  {
-    name: "Dira Kurniawan",
-    role: "Chief Technology Officer",
-    sub: "CTO PT Ride Indonesia",
-    desc: "Memimpin pengembangan teknologi dan infrastruktur platform untuk memberikan pengalaman terbaik bagi pengguna",
-    initials: "DK",
-    color: "#ea580c",
-    bg: "#fff7ed",
-    border: "#fed7aa",
-    photo: null,
+    photo: "/images/cto-dira-kurniawan.jpg",
   },
   {
     name: "Coming Soon",
@@ -149,9 +138,17 @@ export default function TentangRide() {
                     background: member.bg, border: `2px solid ${member.border}`,
                     display: "flex", alignItems: "center", justifyContent: "center",
                   }}>
-                    <div style={{ fontSize: member.initials.length > 2 ? 18 : 26, fontWeight: 900, color: member.color }}>
-                      {member.initials}
-                    </div>
+                    {member.photo ? (
+                      <img
+                        src={member.photo}
+                        alt={member.name}
+                        style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 14 }}
+                      />
+                    ) : (
+                      <div style={{ fontSize: member.initials.length > 2 ? 18 : 26, fontWeight: 900, color: member.color }}>
+                        {member.initials}
+                      </div>
+                    )}
                   </div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a", marginBottom: 4 }}>{member.name}</div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: member.color, marginBottom: 4 }}>{member.role}</div>
