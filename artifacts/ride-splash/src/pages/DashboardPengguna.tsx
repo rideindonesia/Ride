@@ -1695,7 +1695,7 @@ export default function DashboardPengguna() {
                                   <span key={s} style={{ fontSize: 13, color: s <= (o.rating ?? 0) ? "#f59e0b" : "#e0e8f0" }}>★</span>
                                 ))}
                                 {o.status === "cancelled" && o.canceledBy && (
-                                  <span style={{ fontSize: 11, color: "#dc2626" }}>Dibatalkan oleh {o.canceledBy === "pengguna" ? "Anda" : "mitra"}</span>
+                                  <span style={{ fontSize: 11, color: "#dc2626" }}>Dibatalkan oleh {o.canceledBy === "pengguna" ? "Anda" : o.canceledBy === "system" ? "Sistem RIDE" : "mitra"}</span>
                                 )}
                               </div>
                               {o.totalAmount ? <span style={{ fontSize: 15, fontWeight: 800, color: "#1a3a5c" }}>{fmtRp(o.totalAmount)}</span> : null}
@@ -1765,7 +1765,7 @@ export default function DashboardPengguna() {
                             <div style={{ margin: "0 16px 14px", background: "#fef2f2", border: "1.5px solid #fca5a5", borderRadius: 14, padding: "12px 14px" }}>
                               <div style={{ fontSize: 11, fontWeight: 800, color: "#dc2626", marginBottom: 4 }}>⚠️ Alasan Pembatalan</div>
                               <div style={{ fontSize: 13, color: "#7a2020" }}>{o.cancelReason}</div>
-                              {o.canceledBy && <div style={{ fontSize: 11, color: "#dc2626", marginTop: 4 }}>Dibatalkan oleh: {o.canceledBy === "pengguna" ? "Anda" : "mitra"}</div>}
+                              {o.canceledBy && <div style={{ fontSize: 11, color: "#dc2626", marginTop: 4 }}>Dibatalkan oleh: {o.canceledBy === "pengguna" ? "Anda" : o.canceledBy === "system" ? "Sistem RIDE" : "mitra"}</div>}
                             </div>
                           )}
 
