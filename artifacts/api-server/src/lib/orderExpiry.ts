@@ -5,15 +5,15 @@ import { recordOrderActivity } from "./orderActivity";
 import { logger } from "./logger";
 import { sendPushToUsers } from "../routes/push";
 
-export const UNASSIGNED_ORDER_TIMEOUT_MS = 10 * 60 * 1000;
-const ORDER_EXPIRY_CHECK_INTERVAL_MS = 15 * 1000;
+export const UNASSIGNED_ORDER_TIMEOUT_MS = 5 * 60 * 1000;
+const ORDER_EXPIRY_CHECK_INTERVAL_MS = 10 * 1000;
 
 let expiryCheckRunning = false;
 let expirySchedulerStarted = false;
 
 /**
  * Automatically cancel regular service orders that have remained pending
- * without an assigned mitra for 10 minutes.
+ * without an assigned mitra for 5 minutes.
  *
  * Merchant orders and dedicated RIDE Travel bookings are deliberately excluded.
  * The conditional UPDATE makes the operation safe if more than one API replica
@@ -29,7 +29,7 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
       .set({
         status: "cancelled",
         canceledBy: "system",
-        cancelReason: "Pesanan otomatis dibatalkan karena belum mendapatkan mitra dalam 10 menit.",
+        cancelReason: "Pesanan otomatis dibatalkan karena belum mendapatkan mitra dalam 5 menit.",
         updatedAt: now,
       })
       .where(and(
@@ -47,7 +47,7 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
       });
 
     await Promise.all(expiredOrders.map(async (order) => {
-      const cancelReason = "Pesanan otomatis dibatalkan karena belum mendapatkan mitra dalam 10 menit.";
+      const cancelReason = "Pesanan otomatis dibatalkan karena belum mendapatkan mitra dalam 5 menit.";
 
       await recordOrderActivity({
         orderId: order.id,
@@ -58,7 +58,7 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
         message: cancelReason,
         metadata: {
           orderNo: order.orderNo,
-          timeoutMinutes: 10,
+          timeoutMinutes: 5,
           reason: "no_mitra_found",
         },
       });
@@ -84,7 +84,7 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
 
       await sendPushToUsers([order.penggunaId], {
         title: "Pesanan Otomatis Dibatalkan",
-        body: "Belum ada mitra yang menerima pesanan Anda dalam 10 menit. Silakan buat pesanan baru.",
+        body: "Belum ada mitra yang menerima pesanan Anda dalam 5 menit. Silakan buat pesanan baru.",
         url: "/",
       }, "pesanan");
     }));
@@ -93,7 +93,7 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
       logger.info({
         count: expiredOrders.length,
         orderIds: expiredOrders.map(order => order.id),
-        timeoutMinutes: 10,
+        timeoutMinutes: 5,
       }, "Order tanpa mitra otomatis dibatalkan");
     }
 
