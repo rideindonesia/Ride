@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { db, mitraApplicationsTable, mitraLocationsTable, usersTable, ordersTable, reportsTable, systemSettingsTable, platformFeePaymentsTable, chatMessagesTable, loginHistoryTable } from "@workspace/db";
 import { uploadBufferToCloudinary } from "../lib/cloudinary";
@@ -140,9 +140,11 @@ const uploadProofPhoto = multer({ storage: memStorage, limits: { fileSize: 8 * 1
 const uploadFeeProof = multer({ storage: memStorage, limits: { fileSize: 8 * 1024 * 1024 }, fileFilter: (_req, file, cb) => {
   if (file.mimetype.startsWith("image/")) cb(null, true); else cb(new Error("Hanya file gambar yang diperbolehkan"));
 }});
+const MITRA_REGISTRATION_FILE_LIMIT_BYTES = 15 * 1024 * 1024;
+
 const upload = multer({
   storage: memStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: MITRA_REGISTRATION_FILE_LIMIT_BYTES },
   fileFilter: (_req, file, cb) => {
     const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
     if (allowed.includes(file.mimetype)) cb(null, true);
@@ -165,7 +167,31 @@ const uploadFields = upload.fields([
   { name: "vehiclePhoto", maxCount: 1 },
 ]);
 
-router.post("/apply", uploadFields, async (req, res) => {
+// Convert Multer failures into a clear JSON response instead of a generic server error.
+const handleMitraApplicationUpload: RequestHandler = (req, res, next) => {
+  uploadFields(req, res, (error) => {
+    if (!error) {
+      next();
+      return;
+    }
+
+    if (error instanceof multer.MulterError) {
+      if (error.code === "LIMIT_FILE_SIZE") {
+        res.status(413).json({
+          error: "Ukuran setiap file maksimal 15 MB. Silakan pilih file yang lebih kecil.",
+        });
+        return;
+      }
+      res.status(400).json({ error: "Dokumen tidak dapat diproses. Periksa kembali file yang diunggah." });
+      return;
+    }
+
+    const message = error instanceof Error ? error.message : "File gagal diunggah. Silakan coba kembali.";
+    res.status(400).json({ error: message });
+  });
+};
+
+router.post("/apply", handleMitraApplicationUpload, async (req, res) => {
   const { name, email, password, serviceType, operatingCity } = req.body;
   let applicationDetails: Record<string, unknown> = {};
   if (req.body.details) {
