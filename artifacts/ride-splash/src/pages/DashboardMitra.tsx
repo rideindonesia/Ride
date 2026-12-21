@@ -869,7 +869,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   // Browser timers/geolocation may pause in the background; the server still
   // enforces a strict two-minute freshness limit before offering orders.
   useEffect(() => {
-    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
     if (!isOnline || isBusyWithOrder || serviceKey === "travel" || serviceKey === "rental" || !navigator.geolocation) return;
 
     let disposed = false;
