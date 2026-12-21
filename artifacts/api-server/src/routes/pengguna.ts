@@ -526,7 +526,7 @@ router.post("/orders", (req, res, next) => {
       userId: mitraLocationsTable.userId,
       lat: mitraLocationsTable.lat,
       lng: mitraLocationsTable.lng,
-      updatedAt: mitraLocationsTable.updatedAt,
+      locationUpdatedAt: mitraLocationsTable.locationUpdatedAt,
     })
       .from(mitraLocationsTable)
       .where(and(
@@ -550,7 +550,9 @@ router.post("/orders", (req, res, next) => {
       if (m.userId === null || busyIds.has(m.userId)) return false;
 
       // Jangan tawarkan order memakai lokasi yang sudah usang atau tidak valid.
-      const locationAgeMs = locationCheckAt - m.updatedAt.getTime();
+      const locationAgeMs = m.locationUpdatedAt
+        ? locationCheckAt - m.locationUpdatedAt.getTime()
+        : Number.POSITIVE_INFINITY;
       if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 || locationAgeMs > MAX_MITRA_LOCATION_AGE_MS) return false;
       if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) ||
           m.lat < -90 || m.lat > 90 || m.lng < -180 || m.lng > 180 ||
