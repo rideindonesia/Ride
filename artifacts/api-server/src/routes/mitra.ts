@@ -559,7 +559,7 @@ router.get("/location-tracking-token", requireMitra, async (req, res) => {
     .from(mitraLocationsTable)
     .where(eq(mitraLocationsTable.userId, mitraId))
     .limit(1);
-  const serviceKey = (location?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+  const serviceKey = (location?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
   if (serviceKey === "travel" || serviceKey === "rental") {
     res.status(403).json({ error: "Pelacakan lokasi latar ini hanya untuk mitra layanan on-demand." });
     return;
