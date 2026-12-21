@@ -586,12 +586,12 @@ router.patch("/toggle-online", requireMitra, async (req, res) => {
   }
 
   if (existing.length > 0) {
-    // updatedAt hanya diperbarui bersama koordinat GPS, bukan sekadar saat toggle status.
-    const updates: Record<string, unknown> = { isOnline: !!isOnline };
+    // Pertahankan timestamp perubahan status untuk panel Admin; saat Online,
+    // validasi di atas memastikan koordinat GPS terbaru juga disertakan.
+    const updates: Record<string, unknown> = { isOnline: !!isOnline, updatedAt: new Date() };
     if (typeof lat === "number" && typeof lng === "number") {
       updates.lat = lat;
       updates.lng = lng;
-      updates.updatedAt = new Date();
     }
     await db.update(mitraLocationsTable).set(updates).where(eq(mitraLocationsTable.userId, mitraId));
   } else {
@@ -815,10 +815,30 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       serviceType: mitraLocationsTable.serviceType,
       lat: mitraLocationsTable.lat,
       lng: mitraLocationsTable.lng,
+      updatedAt: mitraLocationsTable.updatedAt,
     })
       .from(mitraLocationsTable)
       .where(eq(mitraLocationsTable.userId, mitraId))
       .limit(1);
+
+    // Recheck freshness at acceptance time; a previously displayed offer may be stale now.
+    const acceptLocationAgeMs = mLocSvc?.updatedAt
+      ? Date.now() - mLocSvc.updatedAt.getTime()
+      : Number.POSITIVE_INFINITY;
+    const acceptLocationValid = !!mLocSvc &&
+      Number.isFinite(mLocSvc.lat) && Number.isFinite(mLocSvc.lng) &&
+      mLocSvc.lat >= -90 && mLocSvc.lat <= 90 &&
+      mLocSvc.lng >= -180 && mLocSvc.lng <= 180 &&
+      !(mLocSvc.lat === 0 && mLocSvc.lng === 0);
+    if (!Number.isFinite(acceptLocationAgeMs) || acceptLocationAgeMs < 0 ||
+        acceptLocationAgeMs > MAX_MITRA_LOCATION_AGE_MS || !acceptLocationValid) {
+      return {
+        ok: false as const,
+        status: 409,
+        error: "Lokasi GPS Anda sudah tidak terbaru. Perbarui GPS lalu aktifkan Online kembali sebelum menerima order.",
+      };
+    }
+
     let mitraSvc: string | null = mLocSvc?.serviceType ?? null;
     if (!mitraSvc) {
       const [user] = await tx.select({ email: usersTable.email })
