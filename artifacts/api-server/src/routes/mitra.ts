@@ -13,6 +13,37 @@ const router = Router();
 
 // Lokasi mitra dianggap usang jika tidak diperbarui selama lebih dari 2 menit.
 const MAX_MITRA_LOCATION_AGE_MS = 2 * 60 * 1000;
+const LOCATION_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+function issueMitraLocationToken(userId: number): string {
+  const payload = Buffer.from(JSON.stringify({
+    uid: userId,
+    scope: "mitra-location",
+    exp: Date.now() + LOCATION_TOKEN_TTL_MS,
+  })).toString("base64url");
+  const signature = crypto.createHmac("sha256", process.env.SESSION_SECRET as string)
+    .update(payload).digest("base64url");
+  return `${payload}.${signature}`;
+}
+
+function verifyMitraLocationToken(token: string): number | null {
+  try {
+    const [payload, signature] = token.split(".");
+    if (!payload || !signature) return null;
+    const expected = crypto.createHmac("sha256", process.env.SESSION_SECRET as string)
+      .update(payload).digest("base64url");
+    const actualBuffer = Buffer.from(signature);
+    const expectedBuffer = Buffer.from(expected);
+    if (actualBuffer.length !== expectedBuffer.length ||
+        !crypto.timingSafeEqual(actualBuffer, expectedBuffer)) return null;
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (data.scope !== "mitra-location" || !Number.isInteger(data.uid) ||
+        data.uid <= 0 || !Number.isFinite(data.exp) || data.exp <= Date.now()) return null;
+    return data.uid as number;
+  } catch {
+    return null;
+  }
+}
 
 // ── Pricing helpers (mirrors artifacts/ride-splash/src/utils/pricing.ts) ──
 const CALL_FEE_CONFIG: Record<string, { base: number; freeKm: number; perKm: number }> = {
@@ -515,6 +546,80 @@ router.get("/dashboard", requireMitra, async (req, res) => {
     monthlyChart,
     recentOrders,
     platformFeeHistory: feeHistory,
+  });
+});
+
+// GET /api/mitra/location-tracking-token — token terbatas untuk Android foreground location service.
+router.get("/location-tracking-token", requireMitra, async (req, res) => {
+  const mitraId = getMitraId(req) as number;
+  const [location] = await db.select({ isOnline: mitraLocationsTable.isOnline })
+    .from(mitraLocationsTable)
+    .where(eq(mitraLocationsTable.userId, mitraId))
+    .limit(1);
+  if (!location?.isOnline) {
+    res.status(409).json({ error: "Aktifkan status Online sebelum memulai pelacakan lokasi." });
+    return;
+  }
+  res.json({ token: issueMitraLocationToken(mitraId), expiresInSeconds: LOCATION_TOKEN_TTL_MS / 1000 });
+});
+
+// PATCH /api/mitra/location/native — update lokasi dari Android foreground service.
+// Token hanya dapat memperbarui lokasi pemiliknya dan otomatis diperpanjang saat digunakan.
+router.patch("/location/native", async (req, res) => {
+  const authHeader = req.headers.authorization ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  const mitraId = verifyMitraLocationToken(token);
+  if (!mitraId) {
+    res.status(401).json({ error: "Token pelacakan lokasi tidak valid atau sudah kedaluwarsa." });
+    return;
+  }
+
+  const { lat, lng, speedKmh } = req.body ?? {};
+  if (typeof lat !== "number" || typeof lng !== "number" ||
+      !Number.isFinite(lat) || !Number.isFinite(lng) ||
+      lat < -90 || lat > 90 || lng < -180 || lng > 180 ||
+      (lat === 0 && lng === 0)) {
+    res.status(400).json({ error: "Koordinat GPS tidak valid." });
+    return;
+  }
+
+  const [location] = await db.select({ isOnline: mitraLocationsTable.isOnline })
+    .from(mitraLocationsTable)
+    .where(eq(mitraLocationsTable.userId, mitraId))
+    .limit(1);
+  const [activeOrder] = await db.select({ id: ordersTable.id, penggunaId: ordersTable.penggunaId })
+    .from(ordersTable)
+    .where(and(
+      eq(ordersTable.mitraId, mitraId),
+      inArray(ordersTable.status, ["accepted", "menuju", "tiba", "pengerjaan"]),
+    ))
+    .limit(1);
+
+  // Do not keep collecting/sending location after the mitra is Offline,
+  // unless an active order still needs live position sharing.
+  if (!location || (!location.isOnline && !activeOrder)) {
+    res.status(409).json({ error: "Pelacakan dihentikan karena status Offline." });
+    return;
+  }
+
+  const updates: Record<string, unknown> = { lat, lng, updatedAt: new Date() };
+  if (typeof speedKmh === "number" && Number.isFinite(speedKmh) && speedKmh >= 0 && speedKmh <= 200) {
+    updates.speedKmh = speedKmh;
+  }
+  await db.update(mitraLocationsTable)
+    .set(updates)
+    .where(eq(mitraLocationsTable.userId, mitraId));
+
+  if (activeOrder?.penggunaId) {
+    io?.to(`user:${activeOrder.penggunaId}`).emit("mitra:location", {
+      lat, lng, speedKmh: typeof speedKmh === "number" ? speedKmh : 0,
+    });
+  }
+
+  res.json({
+    ok: true,
+    token: issueMitraLocationToken(mitraId),
+    expiresInSeconds: LOCATION_TOKEN_TTL_MS / 1000,
   });
 });
 
