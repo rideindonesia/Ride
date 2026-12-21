@@ -894,7 +894,8 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
     if (isBusyWithOrder || togglingOnline) return;
     const next = !isOnline;
     if (next) {
-      if (!nativeLocationDisclosureAccepted) {
+      const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+      if (serviceKey !== "travel" && serviceKey !== "rental" && !nativeLocationDisclosureAccepted) {
         setPendingOnlineAfterDisclosure(true);
         setShowNativeLocationPrompt(true);
         return;
@@ -1357,7 +1358,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                 Perbarui status Online untuk menyiapkan layanan lokasi.
               </div>
             )}
-            <button onClick={() => setShowNativeLocationPrompt(false)}
+            <button onClick={() => { setShowNativeLocationPrompt(false); setPendingOnlineAfterDisclosure(false); }}
               style={{ width: "100%", padding: "10px", border: "none", borderRadius: 12, background: "transparent", color: "#718096", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
               Nanti saja
             </button>
