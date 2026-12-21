@@ -550,7 +550,7 @@ router.post("/orders", (req, res, next) => {
     const availableMitra = onlineMitra.filter(m => {
       if (m.userId === null || busyIds.has(m.userId)) return false;
 
-      const mitraServiceKey = (m.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+      const mitraServiceKey = (m.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
       const isOnDemandMitra = mitraServiceKey !== "travel" && mitraServiceKey !== "rental";
 
       if (isOnDemandMitra) {
