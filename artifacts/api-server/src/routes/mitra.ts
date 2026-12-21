@@ -602,7 +602,7 @@ router.post("/location/native", async (req, res) => {
     return;
   }
 
-  const updates: Record<string, unknown> = { lat, lng, updatedAt: new Date() };
+  const updates: Record<string, unknown> = { lat, lng, locationUpdatedAt: new Date() };
   if (typeof speedKmh === "number" && Number.isFinite(speedKmh) && speedKmh >= 0 && speedKmh <= 200) {
     updates.speedKmh = speedKmh;
   }
@@ -631,7 +631,7 @@ router.patch("/location", requireMitra, async (req, res) => {
     res.status(400).json({ error: "lat and lng required" });
     return;
   }
-  const updates: Record<string, unknown> = { lat, lng, updatedAt: new Date() };
+  const updates: Record<string, unknown> = { lat, lng, locationUpdatedAt: new Date() };
   if (typeof speedKmh === "number" && speedKmh >= 0 && speedKmh <= 200) {
     updates.speedKmh = speedKmh;
   }
@@ -697,6 +697,7 @@ router.patch("/toggle-online", requireMitra, async (req, res) => {
     if (typeof lat === "number" && typeof lng === "number") {
       updates.lat = lat;
       updates.lng = lng;
+      updates.locationUpdatedAt = new Date();
     }
     await db.update(mitraLocationsTable).set(updates).where(eq(mitraLocationsTable.userId, mitraId));
   } else {
@@ -712,6 +713,7 @@ router.patch("/toggle-online", requireMitra, async (req, res) => {
       lat: typeof lat === "number" ? lat : 0,
       lng: typeof lng === "number" ? lng : 0,
       isOnline: !!isOnline,
+      locationUpdatedAt: typeof lat === "number" && typeof lng === "number" ? new Date() : null,
       serviceType: appRow?.serviceType ?? null,
     });
   }
@@ -738,7 +740,7 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
     isOnline: mitraLocationsTable.isOnline,
     lat: mitraLocationsTable.lat,
     lng: mitraLocationsTable.lng,
-    updatedAt: mitraLocationsTable.updatedAt,
+    locationUpdatedAt: mitraLocationsTable.locationUpdatedAt,
   })
     .from(mitraLocationsTable)
     .where(eq(mitraLocationsTable.userId, mitraId))
@@ -747,7 +749,9 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
   // Jika mitra offline, tidak tampilkan order baru
   if (!locRow?.isOnline) { res.json({ incoming: null, locationStale: false }); return; }
 
-  const locationAgeMs = locRow.updatedAt ? Date.now() - locRow.updatedAt.getTime() : Number.POSITIVE_INFINITY;
+  const locationAgeMs = locRow.locationUpdatedAt
+    ? Date.now() - locRow.locationUpdatedAt.getTime()
+    : Number.POSITIVE_INFINITY;
   const locationValid = Number.isFinite(locRow.lat) && Number.isFinite(locRow.lng) &&
     locRow.lat >= -90 && locRow.lat <= 90 && locRow.lng >= -180 && locRow.lng <= 180 &&
     !(locRow.lat === 0 && locRow.lng === 0);
@@ -920,15 +924,15 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       serviceType: mitraLocationsTable.serviceType,
       lat: mitraLocationsTable.lat,
       lng: mitraLocationsTable.lng,
-      updatedAt: mitraLocationsTable.updatedAt,
+      locationUpdatedAt: mitraLocationsTable.locationUpdatedAt,
     })
       .from(mitraLocationsTable)
       .where(eq(mitraLocationsTable.userId, mitraId))
       .limit(1);
 
     // Recheck freshness at acceptance time; a previously displayed offer may be stale now.
-    const acceptLocationAgeMs = mLocSvc?.updatedAt
-      ? Date.now() - mLocSvc.updatedAt.getTime()
+    const acceptLocationAgeMs = mLocSvc?.locationUpdatedAt
+      ? Date.now() - mLocSvc.locationUpdatedAt.getTime()
       : Number.POSITIVE_INFINITY;
     const acceptLocationValid = !!mLocSvc &&
       Number.isFinite(mLocSvc.lat) && Number.isFinite(mLocSvc.lng) &&
