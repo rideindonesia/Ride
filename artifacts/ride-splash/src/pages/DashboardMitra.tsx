@@ -944,7 +944,8 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   // enforces a strict two-minute freshness limit before offering orders.
   useEffect(() => {
     const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
-    if (!isOnline || isBusyWithOrder || serviceKey === "travel" || serviceKey === "rental" || !navigator.geolocation) return;
+    if (!nativeLocationDisclosureAccepted || !isOnline || isBusyWithOrder ||
+        serviceKey === "travel" || serviceKey === "rental" || !navigator.geolocation) return;
 
     let disposed = false;
     let requestInFlight = false;
@@ -991,7 +992,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
       clearInterval(heartbeat);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [isOnline, isBusyWithOrder, data?.serviceType]);
+  }, [nativeLocationDisclosureAccepted, isOnline, isBusyWithOrder, data?.serviceType]);
 
   const unreadCount = notifs.filter(n => !n.read).length;
 
