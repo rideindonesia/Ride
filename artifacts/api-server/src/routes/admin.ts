@@ -1649,7 +1649,7 @@ router.get("/whatsapp/status", requireAdmin, async (_req, res) => {
 });
 
 router.get("/whatsapp/chats", requireAdmin, async (_req, res) => {
-  const result = await db.execute(sql\`
+  const result = await db.execute(sql`
     SELECT c.wa_id AS "waId", c.display_name AS "displayName",
       c.last_message_at AS "lastMessageAt", latest.body AS "lastMessage",
       latest.message_type AS "lastMessageType", latest.direction AS "lastDirection",
@@ -1664,7 +1664,7 @@ router.get("/whatsapp/chats", requireAdmin, async (_req, res) => {
       WHERE wa_id = c.wa_id AND direction = 'inbound' AND read_at IS NULL
     ) unread ON true
     ORDER BY c.last_message_at DESC NULLS LAST, c.updated_at DESC LIMIT 200
-  \`);
+  `);
   res.json({ chats: result.rows });
 });
 
@@ -1674,18 +1674,18 @@ router.get("/whatsapp/chats/:waId/messages", requireAdmin, async (req, res) => {
     res.status(400).json({ error: "Nomor WhatsApp tidak valid" });
     return;
   }
-  await db.execute(sql\`
+  await db.execute(sql`
     UPDATE whatsapp_messages SET read_at = COALESCE(read_at, now())
-    WHERE wa_id = \${waId} AND direction = 'inbound' AND read_at IS NULL
-  \`);
-  const result = await db.execute(sql\`
+    WHERE wa_id = ${waId} AND direction = 'inbound' AND read_at IS NULL
+  `);
+  const result = await db.execute(sql`
     SELECT id, wa_message_id AS "waMessageId", direction,
       message_type AS "messageType", body, media_id AS "mediaId",
       message_timestamp AS "timestamp", status,
       context_message_id AS "contextMessageId", read_at AS "readAt"
-    FROM whatsapp_messages WHERE wa_id = \${waId}
+    FROM whatsapp_messages WHERE wa_id = ${waId}
     ORDER BY message_timestamp DESC, id DESC LIMIT 100
-  \`);
+  `);
   res.json({ messages: [...result.rows].reverse() });
 });
 
@@ -1703,10 +1703,10 @@ router.post("/whatsapp/send", requireAdmin, async (req, res) => {
     res.status(503).json({ error: "WhatsApp Cloud API belum dikonfigurasi di server RIDE." });
     return;
   }
-  const lastInbound = await db.execute(sql\`
+  const lastInbound = await db.execute(sql`
     SELECT MAX(message_timestamp) AS "lastInboundAt"
-    FROM whatsapp_messages WHERE wa_id = \${to} AND direction = 'inbound'
-  \`);
+    FROM whatsapp_messages WHERE wa_id = ${to} AND direction = 'inbound'
+  `);
   const lastInboundAt = (lastInbound.rows[0] as any)?.lastInboundAt
     ? new Date((lastInbound.rows[0] as any).lastInboundAt) : null;
   if (!lastInboundAt || Date.now() - lastInboundAt.getTime() > 24 * 60 * 60 * 1000) {
@@ -1733,17 +1733,17 @@ router.post("/whatsapp/send", requireAdmin, async (req, res) => {
     }
     const messageId = String(data?.messages?.[0]?.id ?? "");
     if (messageId) {
-      await db.execute(sql\`
-        INSERT INTO whatsapp_contacts (wa_id, updated_at) VALUES (\${to}, now())
+      await db.execute(sql`
+        INSERT INTO whatsapp_contacts (wa_id, updated_at) VALUES (${to}, now())
         ON CONFLICT (wa_id) DO UPDATE SET updated_at = now()
-      \`);
-      await db.execute(sql\`
+      `);
+      await db.execute(sql`
         INSERT INTO whatsapp_messages
           (wa_message_id, wa_id, direction, message_type, body, message_timestamp, status, metadata)
         VALUES
-          (\${messageId}, \${to}, 'outbound', 'text', \${text}, now(), 'sent', \${JSON.stringify({ source: "ride_admin" })}::jsonb)
+          (${messageId}, ${to}, 'outbound', 'text', ${text}, now(), 'sent', ${JSON.stringify({ source: "ride_admin" })}::jsonb)
         ON CONFLICT (wa_message_id) DO NOTHING
-      \`);
+      `);
     }
     res.json({ ok: true, messageId });
   } catch (error) {
