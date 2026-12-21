@@ -11,6 +11,9 @@ import { recordOrderActivity } from "../lib/orderActivity";
 
 const router = Router();
 
+// Lokasi mitra dianggap usang jika tidak diperbarui selama lebih dari 2 menit.
+const MAX_MITRA_LOCATION_AGE_MS = 2 * 60 * 1000;
+
 // ── Pricing helpers (mirrors artifacts/ride-splash/src/utils/pricing.ts) ──
 const CALL_FEE_CONFIG: Record<string, { base: number; freeKm: number; perKm: number }> = {
   bengkel:    { base: 12000, freeKm: 3, perKm: 2500 },
@@ -574,11 +577,21 @@ router.patch("/toggle-online", requireMitra, async (req, res) => {
     .where(eq(mitraLocationsTable.userId, mitraId))
     .limit(1);
 
+  if (!!isOnline && (typeof lat !== "number" || typeof lng !== "number" ||
+      !Number.isFinite(lat) || !Number.isFinite(lng) ||
+      lat < -90 || lat > 90 || lng < -180 || lng > 180 ||
+      (lat === 0 && lng === 0))) {
+    res.status(400).json({ error: "Lokasi GPS terbaru diperlukan untuk mengaktifkan status Online." });
+    return;
+  }
+
   if (existing.length > 0) {
-    const updates: Record<string, unknown> = { isOnline: !!isOnline, updatedAt: new Date() };
+    // updatedAt hanya diperbarui bersama koordinat GPS, bukan sekadar saat toggle status.
+    const updates: Record<string, unknown> = { isOnline: !!isOnline };
     if (typeof lat === "number" && typeof lng === "number") {
       updates.lat = lat;
       updates.lng = lng;
+      updates.updatedAt = new Date();
     }
     await db.update(mitraLocationsTable).set(updates).where(eq(mitraLocationsTable.userId, mitraId));
   } else {
@@ -615,13 +628,30 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
     .limit(1);
   if (busyOrder) { res.json({ incoming: null }); return; }
 
-  const [locRow] = await db.select({ serviceType: mitraLocationsTable.serviceType, isOnline: mitraLocationsTable.isOnline, lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng })
+  const [locRow] = await db.select({
+    serviceType: mitraLocationsTable.serviceType,
+    isOnline: mitraLocationsTable.isOnline,
+    lat: mitraLocationsTable.lat,
+    lng: mitraLocationsTable.lng,
+    updatedAt: mitraLocationsTable.updatedAt,
+  })
     .from(mitraLocationsTable)
     .where(eq(mitraLocationsTable.userId, mitraId))
     .limit(1);
 
   // Jika mitra offline, tidak tampilkan order baru
-  if (!locRow?.isOnline) { res.json({ incoming: null }); return; }
+  if (!locRow?.isOnline) { res.json({ incoming: null, locationStale: false }); return; }
+
+  const locationAgeMs = locRow.updatedAt ? Date.now() - locRow.updatedAt.getTime() : Number.POSITIVE_INFINITY;
+  const locationValid = Number.isFinite(locRow.lat) && Number.isFinite(locRow.lng) &&
+    locRow.lat >= -90 && locRow.lat <= 90 && locRow.lng >= -180 && locRow.lng <= 180 &&
+    !(locRow.lat === 0 && locRow.lng === 0);
+  if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 ||
+      locationAgeMs > MAX_MITRA_LOCATION_AGE_MS || !locationValid) {
+    // Lokasi sudah usang/tidak valid: jangan tampilkan tawaran order berdasarkan titik lama.
+    res.json({ incoming: null, locationStale: true });
+    return;
+  }
 
   // Show pending orders that match mitra's serviceType and are unassigned (mitraId IS NULL).
   // Ojol mitra (payung motor) melihat SEMUA order grup: goride/gosend/goshop/gofood.
