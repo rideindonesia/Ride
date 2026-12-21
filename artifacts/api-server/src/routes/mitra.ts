@@ -757,17 +757,21 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
   // Jika mitra offline, tidak tampilkan order baru
   if (!locRow?.isOnline) { res.json({ incoming: null, locationStale: false }); return; }
 
-  const locationAgeMs = locRow.locationUpdatedAt
-    ? Date.now() - locRow.locationUpdatedAt.getTime()
-    : Number.POSITIVE_INFINITY;
-  const locationValid = Number.isFinite(locRow.lat) && Number.isFinite(locRow.lng) &&
-    locRow.lat >= -90 && locRow.lat <= 90 && locRow.lng >= -180 && locRow.lng <= 180 &&
-    !(locRow.lat === 0 && locRow.lng === 0);
-  if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 ||
-      locationAgeMs > MAX_MITRA_LOCATION_AGE_MS || !locationValid) {
-    // Lokasi sudah usang/tidak valid: jangan tampilkan tawaran order berdasarkan titik lama.
-    res.json({ incoming: null, locationStale: true });
-    return;
+  const incomingServiceKey = (locRow.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+  const isOnDemandMitra = incomingServiceKey !== "travel" && incomingServiceKey !== "rental";
+  if (isOnDemandMitra) {
+    const locationAgeMs = locRow.locationUpdatedAt
+      ? Date.now() - locRow.locationUpdatedAt.getTime()
+      : Number.POSITIVE_INFINITY;
+    const locationValid = Number.isFinite(locRow.lat) && Number.isFinite(locRow.lng) &&
+      locRow.lat >= -90 && locRow.lat <= 90 && locRow.lng >= -180 && locRow.lng <= 180 &&
+      !(locRow.lat === 0 && locRow.lng === 0);
+    if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 ||
+        locationAgeMs > MAX_MITRA_LOCATION_AGE_MS || !locationValid) {
+      // Lokasi sudah usang/tidak valid: jangan tampilkan tawaran order on-demand berdasarkan titik lama.
+      res.json({ incoming: null, locationStale: true });
+      return;
+    }
   }
 
   // Show pending orders that match mitra's serviceType and are unassigned (mitraId IS NULL).
