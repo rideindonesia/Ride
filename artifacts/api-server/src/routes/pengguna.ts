@@ -526,6 +526,7 @@ router.post("/orders", (req, res, next) => {
       userId: mitraLocationsTable.userId,
       lat: mitraLocationsTable.lat,
       lng: mitraLocationsTable.lng,
+      serviceType: mitraLocationsTable.serviceType,
       locationUpdatedAt: mitraLocationsTable.locationUpdatedAt,
     })
       .from(mitraLocationsTable)
@@ -549,17 +550,22 @@ router.post("/orders", (req, res, next) => {
     const availableMitra = onlineMitra.filter(m => {
       if (m.userId === null || busyIds.has(m.userId)) return false;
 
-      // Jangan tawarkan order memakai lokasi yang sudah usang atau tidak valid.
-      const locationAgeMs = m.locationUpdatedAt
-        ? locationCheckAt - m.locationUpdatedAt.getTime()
-        : Number.POSITIVE_INFINITY;
-      if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 || locationAgeMs > MAX_MITRA_LOCATION_AGE_MS) return false;
-      if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) ||
-          m.lat < -90 || m.lat > 90 || m.lng < -180 || m.lng > 180 ||
-          (m.lat === 0 && m.lng === 0)) return false;
+      const mitraServiceKey = (m.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+      const isOnDemandMitra = mitraServiceKey !== "travel" && mitraServiceKey !== "rental";
 
-      // Kunci wilayah: jika titik jemput belum memiliki koordinat, lokasi mitra
-      // tetap harus segar dan valid sebelum order boleh ditawarkan.
+      if (isOnDemandMitra) {
+        // Jangan tawarkan order on-demand memakai lokasi yang sudah usang atau tidak valid.
+        const locationAgeMs = m.locationUpdatedAt
+          ? locationCheckAt - m.locationUpdatedAt.getTime()
+          : Number.POSITIVE_INFINITY;
+        if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 ||
+            locationAgeMs > MAX_MITRA_LOCATION_AGE_MS) return false;
+        if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) ||
+            m.lat < -90 || m.lat > 90 || m.lng < -180 || m.lng > 180 ||
+            (m.lat === 0 && m.lng === 0)) return false;
+      }
+
+      // Kunci wilayah tetap mengikuti aturan radius sebelumnya.
       if (pLat == null || pLng == null) return true;
       return haversineKm(pLat, pLng, m.lat, m.lng) <= ORDER_RADIUS_KM;
     });
