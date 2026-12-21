@@ -565,7 +565,7 @@ router.get("/location-tracking-token", requireMitra, async (req, res) => {
 
 // PATCH /api/mitra/location/native — update lokasi dari Android foreground service.
 // Token hanya dapat memperbarui lokasi pemiliknya dan otomatis diperpanjang saat digunakan.
-router.patch("/location/native", async (req, res) => {
+router.post("/location/native", async (req, res) => {
   const authHeader = req.headers.authorization ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
   const mitraId = verifyMitraLocationToken(token);
