@@ -185,7 +185,7 @@ export default function Pengguna() {
                   ["Telepon", selected.phone || "-"],
                   ["Status", selected.isSuspended ? "Disuspend" : "Aktif"],
                   ["Total Order", String(selected.totalOrders)],
-                  ["Login Terakhir", formatLastLogin(detail?.lastLoginAt ?? selected.lastLoginAt)],
+                  ["Login Terakhir", formatLastLogin(detail ? detail.lastLoginAt : selected.lastLoginAt)],
                   ["Terdaftar", formatDate(selected.createdAt)],
                 ].map(([k, v]) => (
                   <div key={k} className="bg-gray-50 rounded-lg p-3">
