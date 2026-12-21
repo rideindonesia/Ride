@@ -789,7 +789,13 @@ router.get("/pengguna", requireAdmin, async (req, res) => {
         userId: loginHistoryTable.userId,
         lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
       }).from(loginHistoryTable)
-        .where(and(inArray(loginHistoryTable.userId, userIds as [number, ...number[]]), eq(loginHistoryTable.role, "pengguna")))
+        .innerJoin(usersTable, eq(usersTable.id, loginHistoryTable.userId))
+        .where(and(
+          inArray(loginHistoryTable.userId, userIds as [number, ...number[]]),
+          eq(loginHistoryTable.role, "pengguna"),
+          // Ignore orphaned/stale history that predates the current account.
+          gte(loginHistoryTable.createdAt, usersTable.createdAt),
+        ))
         .groupBy(loginHistoryTable.userId)
     : [];
   const lastLoginByUserId = Object.fromEntries(lastLoginRows.map(row => [row.userId, row.lastLoginAt ?? null]));
@@ -858,7 +864,12 @@ router.get("/pengguna/:id", requireAdmin, async (req, res) => {
   const [loginRow] = await db.select({
     lastLoginAt: sql<Date | null>`MAX(${loginHistoryTable.createdAt})`,
   }).from(loginHistoryTable)
-    .where(and(eq(loginHistoryTable.userId, id), eq(loginHistoryTable.role, "pengguna")));
+    .where(and(
+      eq(loginHistoryTable.userId, id),
+      eq(loginHistoryTable.role, "pengguna"),
+      // Keep detail consistent with the list: login cannot predate account creation.
+      gte(loginHistoryTable.createdAt, user.createdAt),
+    ));
 
   res.json({ ...user, passwordHash: undefined, lastLoginAt: loginRow?.lastLoginAt ?? null, orders });
 });
