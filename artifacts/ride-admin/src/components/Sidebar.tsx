@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { useAdmin } from "@/hooks/useAdmin";
 import {
   LayoutDashboard, Users, Wrench, ShoppingBag, Wallet, Bus,
-  Tag, BarChart3, Settings, LogOut, ChevronRight, Menu, X, TicketCheck, Store, UtensilsCrossed
+  Tag, BarChart3, Settings, LogOut, ChevronRight, Menu, X, TicketCheck, Store, UtensilsCrossed, MessageCircle
 } from "lucide-react";
 import { useState } from "react";
 
@@ -12,6 +12,7 @@ const navItems = [
   { icon: Wrench, label: "Mitra", path: "/mitra" },
   { icon: Users, label: "Pengguna", path: "/pengguna" },
   { icon: ShoppingBag, label: "Order", path: "/orders" },
+  { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
   { icon: Wallet, label: "Keuangan", path: "/keuangan" },
   { icon: Tag, label: "Voucher", path: "/voucher" },
   { icon: Store, label: "Merchant", path: "/merchant" },
