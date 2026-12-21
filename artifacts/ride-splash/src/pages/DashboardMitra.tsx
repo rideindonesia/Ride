@@ -237,6 +237,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   const [loading, setLoading] = useState(initialTab !== "akun");
   const [chartMode, setChartMode] = useState<"minggu" | "bulan">("minggu");
   const [isOnline, setIsOnline] = useState(false);
+  const [locationStale, setLocationStale] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [gpsBlocked, setGpsBlocked] = useState(false);
   const [retryingGps, setRetryingGps] = useState(false);
@@ -555,6 +556,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
       const res = await fetch(`${BASE}/api/mitra/incoming-orders`);
       if (!res.ok) return;
       const d = await res.json();
+      setLocationStale(d.locationStale === true);
       if (!d.incoming) {
         // Server tidak punya pesanan masuk — bersihkan card jika masih tampil (misalnya order dibatalkan pengguna)
         setIncoming(prev => prev ? null : prev);
@@ -851,15 +853,71 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
       try {
         await sendOnlineState(true, pos.coords.latitude, pos.coords.longitude);
         setIsOnline(true);
+        setLocationStale(false);
       } catch { /* tetap offline */ }
       finally { setTogglingOnline(false); }
     } else {
       setTogglingOnline(true);
-      try { await sendOnlineState(false); setIsOnline(false); }
+      try { await sendOnlineState(false); setIsOnline(false); setLocationStale(false); }
       catch { /* abaikan */ }
       finally { setTogglingOnline(false); }
     }
   };
+
+  // Refresh GPS while the mitra is online so the server can distinguish a live
+  // location from one left behind after the app has been suspended or closed.
+  // Browser timers/geolocation may pause in the background; the server still
+  // enforces a strict two-minute freshness limit before offering orders.
+  useEffect(() => {
+    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+    if (!isOnline || isBusyWithOrder || serviceKey === "travel" || serviceKey === "rental" || !navigator.geolocation) return;
+
+    let disposed = false;
+    let requestInFlight = false;
+
+    const refreshLocation = () => {
+      if (disposed || requestInFlight) return;
+      requestInFlight = true;
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          if (disposed) { requestInFlight = false; return; }
+          const { latitude, longitude, speed } = position.coords;
+          const speedKmh = speed != null && speed >= 0 ? speed * 3.6 : undefined;
+          fetch(`${BASE}/api/mitra/location`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              lat: latitude,
+              lng: longitude,
+              ...(speedKmh != null ? { speedKmh } : {}),
+            }),
+          })
+            .then((response) => { setLocationStale(!response.ok); })
+            .catch(() => { setLocationStale(true); })
+            .finally(() => { requestInFlight = false; });
+        },
+        () => {
+          requestInFlight = false;
+          setLocationStale(true);
+        },
+        { enableHighAccuracy: false, maximumAge: 15000, timeout: 10000 },
+      );
+    };
+
+    refreshLocation();
+    const heartbeat = setInterval(refreshLocation, 30000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshLocation();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      disposed = true;
+      clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [isOnline, isBusyWithOrder, data?.serviceType]);
 
   const unreadCount = notifs.filter(n => !n.read).length;
 
@@ -1337,8 +1395,8 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                   </>
                 ) : (
                   <>
-                    <div style={{ width: 8, height: 8, borderRadius: 4, background: isOnline ? "#22c55e" : "#ef4444" }} />
-                    <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}>{isOnline ? "Online — Menerima pesanan" : "Offline"}</span>
+                    <div style={{ width: 8, height: 8, borderRadius: 4, background: isOnline ? (locationStale ? "#f59e0b" : "#22c55e") : "#ef4444" }} />
+                    <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}>{isOnline ? (locationStale ? "Online — GPS perlu diperbarui" : "Online — Menerima pesanan") : "Offline"}</span>
                   </>
                 )}
               </div>
