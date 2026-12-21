@@ -860,7 +860,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
         setIsOnline(true);
         setLocationStale(false);
 
-        const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+        const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
         if (serviceKey !== "travel" && serviceKey !== "rental") {
           // Minta token terbatas agar Android native foreground service dapat
           // memperbarui GPS ketika TWA diminimalkan atau layar terkunci.
@@ -898,7 +898,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   // When the server reports a stale location after the app returns to foreground,
   // obtain a fresh native tracking token and ask the mitra to re-enable the service.
   useEffect(() => {
-    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
     if (!locationStale || !isOnline || serviceKey === "travel" || serviceKey === "rental" || nativeLocationToken) return;
     let cancelled = false;
     fetch(`${BASE}/api/mitra/location-tracking-token`, { credentials: "include", cache: "no-store" })
