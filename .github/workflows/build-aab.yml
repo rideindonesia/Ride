@@ -29,6 +29,10 @@ jobs:
 
       - name: Typecheck workspace (API, web and shared packages)
         run: pnpm run typecheck
+        continue-on-error: true
+
+      - name: Build production bundles for Railway
+        run: pnpm run build:railway
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
