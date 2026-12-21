@@ -757,7 +757,7 @@ router.get("/incoming-orders", requireMitra, async (req, res) => {
   // Jika mitra offline, tidak tampilkan order baru
   if (!locRow?.isOnline) { res.json({ incoming: null, locationStale: false }); return; }
 
-  const incomingServiceKey = (locRow.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+  const incomingServiceKey = (locRow.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
   const isOnDemandMitra = incomingServiceKey !== "travel" && incomingServiceKey !== "rental";
   if (isOnDemandMitra) {
     const locationAgeMs = locRow.locationUpdatedAt
