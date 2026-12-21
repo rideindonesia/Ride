@@ -860,27 +860,36 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
         setIsOnline(true);
         setLocationStale(false);
 
-        // Minta token terbatas agar Android native foreground service dapat
-        // memperbarui GPS ketika TWA diminimalkan atau layar terkunci.
-        const tokenRes = await fetch(`${BASE}/api/mitra/location-tracking-token`, {
-          credentials: "include",
-          cache: "no-store",
-        });
-        if (tokenRes.ok) {
-          const tokenData = await tokenRes.json();
-          if (tokenData?.token) {
-            setNativeLocationToken(tokenData.token);
-            setShowNativeLocationPrompt(true);
+        const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+        if (serviceKey !== "travel" && serviceKey !== "rental") {
+          // Minta token terbatas agar Android native foreground service dapat
+          // memperbarui GPS ketika TWA diminimalkan atau layar terkunci.
+          const tokenRes = await fetch(`${BASE}/api/mitra/location-tracking-token`, {
+            credentials: "include",
+            cache: "no-store",
+          });
+          if (tokenRes.ok) {
+            const tokenData = await tokenRes.json();
+            if (tokenData?.token) {
+              setNativeLocationToken(tokenData.token);
+              setShowNativeLocationPrompt(true);
+            }
+          } else {
+            showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. Coba buka ulang RIDE.", color: "red" });
           }
-        } else {
-          showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. Coba buka ulang RIDE.", color: "red" });
         }
       } catch {
         showToast({ icon: "⚠️", title: "Gagal mengaktifkan Online", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
       } finally { setTogglingOnline(false); }
     } else {
       setTogglingOnline(true);
-      try { await sendOnlineState(false); setIsOnline(false); setLocationStale(false); }
+      try {
+        await sendOnlineState(false);
+        setIsOnline(false);
+        setLocationStale(false);
+        setShowNativeLocationPrompt(false);
+        setNativeLocationToken(null);
+      }
       catch { /* abaikan */ }
       finally { setTogglingOnline(false); }
     }
