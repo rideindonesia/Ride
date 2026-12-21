@@ -243,6 +243,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   const [nativeLocationDisclosureAccepted, setNativeLocationDisclosureAccepted] = useState(() => {
     try { return localStorage.getItem("ride-mitra-location-disclosure") === "accepted"; } catch { return false; }
   });
+  const [pendingOnlineAfterDisclosure, setPendingOnlineAfterDisclosure] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [gpsBlocked, setGpsBlocked] = useState(false);
   const [retryingGps, setRetryingGps] = useState(false);
@@ -846,41 +847,59 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
     if (!res.ok) throw new Error("toggle-failed");
   };
 
+  const enableOnline = async () => {
+    // Disclosure lokasi latar sudah ditampilkan dan disetujui sebelum izin GPS diminta.
+    setTogglingOnline(true);
+    let pos: GeolocationPosition;
+    try {
+      pos = await requestGps();
+    } catch {
+      setTogglingOnline(false);
+      setGpsBlocked(true);
+      setPendingOnlineAfterDisclosure(false);
+      return;
+    }
+
+    try {
+      await sendOnlineState(true, pos.coords.latitude, pos.coords.longitude);
+      setIsOnline(true);
+      setLocationStale(false);
+
+      const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+      if (serviceKey !== "travel" && serviceKey !== "rental") {
+        // Token khusus ini hanya dapat memperbarui koordinat GPS milik mitra.
+        const tokenRes = await fetch(`${BASE}/api/mitra/location-tracking-token`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (tokenRes.ok) {
+          const tokenData = await tokenRes.json();
+          if (tokenData?.token) {
+            setNativeLocationToken(tokenData.token);
+            setShowNativeLocationPrompt(true);
+          }
+        } else {
+          showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. Coba buka ulang RIDE.", color: "red" });
+        }
+      }
+    } catch {
+      showToast({ icon: "⚠️", title: "Gagal mengaktifkan Online", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
+    } finally {
+      setTogglingOnline(false);
+      setPendingOnlineAfterDisclosure(false);
+    }
+  };
+
   const toggleOnline = async () => {
-    if (isBusyWithOrder) return;
+    if (isBusyWithOrder || togglingOnline) return;
     const next = !isOnline;
     if (next) {
-      // Tidak boleh online tanpa GPS aktif
-      setTogglingOnline(true);
-      let pos: GeolocationPosition;
-      try { pos = await requestGps(); }
-      catch { setTogglingOnline(false); setGpsBlocked(true); return; }
-      try {
-        await sendOnlineState(true, pos.coords.latitude, pos.coords.longitude);
-        setIsOnline(true);
-        setLocationStale(false);
-
-        const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
-        if (serviceKey !== "travel" && serviceKey !== "rental") {
-          // Minta token terbatas agar Android native foreground service dapat
-          // memperbarui GPS ketika TWA diminimalkan atau layar terkunci.
-          const tokenRes = await fetch(`${BASE}/api/mitra/location-tracking-token`, {
-            credentials: "include",
-            cache: "no-store",
-          });
-          if (tokenRes.ok) {
-            const tokenData = await tokenRes.json();
-            if (tokenData?.token) {
-              setNativeLocationToken(tokenData.token);
-              setShowNativeLocationPrompt(true);
-            }
-          } else {
-            showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. Coba buka ulang RIDE.", color: "red" });
-          }
-        }
-      } catch {
-        showToast({ icon: "⚠️", title: "Gagal mengaktifkan Online", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
-      } finally { setTogglingOnline(false); }
+      if (!nativeLocationDisclosureAccepted) {
+        setPendingOnlineAfterDisclosure(true);
+        setShowNativeLocationPrompt(true);
+        return;
+      }
+      await enableOnline();
     } else {
       setTogglingOnline(true);
       try {
@@ -889,8 +908,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
         setLocationStale(false);
         setShowNativeLocationPrompt(false);
         setNativeLocationToken(null);
-      }
-      catch { /* abaikan */ }
+      } catch { /* abaikan */ }
       finally { setTogglingOnline(false); }
     }
   };
@@ -1298,7 +1316,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
     <div style={{ width: "100%", height: hideBottomNav ? "auto" : "100%", minHeight: hideBottomNav ? "0" : "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: hideBottomNav ? "visible" : "hidden", position: "relative" }}>
       <RideToastContainer toasts={toasts} onRemove={removeToast} />
 
-      {showNativeLocationPrompt && isOnline && nativeLocationToken && (
+      {showNativeLocationPrompt && data?.serviceType?.toLowerCase() !== "travel" && data?.serviceType?.toLowerCase() !== "rental" && (
         <div style={{ position: "fixed", inset: 0, zIndex: 7000, background: "rgba(5,18,30,0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ width: "100%", maxWidth: 390, background: "#fff", borderRadius: 22, padding: 22, boxShadow: "0 16px 48px rgba(0,0,0,0.24)" }}>
             <div style={{ fontSize: 30, textAlign: "center", marginBottom: 8 }}>📍</div>
@@ -1313,15 +1331,20 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
             </div>
             {!nativeLocationDisclosureAccepted ? (
               <button
-                onClick={() => {
+                onClick={async () => {
                   try { localStorage.setItem("ride-mitra-location-disclosure", "accepted"); } catch {}
                   setNativeLocationDisclosureAccepted(true);
+                  if (pendingOnlineAfterDisclosure) {
+                    setShowNativeLocationPrompt(false);
+                    await enableOnline();
+                  }
                 }}
-                style={{ width: "100%", padding: "13px 14px", border: "none", borderRadius: 13, background: "#1a7a6a", color: "#fff", fontSize: 14, fontWeight: 800, cursor: "pointer", marginBottom: 9 }}
+                disabled={togglingOnline}
+                style={{ width: "100%", padding: "13px 14px", border: "none", borderRadius: 13, background: "#1a7a6a", color: "#fff", fontSize: 14, fontWeight: 800, cursor: togglingOnline ? "wait" : "pointer", marginBottom: 9 }}
               >
-                Saya mengerti, lanjutkan
+                {togglingOnline ? "Mengaktifkan..." : "Saya mengerti, lanjutkan"}
               </button>
-            ) : (
+            ) : nativeLocationToken ? (
               <a
                 href={nativeLocationIntentUrl}
                 onClick={() => setShowNativeLocationPrompt(false)}
@@ -1329,6 +1352,10 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
               >
                 Izinkan & Aktifkan GPS Latar
               </a>
+            ) : (
+              <div style={{ color: "#718096", fontSize: 12, textAlign: "center", marginBottom: 10 }}>
+                Perbarui status Online untuk menyiapkan layanan lokasi.
+              </div>
             )}
             <button onClick={() => setShowNativeLocationPrompt(false)}
               style={{ width: "100%", padding: "10px", border: "none", borderRadius: 12, background: "transparent", color: "#718096", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
