@@ -15,6 +15,7 @@ import Laporan from "@/pages/Laporan";
 import Tiket from "@/pages/Tiket";
 import Settings from "@/pages/Settings";
 import Travel from "@/pages/Travel";
+import WhatsApp from "@/pages/WhatsApp";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -41,6 +42,7 @@ function AppRoutes() {
         <Route path="/mitra" component={() => <AuthGuard><Mitra /></AuthGuard>} />
         <Route path="/pengguna" component={() => <AuthGuard><Pengguna /></AuthGuard>} />
         <Route path="/orders" component={() => <AuthGuard><Orders /></AuthGuard>} />
+        <Route path="/whatsapp" component={() => <AuthGuard><WhatsApp /></AuthGuard>} />
         <Route path="/keuangan" component={() => <AuthGuard><Keuangan /></AuthGuard>} />
         <Route path="/voucher" component={() => <AuthGuard><Voucher /></AuthGuard>} />
         <Route path="/merchant" component={() => <AuthGuard><Merchant /></AuthGuard>} />
