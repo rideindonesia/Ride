@@ -1327,7 +1327,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
               Aktifkan Pelacakan Lokasi Latar
             </div>
             <div style={{ color: "#526273", fontSize: 13, lineHeight: 1.55, marginBottom: 14 }}>
-              RIDE mengumpulkan data lokasi untuk mencocokkan pesanan dan menampilkan posisi mitra selama status Online atau order aktif, termasuk ketika aplikasi diminimalkan, layar terkunci, atau aplikasi ditutup. Lokasi dikirim melalui layanan lokasi Android dengan notifikasi yang terus terlihat. Pelacakan berhenti saat Anda Offline dan tidak digunakan untuk iklan.
+              RIDE mengumpulkan data lokasi perangkat untuk menemukan mitra terdekat, mencocokkan pesanan layanan panggilan, dan menampilkan posisi mitra kepada pelanggan selama order aktif. Lokasi tetap diperbarui di latar belakang, termasuk ketika aplikasi ditutup atau tidak digunakan, melalui layanan lokasi Android dengan notifikasi yang terus terlihat. Saat Anda Offline, RIDE tidak mencocokkan order baru. Jika masih ada order aktif, lokasi tetap diperbarui sampai order selesai. Data lokasi tidak digunakan untuk iklan.
             </div>
             <div style={{ background: "#f0f4f8", borderRadius: 12, padding: 11, color: "#526273", fontSize: 12, lineHeight: 1.45, marginBottom: 16 }}>
               Anda dapat menghentikan pelacakan kapan saja dengan menekan Offline. Android juga akan meminta izin lokasi dan notifikasi sebelum layanan dimulai.
