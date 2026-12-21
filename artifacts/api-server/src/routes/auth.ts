@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { Request } from "express";
-import { db, usersTable, loginHistoryTable, merchantsTable, mitraApplicationsTable, merchantApplicationsTable } from "@workspace/db";
+import { db, usersTable, loginHistoryTable, merchantsTable, mitraApplicationsTable, merchantApplicationsTable, mitraLocationsTable } from "@workspace/db";
 import { eq, and, or, inArray } from "drizzle-orm";
 import { RegisterBody, LoginBody } from "@workspace/api-zod";
 import crypto from "crypto";
@@ -202,7 +202,7 @@ router.get("/me", async (req, res) => {
   res.json({ id: user.id, name: user.name, email: user.email, role: user.role });
 });
 
-router.post("/logout", (req, res) => {
+router.post("/logout", async (req, res) => {
   const role = (req.query as any).role as string | undefined;
   const sess = req.session as Record<string, unknown>;
 
@@ -213,6 +213,14 @@ router.post("/logout", (req, res) => {
       res.json({ message: "Berhasil keluar" });
     });
   } else if (role === "mitra") {
+    // Set the mitra Offline on logout. The native location service will receive
+    // a 409 on its next heartbeat and stop itself, unless an active order remains.
+    const mitraId = sess.mitraId as number | undefined;
+    if (mitraId) {
+      await db.update(mitraLocationsTable)
+        .set({ isOnline: false, updatedAt: new Date() })
+        .where(eq(mitraLocationsTable.userId, mitraId));
+    }
     // Only clear mitra session — pengguna session stays intact
     delete sess.mitraId;
     req.session.save(() => {

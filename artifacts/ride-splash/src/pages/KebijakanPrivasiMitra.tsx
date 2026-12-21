@@ -37,7 +37,7 @@ export default function KebijakanPrivasiMitra() {
               <li>Portofolio atau foto layanan (jika tersedia)</li>
             </ul>
             <SubTitle>1.3. Informasi Lokasi</SubTitle>
-            <p>Kami mengumpulkan dan memantau data lokasi real-time Anda selama sesi layanan aktif. Lokasi Anda ditampilkan kepada pengguna yang memesan layanan untuk memudahkan koordinasi. Di luar sesi aktif, lokasi Anda tidak dilacak.</p>
+            <p>RIDE mengumpulkan data lokasi perangkat mitra untuk menemukan mitra terdekat, mencocokkan pesanan layanan panggilan, dan menampilkan posisi mitra kepada pelanggan selama order aktif. Lokasi dapat diperbarui di latar belakang, termasuk ketika aplikasi ditutup atau tidak digunakan, melalui Android Foreground Location Service yang menampilkan notifikasi terus terlihat. Saat mitra memilih Offline, RIDE tidak mencocokkan order baru. Jika masih ada order aktif, lokasi tetap diperbarui sampai order selesai. Ketika tidak ada order aktif dan mitra Offline atau keluar dari akun, layanan pelacakan berhenti. Data lokasi tidak digunakan untuk iklan.</p>
             <SubTitle>1.4. Informasi Kinerja</SubTitle>
             <ul>
               <li>Rating dan ulasan dari pengguna</li>

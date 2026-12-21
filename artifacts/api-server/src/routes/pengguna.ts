@@ -337,6 +337,8 @@ function isOjolOrderType(s: string): boolean { return OJOL_ORDER_TYPES.includes(
 // Radius maksimal (km) antara titik jemput order dan lokasi mitra agar order bisa
 // disebar/diterima. Mengunci order ke wilayahnya: mitra luar kota tidak kebagian.
 const ORDER_RADIUS_KM = 25;
+// Mitra hanya ditawari order jika lokasi GPS diperbarui dalam 2 menit terakhir.
+const MAX_MITRA_LOCATION_AGE_MS = 2 * 60 * 1000;
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -520,7 +522,13 @@ router.post("/orders", (req, res, next) => {
     const [pengguna] = await db.select({ name: usersTable.name, profilePhotoPath: usersTable.profilePhotoPath }).from(usersTable).where(eq(usersTable.id, penggunaId)).limit(1);
 
     // Get all online mitra for this service type
-    const onlineMitra = await db.select({ userId: mitraLocationsTable.userId, lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng })
+    const onlineMitra = await db.select({
+      userId: mitraLocationsTable.userId,
+      lat: mitraLocationsTable.lat,
+      lng: mitraLocationsTable.lng,
+      serviceType: mitraLocationsTable.serviceType,
+      locationUpdatedAt: mitraLocationsTable.locationUpdatedAt,
+    })
       .from(mitraLocationsTable)
       .where(and(
         eq(mitraLocationsTable.isOnline, true),
@@ -538,11 +546,27 @@ router.post("/orders", (req, res, next) => {
       ));
     const busyIds = new Set(busyMitra.map(b => b.mitraId));
 
+    const locationCheckAt = Date.now();
     const availableMitra = onlineMitra.filter(m => {
       if (m.userId === null || busyIds.has(m.userId)) return false;
-      // Kunci wilayah: hanya mitra dalam radius dari titik jemput yang menerima order.
-      // Jika koordinat tidak lengkap, jangan blokir (fallback ke perilaku lama).
-      if (pLat == null || pLng == null || m.lat == null || m.lng == null) return true;
+
+      const mitraServiceKey = (m.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+      const isOnDemandMitra = mitraServiceKey !== "travel" && mitraServiceKey !== "rental";
+
+      if (isOnDemandMitra) {
+        // Jangan tawarkan order on-demand memakai lokasi yang sudah usang atau tidak valid.
+        const locationAgeMs = m.locationUpdatedAt
+          ? locationCheckAt - m.locationUpdatedAt.getTime()
+          : Number.POSITIVE_INFINITY;
+        if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 ||
+            locationAgeMs > MAX_MITRA_LOCATION_AGE_MS) return false;
+        if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) ||
+            m.lat < -90 || m.lat > 90 || m.lng < -180 || m.lng > 180 ||
+            (m.lat === 0 && m.lng === 0)) return false;
+      }
+
+      // Kunci wilayah tetap mengikuti aturan radius sebelumnya.
+      if (pLat == null || pLng == null) return true;
       return haversineKm(pLat, pLng, m.lat, m.lng) <= ORDER_RADIUS_KM;
     });
 

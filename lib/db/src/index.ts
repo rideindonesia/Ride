@@ -43,6 +43,8 @@ export async function ensureSchema(): Promise<void> {
   await db.execute(
     sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_prefs jsonb NOT NULL DEFAULT '{}'::jsonb`,
   );
+  // Separate GPS freshness from the status-change timestamp used by Admin.
+  await db.execute(sql`ALTER TABLE mitra_locations ADD COLUMN IF NOT EXISTS location_updated_at timestamp`);
   // Dedicated Travel/Rental mitra application metadata; additive and backward-compatible.
   await db.execute(sql`ALTER TABLE mitra_applications ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}'::jsonb`);
   // Track when a user last used the app (updated, throttled, on authenticated
