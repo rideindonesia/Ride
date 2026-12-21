@@ -262,6 +262,38 @@ export async function ensureSchema(): Promise<void> {
   `);
 
 
+  // WhatsApp Cloud API inbox tables. Additive only; does not touch RIDE accounts or OTP.
+  await db.execute(sql\`
+    CREATE TABLE IF NOT EXISTS whatsapp_contacts (
+      wa_id varchar(32) PRIMARY KEY,
+      display_name varchar(160),
+      last_message_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  \`);
+  await db.execute(sql\`
+    CREATE TABLE IF NOT EXISTS whatsapp_messages (
+      id bigserial PRIMARY KEY,
+      wa_message_id varchar(255) NOT NULL UNIQUE,
+      wa_id varchar(32) NOT NULL,
+      direction varchar(12) NOT NULL CHECK (direction IN ('inbound', 'outbound')),
+      message_type varchar(40) NOT NULL DEFAULT 'unknown',
+      body text,
+      media_id text,
+      message_timestamp timestamptz NOT NULL,
+      status varchar(24) NOT NULL DEFAULT 'received',
+      status_updated_at timestamptz,
+      context_message_id varchar(255),
+      read_at timestamptz,
+      metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  \`);
+  await db.execute(sql\`CREATE INDEX IF NOT EXISTS whatsapp_messages_contact_time_idx ON whatsapp_messages (wa_id, message_timestamp DESC, id DESC)\`);
+  await db.execute(sql\`CREATE INDEX IF NOT EXISTS whatsapp_messages_unread_idx ON whatsapp_messages (wa_id, read_at) WHERE direction = 'inbound' AND read_at IS NULL\`);
+
+
 }
 
 export * from "./schema";
