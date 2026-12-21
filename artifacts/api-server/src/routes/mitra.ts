@@ -552,10 +552,18 @@ router.get("/dashboard", requireMitra, async (req, res) => {
 // GET /api/mitra/location-tracking-token — token terbatas untuk Android foreground location service.
 router.get("/location-tracking-token", requireMitra, async (req, res) => {
   const mitraId = getMitraId(req) as number;
-  const [location] = await db.select({ isOnline: mitraLocationsTable.isOnline })
+  const [location] = await db.select({
+    isOnline: mitraLocationsTable.isOnline,
+    serviceType: mitraLocationsTable.serviceType,
+  })
     .from(mitraLocationsTable)
     .where(eq(mitraLocationsTable.userId, mitraId))
     .limit(1);
+  const serviceKey = (location?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+  if (serviceKey === "travel" || serviceKey === "rental") {
+    res.status(403).json({ error: "Pelacakan lokasi latar ini hanya untuk mitra layanan on-demand." });
+    return;
+  }
   if (!location?.isOnline) {
     res.status(409).json({ error: "Aktifkan status Online sebelum memulai pelacakan lokasi." });
     return;
