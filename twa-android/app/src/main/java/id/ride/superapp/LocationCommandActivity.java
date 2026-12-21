@@ -53,7 +53,7 @@ public class LocationCommandActivity extends Activity {
             return;
         }
 
-        if (!hasFineLocationPermission() || !hasNotificationPermission()) {
+        if (!hasLocationPermission() || !hasNotificationPermission()) {
             requestRequiredPermissions();
             return;
         }
@@ -61,9 +61,12 @@ public class LocationCommandActivity extends Activity {
         startLocationService();
     }
 
-    private boolean hasFineLocationPermission() {
-        return checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    private boolean hasLocationPermission() {
+        boolean fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
             == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+        return fine || coarse;
     }
 
     private boolean hasNotificationPermission() {
@@ -74,7 +77,7 @@ public class LocationCommandActivity extends Activity {
 
     private void requestRequiredPermissions() {
         List<String> required = new ArrayList<>();
-        if (!hasFineLocationPermission()) {
+        if (!hasLocationPermission()) {
             required.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
             required.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
         }
@@ -89,7 +92,7 @@ public class LocationCommandActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQUEST_PERMISSIONS) return;
 
-        if (!hasFineLocationPermission()) {
+        if (!hasLocationPermission()) {
             Toast.makeText(this, "Izin Lokasi Akurat diperlukan agar RIDE dapat mencocokkan pesanan.", Toast.LENGTH_LONG).show();
             finish();
             return;
