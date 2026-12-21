@@ -62,6 +62,9 @@ router.post("/register", async (req, res) => {
     (req.session as Record<string, unknown>).mitraId = user.id;
   }
 
+  // Registration creates an authenticated session, so record the initial login too.
+  await recordLogin(req, user.id, user.role);
+
   res.status(201).json({ user, message: "Pendaftaran berhasil" });
 });
 
