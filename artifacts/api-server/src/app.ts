@@ -3,6 +3,7 @@ import express, { type Express, type Request, type Response, type NextFunction }
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import whatsappWebhookRouter from "./routes/whatsappWebhook";
 import { logger } from "./lib/logger";
 import { cookieParserMw, sessionMw } from "./lib/session";
 import { trackLastActive } from "./middlewares/lastActive";
@@ -36,6 +37,7 @@ app.use(
   }),
 );
 app.use(cors({ origin: true, credentials: true }));
+app.use("/api/whatsapp/webhook", express.raw({ type: "application/json", limit: "2mb" }), whatsappWebhookRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParserMw);
