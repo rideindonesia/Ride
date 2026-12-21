@@ -37,7 +37,7 @@ export default function KebijakanPrivasiMitra() {
               <li>Portofolio atau foto layanan (jika tersedia)</li>
             </ul>
             <SubTitle>1.3. Informasi Lokasi</SubTitle>
-            <p>Kami mengumpulkan dan memantau data lokasi real-time Anda selama sesi layanan aktif. Lokasi Anda ditampilkan kepada pengguna yang memesan layanan untuk memudahkan koordinasi. Di luar sesi aktif, lokasi Anda tidak dilacak.</p>
+            <p>Kami mengumpulkan dan memperbarui data lokasi real-time ketika status mitra Online atau terdapat order aktif. Untuk membantu pencocokan pesanan dan koordinasi layanan, lokasi dapat terus diperbarui ketika aplikasi diminimalkan, layar terkunci, atau aplikasi ditutup melalui Android Foreground Location Service. Saat layanan ini aktif, Android menampilkan notifikasi yang terus terlihat. Pelacakan untuk menerima order baru dihentikan ketika mitra memilih Offline atau keluar dari akun; bila masih ada order aktif, lokasi dapat tetap diperbarui sampai order tersebut selesai. Data lokasi tidak digunakan untuk iklan.</p>
             <SubTitle>1.4. Informasi Kinerja</SubTitle>
             <ul>
               <li>Rating dan ulasan dari pengguna</li>
