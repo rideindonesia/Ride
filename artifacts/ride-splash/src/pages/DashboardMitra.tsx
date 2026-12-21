@@ -879,10 +879,12 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
             setShowNativeLocationPrompt(true);
           }
         } else {
-          showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. Coba buka ulang RIDE.", color: "red" });
+          setLocationStale(true);
+          showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. RIDE akan mencoba menyiapkan pelacakan kembali.", color: "red" });
         }
       }
     } catch {
+      setLocationStale(true);
       showToast({ icon: "⚠️", title: "Gagal mengaktifkan Online", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
     } finally {
       setTogglingOnline(false);
