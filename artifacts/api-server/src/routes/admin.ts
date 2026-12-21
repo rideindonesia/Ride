@@ -7,6 +7,7 @@ import { sendPushToUsers } from "./push";
 import { io } from "../socket";
 import { cloudinary } from "../lib/cloudinary";
 import { recordOrderActivity } from "../lib/orderActivity";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
