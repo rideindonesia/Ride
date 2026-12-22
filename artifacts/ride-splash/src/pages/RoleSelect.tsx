@@ -185,8 +185,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
             category="PELANGGAN"
             title="Pengguna"
             description={isLogin
-              ? "Pesan layanan dan lihat riwayat pesanan."
-              : "Cari dan pesan layanan RIDE."}
+              ? "Untuk pelanggan yang ingin memesan layanan dan melihat riwayat pesanan."
+              : "Cari, pesan, dan gunakan layanan RIDE."}
             singleLineDescription={!isLogin}
             action={isLogin ? "MASUK SEBAGAI PENGGUNA" : "DAFTAR SEBAGAI PENGGUNA"}
             onClick={() => handleSelect("pengguna")}
@@ -196,8 +196,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
             category="PENYEDIA LAYANAN"
             title="Mitra"
             description={isLogin
-              ? "Kelola layanan dan terima pesanan."
-              : "Tawarkan jasa dan terima pesanan RIDE."}
+              ? "Untuk mitra terdaftar yang ingin mengelola layanan dan menerima pesanan."
+              : "Saya ingin menawarkan jasa dan menerima pesanan melalui RIDE."}
             action={isLogin ? "MASUK SEBAGAI MITRA" : "DAFTAR SEBAGAI MITRA"}
             onClick={() => handleSelect("mitra")}
           />
