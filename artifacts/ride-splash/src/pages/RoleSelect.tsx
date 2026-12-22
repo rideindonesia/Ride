@@ -6,24 +6,6 @@ interface RoleSelectPageProps {
 
 type AccountRole = "pengguna" | "mitra";
 
-function AccountIcon({ role }: { role: AccountRole }) {
-  if (role === "pengguna") {
-    return (
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="8" r="3.7" stroke="currentColor" strokeWidth="1.8" />
-        <path d="M4.8 20c.6-3.35 3.35-5.4 7.2-5.4s6.6 2.05 7.2 5.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3.5" y="7.5" width="17" height="12.5" rx="2.3" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8.5 7.5V5.7A1.7 1.7 0 0 1 10.2 4h3.6a1.7 1.7 0 0 1 1.7 1.7v1.8M3.8 12h16.4M10 12v1.5h4V12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 interface AccountCardProps {
   role: AccountRole;
   title: string;
@@ -67,19 +49,19 @@ function AccountCard({ role, title, category, description, singleLineDescription
       <div style={{ display: "flex", alignItems: "center", gap: 11, width: "100%" }}>
         <div
           style={{
-            width: 50,
-            height: 50,
-            borderRadius: 15,
-            background: isUser ? "#dceaff" : "#d8f4e2",
-            color: accent,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            width: 88,
+            height: 88,
+            borderRadius: 16,
+            backgroundColor: "transparent",
+            backgroundImage: "url('/images/ride-role-avatars.webp')",
+            backgroundSize: "200% 100%",
+            backgroundPosition: isUser ? "left center" : "right center",
+            backgroundRepeat: "no-repeat",
             flexShrink: 0,
           }}
-        >
-          <AccountIcon role={role} />
-        </div>
+          role="img"
+          aria-label={isUser ? "Ilustrasi pelanggan memegang ponsel" : "Ilustrasi mitra RIDE"}
+        />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ color: accent, fontSize: 10, fontWeight: 800, letterSpacing: "0.09em", marginBottom: 4 }}>
             {category}
