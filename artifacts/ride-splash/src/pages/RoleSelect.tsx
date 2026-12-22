@@ -29,11 +29,12 @@ interface AccountCardProps {
   title: string;
   category: string;
   description: string;
+  singleLineDescription?: boolean;
   action: string;
   onClick: () => void;
 }
 
-function AccountCard({ role, title, category, description, action, onClick }: AccountCardProps) {
+function AccountCard({ role, title, category, description, singleLineDescription = false, action, onClick }: AccountCardProps) {
   const isUser = role === "pengguna";
   const accent = isUser ? "#1769d2" : "#13834b";
   const border = isUser ? "#c8dcff" : "#c7ebd5";
@@ -86,7 +87,17 @@ function AccountCard({ role, title, category, description, action, onClick }: Ac
           <div style={{ color: "#17253b", fontSize: 18, lineHeight: 1.2, fontWeight: 800 }}>
             {title}
           </div>
-          <div style={{ color: "#5b687a", fontSize: 12, lineHeight: 1.4, marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+          <div
+            style={{
+              color: "#5b687a",
+              fontSize: singleLineDescription ? 11 : 12,
+              lineHeight: 1.4,
+              marginTop: 4,
+              ...(singleLineDescription
+                ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+                : { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }),
+            }}
+          >
             {description}
           </div>
         </div>
@@ -193,7 +204,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
             title="Pengguna"
             description={isLogin
               ? "Pesan layanan dan lihat riwayat pesanan."
-              : "Cari dan pesan layanan RIDE sesuai kebutuhan."}
+              : "Cari dan pesan layanan RIDE."}
+            singleLineDescription={!isLogin}
             action={isLogin ? "MASUK SEBAGAI PENGGUNA" : "DAFTAR SEBAGAI PENGGUNA"}
             onClick={() => handleSelect("pengguna")}
           />
