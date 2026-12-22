@@ -50,9 +50,9 @@ function AccountCard({ role, title, category, description, action, onClick }: Ac
         width: "100%",
         display: "flex",
         flexDirection: "column",
-        gap: 16,
-        padding: 18,
-        borderRadius: 20,
+        gap: 10,
+        padding: 14,
+        borderRadius: 16,
         border: `1.5px solid ${border}`,
         background,
         color: "#17253b",
@@ -63,12 +63,12 @@ function AccountCard({ role, title, category, description, action, onClick }: Ac
         WebkitAppearance: "none",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 14, width: "100%" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 11, width: "100%" }}>
         <div
           style={{
-            width: 58,
-            height: 58,
-            borderRadius: 17,
+            width: 50,
+            height: 50,
+            borderRadius: 15,
             background: isUser ? "#dceaff" : "#d8f4e2",
             color: accent,
             display: "flex",
@@ -83,28 +83,27 @@ function AccountCard({ role, title, category, description, action, onClick }: Ac
           <div style={{ color: accent, fontSize: 10, fontWeight: 800, letterSpacing: "0.09em", marginBottom: 4 }}>
             {category}
           </div>
-          <div style={{ color: "#17253b", fontSize: 19, lineHeight: 1.2, fontWeight: 800 }}>
+          <div style={{ color: "#17253b", fontSize: 18, lineHeight: 1.2, fontWeight: 800 }}>
             {title}
           </div>
-          <div style={{ color: "#5b687a", fontSize: 13, lineHeight: 1.45, marginTop: 5 }}>
+          <div style={{ color: "#5b687a", fontSize: 12, lineHeight: 1.4, marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
             {description}
           </div>
         </div>
-        <div style={{ color: accent, fontSize: 26, fontWeight: 500, paddingLeft: 2 }} aria-hidden="true">›</div>
-      </div>
+              </div>
       <div
         style={{
           width: "100%",
-          minHeight: 47,
-          borderRadius: 13,
+          minHeight: 42,
+          borderRadius: 11,
           background: accent,
           color: "#fff",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           gap: 10,
-          padding: "11px 14px",
-          fontSize: 13,
+          padding: "9px 12px",
+          fontSize: 12,
           lineHeight: 1.3,
           fontWeight: 800,
           letterSpacing: "0.015em",
@@ -187,14 +186,14 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
           position: "relative",
         }}
       >
-        <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <AccountCard
             role="pengguna"
             category="PELANGGAN"
             title="Pengguna"
             description={isLogin
-              ? "Untuk pelanggan yang ingin memesan layanan dan melihat riwayat pesanan."
-              : "Saya ingin mencari, memesan, dan menggunakan layanan RIDE."}
+              ? "Pesan layanan dan lihat riwayat pesanan."
+              : "Cari dan pesan layanan RIDE sesuai kebutuhan."}
             action={isLogin ? "MASUK SEBAGAI PENGGUNA" : "DAFTAR SEBAGAI PENGGUNA"}
             onClick={() => handleSelect("pengguna")}
           />
@@ -203,8 +202,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
             category="PENYEDIA LAYANAN"
             title="Mitra"
             description={isLogin
-              ? "Untuk mitra terdaftar yang ingin mengelola layanan dan menerima pesanan."
-              : "Saya ingin menawarkan jasa dan menerima pesanan melalui RIDE."}
+              ? "Kelola layanan dan terima pesanan."
+              : "Tawarkan jasa dan terima pesanan RIDE."}
             action={isLogin ? "MASUK SEBAGAI MITRA" : "DAFTAR SEBAGAI MITRA"}
             onClick={() => handleSelect("mitra")}
           />
@@ -212,8 +211,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
 
         <div
           style={{
-            marginTop: 16,
-            padding: "14px 15px",
+            marginTop: 12,
+            padding: "11px 13px",
             borderRadius: 15,
             background: "#eaf1ff",
             border: "1px solid #d8e5ff",
@@ -224,10 +223,10 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
         >
           <div style={{ color: "#1769d2", fontSize: 18, lineHeight: 1, fontWeight: 800 }} aria-hidden="true">ⓘ</div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ color: "#183e79", fontSize: 13, lineHeight: 1.4, fontWeight: 800 }}>
+            <div style={{ color: "#183e79", fontSize: 12, lineHeight: 1.35, fontWeight: 800 }}>
               Masih bingung memilih?
             </div>
-            <div style={{ marginTop: 3, color: "#53657c", fontSize: 12, lineHeight: 1.5 }}>
+            <div style={{ marginTop: 2, color: "#53657c", fontSize: 11, lineHeight: 1.4 }}>
               Pengguna adalah pemesan layanan. Mitra adalah penyedia jasa yang menerima pesanan.
             </div>
           </div>
