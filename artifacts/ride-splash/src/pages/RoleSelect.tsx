@@ -33,8 +33,8 @@ function AccountCard({ role, title, category, description, singleLineDescription
         width: "100%",
         display: "flex",
         flexDirection: "column",
-        gap: 10,
-        padding: 14,
+        gap: 8,
+        padding: 12,
         borderRadius: 16,
         border: `1.5px solid ${border}`,
         background,
@@ -135,7 +135,7 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
       <header
         style={{
           background: "linear-gradient(145deg, #102b49 0%, #1b4568 100%)",
-          padding: "calc(env(safe-area-inset-top, 0px) + 28px) 22px 54px",
+          padding: "calc(env(safe-area-inset-top, 0px) + 22px) 22px 44px",
           textAlign: "center",
           color: "#fff",
         }}
@@ -161,7 +161,7 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
           </div>
           <span style={{ color: "#fff", fontSize: 25, fontWeight: 800, letterSpacing: "0.06em" }}>RIDE</span>
         </div>
-        <div style={{ marginTop: 23, fontSize: 25, lineHeight: 1.2, fontWeight: 800 }}>
+        <div style={{ marginTop: 18, fontSize: 25, lineHeight: 1.2, fontWeight: 800 }}>
           {isLogin ? "Selamat Datang Kembali" : "Bergabung dengan RIDE"}
         </div>
         <div style={{ marginTop: 9, color: "rgba(255,255,255,0.82)", fontSize: 14, lineHeight: 1.5 }}>
@@ -175,11 +175,11 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
         style={{
           maxWidth: 560,
           margin: "-28px auto 0",
-          padding: "0 16px calc(env(safe-area-inset-bottom, 0px) + 26px)",
+          padding: "0 16px calc(env(safe-area-inset-bottom, 0px) + 14px)",
           position: "relative",
         }}
       >
-        <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <AccountCard
             role="pengguna"
             category="PELANGGAN"
@@ -205,8 +205,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
 
         <div
           style={{
-            marginTop: 12,
-            padding: "11px 13px",
+            marginTop: 10,
+            padding: "9px 11px",
             borderRadius: 15,
             background: "#eaf1ff",
             border: "1px solid #d8e5ff",
@@ -228,8 +228,8 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
 
         <div
           style={{
-            marginTop: 16,
-            padding: "13px 14px",
+            marginTop: 12,
+            padding: "10px 12px",
             borderRadius: 15,
             border: "1px solid #dce5ef",
             background: "#ffffff",
@@ -270,13 +270,13 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
 
         <div
           style={{
-            marginTop: 22,
-            paddingTop: 17,
+            marginTop: 14,
+            paddingTop: 13,
             borderTop: "1px solid #e2e8f0",
             textAlign: "center",
           }}
         >
-          <div style={{ color: "#7a8797", fontSize: 12, fontWeight: 600, marginBottom: 12 }}>
+          <div style={{ color: "#7a8797", fontSize: 11, fontWeight: 600, marginBottom: 8 }}>
             Butuh bantuan saat masuk atau mendaftar?
           </div>
           <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-start", gap: 26 }}>
@@ -288,7 +288,7 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
               title="WhatsApp RIDE"
               style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, color: "#7a8a9a", textDecoration: "none", fontSize: 10 }}
             >
-              <span style={{ width: 38, height: 38, borderRadius: 12, background: "#25D366", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span style={{ width: 34, height: 34, borderRadius: 11, background: "#25D366", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <svg width="23" height="23" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                   <path d="M16 3.5C9.1 3.5 3.5 9.05 3.5 15.9c0 2.25.61 4.45 1.77 6.37L3.5 28.5l6.4-1.68a12.5 12.5 0 0 0 6.1 1.58h.01c6.86 0 12.49-5.56 12.49-12.4A12.42 12.42 0 0 0 16 3.5Z" stroke="#fff" strokeWidth="2" strokeLinejoin="round"/>
                   <path d="M12.25 10.3c-.28-.62-.58-.63-.85-.64h-.72c-.25 0-.66.09-1 .47-.34.38-1.3 1.27-1.3 3.09s1.33 3.59 1.52 3.84c.19.25 2.57 4.12 6.35 5.61 3.14 1.24 3.78.99 4.46.93.68-.06 2.2-.9 2.51-1.77.31-.87.31-1.61.22-1.77-.09-.16-.34-.25-.71-.44-.37-.19-2.2-1.08-2.54-1.2-.34-.13-.59-.19-.84.19-.25.38-.96 1.2-1.18 1.45-.22.25-.43.28-.8.09-.37-.19-1.56-.57-2.98-1.81-1.1-.97-1.84-2.17-2.06-2.54-.22-.38-.02-.58.17-.76.17-.17.37-.44.56-.66.19-.22.25-.38.37-.63.12-.25.06-.47-.03-.66-.09-.19-.82-2.01-1.15-2.75Z" fill="#fff"/>
