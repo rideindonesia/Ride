@@ -232,23 +232,45 @@ export default function RoleSelect({ mode }: RoleSelectPageProps) {
           </div>
         </div>
 
-        <div style={{ marginTop: 19, textAlign: "center", color: "#697789", fontSize: 13 }}>
-          {isLogin ? "Belum punya akun?" : "Sudah punya akun?"}{" "}
+        <div
+          style={{
+            marginTop: 16,
+            padding: "13px 14px",
+            borderRadius: 15,
+            border: "1px solid #dce5ef",
+            background: "#ffffff",
+            textAlign: "center",
+            boxShadow: "0 3px 12px rgba(20, 42, 70, 0.04)",
+          }}
+        >
+          <div style={{ color: "#24364b", fontSize: 13, lineHeight: 1.35, fontWeight: 800 }}>
+            {isLogin ? "Belum punya akun RIDE?" : "Sudah punya akun RIDE?"}
+          </div>
+          <div style={{ marginTop: 4, color: "#697789", fontSize: 11, lineHeight: 1.45 }}>
+            {isLogin
+              ? "Buat akun baru sebagai Pengguna atau bergabung sebagai Mitra."
+              : "Masuk dengan akun yang sudah Anda daftarkan sebagai Pengguna atau Mitra."}
+          </div>
           <button
             type="button"
             onClick={() => navigate(isLogin ? "/register" : "/login")}
             style={{
-              background: "none",
+              marginTop: 9,
+              minHeight: 36,
+              padding: "8px 14px",
               border: "none",
-              padding: "4px 2px",
-              color: "#167b70",
+              borderRadius: 10,
+              background: "#167b70",
+              color: "#ffffff",
               fontWeight: 800,
-              fontSize: 13,
+              fontSize: 11,
+              letterSpacing: "0.025em",
               cursor: "pointer",
               fontFamily: "inherit",
             }}
           >
-            {isLogin ? "Daftar Sekarang" : "Masuk Sekarang"}
+            {isLogin ? "DAFTAR AKUN BARU" : "MASUK KE AKUN"}
+            <span aria-hidden="true">　›</span>
           </button>
         </div>
 
