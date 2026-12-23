@@ -1366,7 +1366,9 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
   }
 
   const total = jasa + sparepart + callFee + layanan;
-  const platformFee = Math.round(callFee * feePct) + layanan;
+  // Rental uses its rental price as the commission base; other orders use the call fee.
+  const platformFeeBase = isRentalOrder ? jasa : callFee;
+  const platformFee = Math.round(platformFeeBase * feePct) + layanan;
 
   const paymentData = {
     biayaJasa: jasa,
