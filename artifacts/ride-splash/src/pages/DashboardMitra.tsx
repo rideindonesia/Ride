@@ -2520,7 +2520,8 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                           const isRentalOrder = o.serviceType?.trim().toLowerCase() === "rental";
                           const feePct = isRentalOrder ? platformFeePctRental : isTripService(o.serviceType) ? platformFeePctTrip : platformFeePct;
                           const feeBaseLabel = isRentalOrder ? "Biaya Rental" : "Biaya Panggilan";
-                          const feePanggilan = Math.round(pd.biayaPanggilan * feePct / 100);
+                          const feeBaseAmount = isRentalOrder ? pd.biayaJasa : pd.biayaPanggilan;
+                          const feePanggilan = Math.round(feeBaseAmount * feePct / 100);
                           const feeLayanan = pd.biayaLayanan;
                           const totalSetoran = feePanggilan + feeLayanan;
                           return (
