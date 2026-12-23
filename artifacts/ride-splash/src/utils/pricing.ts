@@ -107,8 +107,9 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
 }
 
 export let BIAYA_LAYANAN = 2000;
-export let PLATFORM_FEE_PCT = 15;      // potongan mitra layanan jasa panggilan (on-site)
-export let PLATFORM_FEE_PCT_TRIP = 5;  // potongan mitra layanan trip (motor/mobil/kurir)
+export let PLATFORM_FEE_PCT = 5;       // layanan umum: 5% dari biaya panggilan
+export let PLATFORM_FEE_PCT_TRIP = 5;   // layanan trip motor/mobil/kurir: 5%
+export let PLATFORM_FEE_PCT_RENTAL = 15; // tarif khusus Rental, mempertahankan tarif sebelumnya
 
 let _tarifLoaded = false;
 
@@ -120,8 +121,9 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     const { tarif } = await r.json() as { tarif: Record<string, string> };
     const freeKm = parseFloat(tarif["call_fee_free_km"] ?? "3") || 3;
     const biayaLayanan = parseInt(tarif["biaya_layanan_admin"] ?? "2000") || 2000;
-    PLATFORM_FEE_PCT = parseInt(tarif["platform_fee_pct"] ?? "15") || 15;
+    PLATFORM_FEE_PCT = parseInt(tarif["platform_fee_pct"] ?? "5") || 5;
     PLATFORM_FEE_PCT_TRIP = parseInt(tarif["platform_fee_pct_trip"] ?? "5") || 5;
+    PLATFORM_FEE_PCT_RENTAL = parseInt(tarif["platform_fee_pct_rental"] ?? "15") || 15;
 
     // On-site services + gocar (mobil) pakai CALL_FEE_CONFIG (per service).
     const newCfg: typeof CALL_FEE_CONFIG = { ...CALL_FEE_CONFIG };
