@@ -1331,14 +1331,17 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
 
   // Baca tarif otoritatif dari DB (platform fee % + biaya layanan & admin).
   const svcNorm = normSvc(existing.serviceType);
+  const isRentalOrder = svcNorm === "rental";
   const trip = isTripService(svcNorm);
-  // Layanan trip (motor/mobil/kurir) potongan lebih kecil dari jasa panggilan on-site.
-  const feePctKey = trip ? "platform_fee_pct_trip" : "platform_fee_pct";
+  // Layanan umum dan trip memakai 5%; Rental memiliki tarif khusus tersendiri.
+  const feePctKey = isRentalOrder ? "platform_fee_pct_rental" : trip ? "platform_fee_pct_trip" : "platform_fee_pct";
+  const defaultFeePct = isRentalOrder ? 15 : 5;
   const [feePctRow] = await db.select({ value: systemSettingsTable.value })
     .from(systemSettingsTable).where(eq(systemSettingsTable.key, feePctKey)).limit(1);
   const [layananRow] = await db.select({ value: systemSettingsTable.value })
     .from(systemSettingsTable).where(eq(systemSettingsTable.key, "biaya_layanan_admin")).limit(1);
-  const feePct = (parseFloat(feePctRow?.value ?? (trip ? "5" : "15")) || (trip ? 5 : 15)) / 100;
+  const configuredFeePct = parseFloat(feePctRow?.value ?? String(defaultFeePct));
+  const feePct = (Number.isFinite(configuredFeePct) && configuredFeePct >= 0 ? configuredFeePct : defaultFeePct) / 100;
 
   // Nilai otoritatif server — bukan dari body request mitra.
   const callFee = Number(existing.totalAmount) || 0;            // biaya panggilan (ongkir) dari accept
