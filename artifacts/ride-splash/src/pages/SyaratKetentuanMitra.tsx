@@ -24,7 +24,7 @@ export default function SyaratKetentuanMitra() {
               <li><strong>Mitra</strong> — Penyedia layanan independen yang terdaftar dan disetujui di platform RIDE</li>
               <li><strong>Pengguna / Konsumen</strong> — Individu yang memesan layanan melalui aplikasi RIDE</li>
               <li><strong>Order / Pesanan</strong> — Permintaan layanan dari pengguna yang diterima oleh mitra</li>
-              <li><strong>Platform Fee / Komisi</strong> — Persentase yang dipotong oleh RIDE dari biaya panggilan setiap order</li>
+              <li><strong>Platform Fee / Komisi</strong> — Komisi sesuai jenis layanan: biaya panggilan untuk layanan umum, nilai booking untuk Travel, dan biaya Rental untuk Rental</li>
               <li><strong>Saldo</strong> — Pendapatan mitra setelah dikurangi platform fee yang tersimpan di akun RIDE</li>
             </ul>
           </Section>
