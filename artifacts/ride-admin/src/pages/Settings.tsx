@@ -51,8 +51,9 @@ const KEY_LABELS: Record<string, string> = {
   food_free_km: "RIDE Makan — KM tercakup tarif minimum",
   call_fee_free_km: "KM Gratis Jasa Panggilan (tidak ada biaya per km sebelum jarak ini)",
   biaya_layanan_admin: "Biaya Admin/Layanan Tetap (Rp)",
-  platform_fee_pct: "Platform Fee Jasa Panggilan (%)",
+  platform_fee_pct: "Platform Fee Layanan Umum (%)",
   platform_fee_pct_trip: "Platform Fee Layanan Trip (%)",
+  platform_fee_pct_rental: "Platform Fee RIDE Rental (%)",
   belanja_max_talangan: "Belanja — Batas Maksimal Talangan (Rp)",
 };
 
@@ -112,7 +113,7 @@ const SETTING_GROUPS = [
     label: "Biaya & Fee Platform",
     keys: [
       "call_fee_free_km", "biaya_layanan_admin",
-      "platform_fee_pct", "platform_fee_pct_trip",
+      "platform_fee_pct", "platform_fee_pct_trip", "platform_fee_pct_rental",
       "belanja_max_talangan",
     ],
   },
@@ -208,7 +209,7 @@ export default function Settings() {
       {/* Note */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
         <p className="font-semibold mb-1">Catatan Penting</p>
-        <p>Perubahan tarif di sini akan langsung mempengaruhi perhitungan biaya panggilan untuk order baru. Platform fee (%) berlaku untuk semua layanan. Biaya Layanan & Admin adalah biaya tetap yang dibayar pengguna.</p>
+        <p>Platform fee layanan umum adalah 5% dari biaya panggilan. Layanan trip motor/mobil/kurir memakai pengaturan trip (default 5%), RIDE Travel dihitung terpisah 5% dari nilai booking, dan RIDE Rental memakai pengaturan fee Rental tersendiri. Biaya Layanan & Admin adalah komponen tetap terpisah yang dibayar pengguna.</p>
       </div>
 
       {/* Admin Accounts */}
