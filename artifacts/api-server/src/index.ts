@@ -2,7 +2,8 @@ import http from "http";
 import app from "./app";
 import { initSocket } from "./socket";
 import { logger } from "./lib/logger";
-import { ensureSchema } from "@workspace/db";
+import { db, ensureSchema } from "@workspace/db";
+import { sql } from "drizzle-orm";
 import { startUnassignedOrderExpiryScheduler } from "./lib/orderExpiry";
 
 const rawPort = process.env["PORT"];
@@ -20,8 +21,31 @@ if (Number.isNaN(port) || port <= 0) {
 const server = http.createServer(app);
 initSocket(server);
 
+// One-time migration for the approved partner-fee policy.
+// Historical completed orders keep their stored fee; new order completions use these rates.
+async function migratePartnerFeePolicy() {
+  await db.transaction(async (tx) => {
+    const marker = await tx.execute(sql`SELECT key FROM system_settings WHERE key = 'ride_partner_fee_policy_v1' LIMIT 1`);
+    if (marker.rows.length > 0) return;
+
+    await tx.execute(sql`INSERT INTO system_settings (key, value, label)
+      VALUES ('platform_fee_pct', '5', 'Platform Fee Layanan Umum (%)')
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, label = EXCLUDED.label, updated_at = NOW()`);
+    await tx.execute(sql`INSERT INTO system_settings (key, value, label)
+      VALUES ('platform_fee_pct_trip', '5', 'Platform Fee Layanan Trip (%)')
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, label = EXCLUDED.label, updated_at = NOW()`);
+    await tx.execute(sql`INSERT INTO system_settings (key, value, label)
+      VALUES ('platform_fee_pct_rental', '15', 'Platform Fee RIDE Rental (%)')
+      ON CONFLICT (key) DO NOTHING`);
+    await tx.execute(sql`INSERT INTO system_settings (key, value, label)
+      VALUES ('ride_partner_fee_policy_v1', 'applied', 'One-time migration: RIDE partner fee policy')
+      ON CONFLICT (key) DO NOTHING`);
+  });
+}
+
 ensureSchema()
-  .catch((err) => logger.error({ err }, "ensureSchema failed (continuing)"))
+  .then(() => migratePartnerFeePolicy())
+  .catch((err) => logger.error({ err }, "Schema or partner-fee policy migration failed (continuing)"))
   .finally(() => {
     server.listen(port, () => {
       logger.info({ port }, "Server listening (HTTP + Socket.io)");
