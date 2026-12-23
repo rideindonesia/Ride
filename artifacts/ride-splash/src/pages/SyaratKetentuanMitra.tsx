@@ -24,7 +24,7 @@ export default function SyaratKetentuanMitra() {
               <li><strong>Mitra</strong> — Penyedia layanan independen yang terdaftar dan disetujui di platform RIDE</li>
               <li><strong>Pengguna / Konsumen</strong> — Individu yang memesan layanan melalui aplikasi RIDE</li>
               <li><strong>Order / Pesanan</strong> — Permintaan layanan dari pengguna yang diterima oleh mitra</li>
-              <li><strong>Platform Fee / Komisi</strong> — Persentase yang dipotong oleh RIDE dari biaya panggilan setiap order</li>
+              <li><strong>Platform Fee / Komisi</strong> — Komisi sesuai jenis layanan: biaya panggilan untuk layanan umum, nilai booking untuk Travel, dan biaya Rental untuk Rental</li>
               <li><strong>Saldo</strong> — Pendapatan mitra setelah dikurangi platform fee yang tersimpan di akun RIDE</li>
             </ul>
           </Section>
@@ -66,7 +66,7 @@ export default function SyaratKetentuanMitra() {
 
           <Section title="4. Sistem Komisi dan Pembayaran">
             <SubTitle>4.1. Platform Fee</SubTitle>
-            <p>RIDE memotong platform fee dari biaya panggilan (bukan biaya sparepart atau biaya jasa tambahan) setiap kali order selesai. Besaran platform fee berlaku sesuai ketentuan yang tercantum di halaman kebijakan komisi dalam aplikasi.</p>
+            <p>Untuk mitra layanan umum, RIDE memotong platform fee sebesar 5% dari biaya panggilan setiap kali order selesai. Biaya jasa dan sparepart tidak menjadi dasar persentase fee. Mitra RIDE Travel dan RIDE Rental mengikuti kebijakan fee khusus sesuai jenis layanan yang dijelaskan pada halaman Akun masing-masing.</p>
             <SubTitle>4.2. Pencairan Saldo</SubTitle>
             <ul>
               <li>Saldo hasil layanan dapat dicairkan sesuai ketentuan pencairan yang berlaku</li>

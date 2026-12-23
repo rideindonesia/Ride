@@ -15,11 +15,11 @@ export default function KebijakanKomisi() {
           <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 16 }}>Terakhir diperbarui: 22 April 2026</div>
 
           <p style={{ fontSize: 13, marginBottom: 20 }}>
-            Kebijakan ini mengatur sistem platform fee (komisi) yang berlaku bagi seluruh mitra RIDE. Harap baca dengan seksama agar Anda memahami cara penghitungan dan mekanisme pembayaran komisi.
+            Kebijakan ini menjelaskan platform fee untuk mitra layanan umum RIDE seperti bengkel panggilan, teknisi, dan layanan jasa panggilan lainnya. RIDE Travel dan RIDE Rental memiliki ketentuan fee yang terpisah sesuai jenis layanannya.
           </p>
 
           <Section title="1. Apa itu Platform Fee?">
-            <p>Platform fee adalah biaya layanan & admin yang dipungut RIDE dari <strong>biaya panggilan</strong> per order yang berhasil diselesaikan. Fee ini merupakan kompensasi atas penyediaan teknologi, sistem pemesanan, dan dukungan pelanggan oleh RIDE.</p>
+            <p>Untuk layanan umum, platform fee adalah persentase sebesar <strong>5% dari biaya panggilan</strong> pada setiap order yang berhasil diselesaikan. Biaya jasa dan sparepart tidak menjadi dasar persentase fee. Biaya Layanan & Admin yang tercantum pada rincian order merupakan komponen tersendiri.</p>
             <p style={{ marginTop: 8 }}>Biaya jasa dan sparepart sepenuhnya menjadi hak mitra — RIDE hanya mengambil fee dari biaya panggilan saja.</p>
           </Section>
 
@@ -30,7 +30,7 @@ export default function KebijakanKomisi() {
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "#065f46" }}>
                 <li style={{ marginBottom: 4 }}>Biaya panggilan ditetapkan dan ditampilkan oleh RIDE kepada pengguna</li>
                 <li style={{ marginBottom: 4 }}>Mitra <strong>tidak perlu mengurus</strong> biaya panggilan — sudah dikelola otomatis oleh sistem</li>
-                <li style={{ marginBottom: 4 }}>Platform fee 15% dihitung dari biaya panggilan ini secara otomatis</li>
+                <li style={{ marginBottom: 4 }}>Platform fee 5% dihitung dari biaya panggilan ini secara otomatis</li>
                 <li>Mitra dapat melihat rincian biaya panggilan per order di halaman riwayat transaksi</li>
               </ul>
             </div>
@@ -51,9 +51,9 @@ export default function KebijakanKomisi() {
           </Section>
 
           <Section title="4. Besaran Platform Fee">
-            <p>Platform fee ditetapkan sebesar <strong>15% dari biaya panggilan</strong> per order. Besaran ini dapat berubah dengan pemberitahuan minimal 14 hari sebelumnya.</p>
+            <p>Platform fee layanan umum ditetapkan sebesar <strong>5% dari biaya panggilan</strong> per order. Besaran ini dapat berubah dengan pemberitahuan minimal 14 hari sebelumnya.</p>
             <div style={{ background: "#f0faf8", borderRadius: 12, padding: 14, marginTop: 10, border: "1px solid #d1fae5" }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: "#065f46", marginBottom: 6 }}>Yang Dikenakan Fee (15%):</div>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#065f46", marginBottom: 6 }}>Yang Dikenakan Fee (5%):</div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "#065f46" }}>
                 <li>Biaya panggilan (biaya layanan & admin platform yang ditetapkan RIDE)</li>
               </ul>
@@ -66,15 +66,26 @@ export default function KebijakanKomisi() {
             </div>
           </Section>
 
+          <Section title="Ketentuan Khusus RIDE Travel & RIDE Rental">
+            <div style={{ background: "#eff6ff", borderRadius: 12, padding: 14, border: "1px solid #dbeafe" }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#1d4ed8", marginBottom: 6 }}>RIDE Travel</div>
+              <p style={{ fontSize: 12, color: "#334155" }}>Platform fee Travel adalah 5% dari nilai booking. Jadwal Tetap dihitung dari harga per kursi dikalikan jumlah kursi yang dipesan. Carter dihitung dari total nilai booking Carter.</p>
+            </div>
+            <div style={{ background: "#f0fdf4", borderRadius: 12, padding: 14, marginTop: 10, border: "1px solid #dcfce7" }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#15803d", marginBottom: 6 }}>RIDE Rental</div>
+              <p style={{ fontSize: 12, color: "#334155" }}>RIDE Rental menggunakan tarif platform fee khusus yang terpisah dari 5% layanan umum. Besarannya mengikuti pengaturan khusus RIDE Rental yang ditampilkan pada halaman Akun mitra Rental.</p>
+            </div>
+          </Section>
+
           <Section title="5. Cara Penghitungan">
             <p>Penghitungan platform fee dilakukan secara otomatis oleh sistem saat order dinyatakan selesai:</p>
             <div style={{ background: "#f8faff", borderRadius: 12, padding: 14, marginTop: 10, fontFamily: "monospace" }}>
               <div style={{ fontSize: 12, color: "#2563eb", marginBottom: 8 }}>Contoh Perhitungan:</div>
               <div style={{ fontSize: 12, color: "#1a2a3a", lineHeight: 2 }}>
                 Biaya panggilan (ditetapkan RIDE) : Rp 50.000<br />
-                Platform fee 15%                  : Rp 7.500<br />
+                Platform fee 5%                   : Rp 2.500<br />
                 <div style={{ borderTop: "1px solid #e2e8f0", marginTop: 4, paddingTop: 4, fontWeight: 700 }}>
-                  Pendapatan mitra dari panggilan   : Rp 42.500
+                  Pendapatan mitra dari panggilan   : Rp 47.500
                 </div>
               </div>
             </div>
@@ -92,10 +103,10 @@ export default function KebijakanKomisi() {
               <div style={{ fontSize: 12, color: "#065f46", lineHeight: 2 }}>
                 <div>① Pengguna membayar langsung ke mitra</div>
                 <div style={{ paddingLeft: 12, color: "#6b7280", fontSize: 11 }}>→ Biaya panggilan + biaya jasa + sparepart (jika ada)</div>
-                <div>② Mitra menyisihkan platform fee (15% dari biaya panggilan)</div>
+                <div>② Mitra menyisihkan platform fee (5% dari biaya panggilan)</div>
                 <div style={{ paddingLeft: 12, color: "#6b7280", fontSize: 11 }}>→ Dibayarkan ke RIDE sesuai periode tagihan</div>
                 <div>③ Sisanya 100% milik mitra</div>
-                <div style={{ paddingLeft: 12, color: "#6b7280", fontSize: 11 }}>→ Biaya jasa + sparepart + 85% biaya panggilan</div>
+                <div style={{ paddingLeft: 12, color: "#6b7280", fontSize: 11 }}>→ Biaya jasa + sparepart + 95% biaya panggilan</div>
               </div>
             </div>
           </Section>

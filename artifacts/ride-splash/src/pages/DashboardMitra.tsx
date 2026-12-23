@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/socket";
-import { BIAYA_LAYANAN, PLATFORM_FEE_PCT, PLATFORM_FEE_PCT_TRIP, calcBiayaPanggilan, calcEtaMinutes, calcEtaSecsLive, loadTarif, isTripService, zoneFromCoords } from "../utils/pricing";
+import { BIAYA_LAYANAN, PLATFORM_FEE_PCT, PLATFORM_FEE_PCT_TRIP, PLATFORM_FEE_PCT_RENTAL, calcBiayaPanggilan, calcEtaMinutes, calcEtaSecsLive, loadTarif, isTripService, zoneFromCoords } from "../utils/pricing";
 import { usePushNotification } from "../hooks/usePushNotification";
 import { useRideToast, RideToastContainer } from "../components/RideToast";
 
@@ -219,7 +219,9 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   const { toasts, showToast, removeToast } = useRideToast();
   const [location, navigate] = useLocation();
   const [data, setData] = useState<DashData | null>(null);
-  const isTravelMitra = location.startsWith("/mitra/travel") || data?.serviceType?.trim().toLowerCase() === "travel";
+  const mitraServiceType = data?.serviceType?.trim().toLowerCase() ?? "";
+  const isTravelMitra = location.startsWith("/mitra/travel") || mitraServiceType === "travel";
+  const isRentalMitra = location.startsWith("/mitra/rental") || mitraServiceType === "rental";
   const mitraGuideSteps = isTravelMitra ? [
     { step:"1", title:"Buat Rute dan Jadwal", desc:"Di Beranda Mitra Travel, tekan 'Buat rute'. Pilih Jadwal Tetap atau Carter, pilih kendaraan terdaftar, isi kota asal, tujuan, tanggal, tarif, dan jumlah kursi, lalu publikasikan." },
     { step:"2", title:"Atur Waktu Keberangkatan", desc:"Jadwal Tetap: Anda menentukan tanggal dan jam keberangkatan. Carter: tentukan tanggal serta jam operasional (atau 24 jam); penumpang memilih jam keberangkatan sesuai ketersediaan." },
@@ -227,6 +229,12 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
     { step:"4", title:"Terima Pesanan dan Jemput Penumpang", desc:"Di tab Pesanan, terima pesanan setelah pembayaran diverifikasi admin. Lanjutkan status: Mulai Jemput → Sudah Tiba di Titik Jemput → Sudah Dijemput. Masa tunggu di titik jemput adalah 5 menit." },
     { step:"5", title:"Mulai dan Selesaikan Perjalanan", desc:"Setelah penumpang aktif sudah dijemput, mulai perjalanan ke kota tujuan. Setelah mengantar, tekan 'Selesaikan Pengantaran' dan tunggu konfirmasi dari penumpang." },
     { step:"6", title:"Kelola Jadwal dan Riwayat", desc:"Jadwal yang ditutup masuk ke bagian Jadwal Ditutup dan tidak dapat dibuka kembali. Untuk beroperasi lagi, buat jadwal baru." },
+  ] : isRentalMitra ? [
+    { step:"1", title:"Lengkapi Profil Kendaraan", desc:"Pastikan data kendaraan, foto, dokumen, dan ketentuan penggunaan kendaraan sudah sesuai dengan data yang disetujui RIDE." },
+    { step:"2", title:"Atur Ketersediaan Rental", desc:"Perbarui ketersediaan kendaraan dan periode sewa agar pengguna mengetahui kendaraan yang dapat dipesan." },
+    { step:"3", title:"Tinjau Permintaan Sewa", desc:"Periksa tanggal, durasi, lokasi, dan rincian permintaan sebelum menyetujui pesanan rental." },
+    { step:"4", title:"Konfirmasi Serah Terima", desc:"Ikuti prosedur verifikasi pengguna dan dokumentasikan kondisi kendaraan saat serah terima." },
+    { step:"5", title:"Selesaikan Masa Sewa", desc:"Catat pengembalian kendaraan, periksa kondisi kendaraan, dan selesaikan pesanan sesuai prosedur RIDE Rental." },
   ] : [
     { step:"1", title:"Aktifkan Status Online", desc:"Tap tombol 'Go Online' di Beranda untuk mulai menerima order." },
     { step:"2", title:"Terima Order", desc:"Saat order masuk, Anda punya 30 detik untuk menerima. Tap 'Terima Order'." },
@@ -275,6 +283,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
   const [mLaporSubmitting, setMLaporSubmitting] = useState(false);
   const [platformFeePct, setPlatformFeePct] = useState(PLATFORM_FEE_PCT);
   const [platformFeePctTrip, setPlatformFeePctTrip] = useState(PLATFORM_FEE_PCT_TRIP);
+  const [platformFeePctRental, setPlatformFeePctRental] = useState(PLATFORM_FEE_PCT_RENTAL);
   const chatPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
@@ -670,6 +679,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
     loadTarif(BASE).then(() => {
       setPlatformFeePct(PLATFORM_FEE_PCT);
       setPlatformFeePctTrip(PLATFORM_FEE_PCT_TRIP);
+      setPlatformFeePctRental(PLATFORM_FEE_PCT_RENTAL);
     });
   }, []);
 
@@ -2506,9 +2516,12 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
 
                         {/* RINCIAN PENDAPATAN */}
                         {pd && (() => {
-                          // Potongan platform: layanan trip (motor/mobil/kurir) 5%, jasa panggilan on-site 15% (dari DB).
-                          const feePct = isTripService(o.serviceType) ? platformFeePctTrip : platformFeePct;
-                          const feePanggilan = Math.round(pd.biayaPanggilan * feePct / 100);
+                          // Tarif fee dipilih berdasarkan jenis layanan; Rental memiliki pengaturan tersendiri.
+                          const isRentalOrder = o.serviceType?.trim().toLowerCase() === "rental";
+                          const feePct = isRentalOrder ? platformFeePctRental : isTripService(o.serviceType) ? platformFeePctTrip : platformFeePct;
+                          const feeBaseLabel = isRentalOrder ? "Biaya Rental" : "Biaya Panggilan";
+                          const feeBaseAmount = isRentalOrder ? pd.biayaJasa : pd.biayaPanggilan;
+                          const feePanggilan = Math.round(feeBaseAmount * feePct / 100);
                           const feeLayanan = pd.biayaLayanan;
                           const totalSetoran = feePanggilan + feeLayanan;
                           return (
@@ -2536,10 +2549,10 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                               <div style={{ background: "#fff8f0", borderTop: "1px solid #fde8d0", padding: "14px 16px" }}>
                                 <div style={{ fontSize: 10, fontWeight: 800, color: "#9aa5b4", letterSpacing: 1, marginBottom: 12 }}>PLATFORM FEE KE RIDE</div>
 
-                                {/* Row 1: Biaya Panggilan × fee% (trip 5% / on-site 15%) */}
+                                {/* Row 1: basis penghitungan fee sesuai jenis layanan */}
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
                                   <div>
-                                    <div style={{ fontSize: 13, fontWeight: 600, color: "#1a2a3a" }}>Biaya Panggilan × {feePct}%</div>
+                                    <div style={{ fontSize: 13, fontWeight: 600, color: "#1a2a3a" }}>{feeBaseLabel} × {feePct}%</div>
                                     <div style={{ fontSize: 11, color: "#ea580c", marginTop: 2 }}>Kontribusi ke platform RIDE</div>
                                   </div>
                                   <span style={{ fontSize: 13, fontWeight: 700, color: "#ea580c" }}>{fmtRp(feePanggilan)}</span>
@@ -2917,7 +2930,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                         </div>
                       ))}
                     </div>
-                    <div style={{ marginTop: 10, fontSize: 11, color: "#9aa5b4", textAlign: "center" as const }}>Platform fee {platformFeePct}% dari biaya panggilan per order</div>
+                    <div style={{ marginTop: 10, fontSize: 11, color: "#9aa5b4", textAlign: "center" as const }}>{isTravelMitra ? "Platform fee Travel 5% dari nilai booking" : isRentalMitra ? `Platform fee Rental ${platformFeePctRental}% sesuai pengaturan khusus Rental` : `Platform fee layanan umum ${platformFeePct}% dari biaya panggilan`}</div>
                     <button onClick={() => setActiveTab("beranda")}
                       style={{ width:"100%", marginTop:10, background:"#f0f4f8", border:"none", borderRadius:10, padding:"9px 0", fontSize:13, fontWeight:700, color:"#1a3a5c", cursor:"pointer" }}>
                       📈 Lihat Grafik Detail di Beranda
@@ -3140,7 +3153,7 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                   <div style={{ padding:"0 14px 14px", borderTop:"1px solid #f0f4f8" }}>
                     {[
                       { q:"Bagaimana cara menerima order?", a:"Aktifkan status Online di halaman Beranda. Order masuk akan tampil sebagai notifikasi, Anda punya 30 detik untuk menerima atau menolak." },
-                      { q:"Kapan pendapatan saya masuk?", a:`Pendapatan dihitung dari setiap order yang berhasil diselesaikan dikurangi platform fee ${platformFeePct}% dari biaya panggilan.` },
+                      { q:"Bagaimana platform fee dihitung?", a: isTravelMitra ? "Travel dikenakan platform fee 5% dari nilai booking. Jadwal Tetap dihitung dari harga per kursi dikalikan jumlah kursi, sedangkan Carter dihitung dari total booking." : isRentalMitra ? `Rental menggunakan tarif platform fee khusus sebesar ${platformFeePctRental}% sesuai pengaturan Rental di RIDE.` : `Layanan umum dikenakan platform fee ${platformFeePct}% dari biaya panggilan. Biaya jasa dan sparepart tidak termasuk dasar persentase fee.` },
                       { q:"Apa yang harus dilakukan jika ada masalah dengan pengguna?", a:"Hubungi Tim Mitra RIDE atau laporkan melalui menu Laporkan Masalah Teknis." },
                       { q:"Bagaimana jika pengguna tidak bayar?", a:"Laporkan melalui fitur Bantuan. Tim kami akan meninjau dan menyelesaikan dalam 3 hari kerja." },
                     ].map((faq, i) => (
@@ -3235,8 +3248,8 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
                   style={{ width:"100%", background:"none", border:"none", padding:"12px 14px", display:"flex", alignItems:"center", gap:12, cursor:"pointer", textAlign:"left" as const, borderTop:"1px solid #f0f4f8" }}>
                   <span style={{ fontSize:20 }}>📖</span>
                   <div style={{ flex:1 }}>
-                    <div style={{ fontSize:14, fontWeight:700, color:"#1a2a3a" }}>{isTravelMitra ? "Panduan Penggunaan RIDE Travel" : "Panduan Penggunaan Aplikasi"}</div>
-                    <div style={{ fontSize:12, color:"#9aa5b4", marginTop:1 }}>{isTravelMitra ? "Panduan rute, jadwal, penumpang, dan perjalanan" : "Panduan lengkap untuk mitra RIDE"}</div>
+                    <div style={{ fontSize:14, fontWeight:700, color:"#1a2a3a" }}>{isTravelMitra ? "Panduan Penggunaan RIDE Travel" : isRentalMitra ? "Panduan Penggunaan RIDE Rental" : "Panduan Penggunaan Aplikasi"}</div>
+                    <div style={{ fontSize:12, color:"#9aa5b4", marginTop:1 }}>{isTravelMitra ? "Panduan rute, jadwal, penumpang, dan perjalanan" : isRentalMitra ? "Panduan kendaraan, ketersediaan, dan masa sewa" : "Panduan lengkap untuk mitra RIDE"}</div>
                   </div>
                   <span style={{ fontSize:16, color:"#b0bec5" }}>{openAkunSection==="panduan-m"?"∨":"›"}</span>
                 </button>
@@ -3259,11 +3272,19 @@ export default function DashboardMitra({ initialTab = "beranda", hideBottomNav =
             {/* ── Legal & Kemitraan ── */}
             <div style={{ background: "#fff", borderRadius: 18, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 10, overflow: "hidden" }}>
               <div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 800, color: "#9aa5b4", letterSpacing: 1, textTransform: "uppercase" as const }}>Legal & Kemitraan</div>
-              {[
-                { id:"perjanjian-m", icon:"📋", label:"Perjanjian Kemitraan RIDE", sub:"Syarat & ketentuan sebagai mitra", content:`Sebagai mitra RIDE, Anda terikat perjanjian kemitraan yang mengharuskan memberikan layanan profesional sesuai standar RIDE. Platform fee sebesar ${platformFeePct}% dari biaya panggilan berlaku untuk setiap transaksi. RIDE berhak menangguhkan akun mitra yang melanggar ketentuan layanan. Perjanjian ini berlaku selama akun mitra aktif.`, showTermsLink: true },
-                { id:"kebijakan-m", icon:"💼", label:"Kebijakan Platform & Komisi", sub:"Sistem komisi dan kebijakan mitra", content:`Platform fee RIDE adalah ${platformFeePct}% dari biaya panggilan per order (tidak termasuk biaya sparepart dan biaya jasa). Fee dihitung otomatis saat order selesai dan disetujui pelanggan. RIDE berhak mengubah kebijakan komisi dengan pemberitahuan 14 hari sebelumnya. Mitra dengan performa tinggi (rating ≥4.8, order ≥50) dapat mengajukan program mitra unggulan dengan fee lebih rendah.`, showKomisiLink: true },
+              {(isTravelMitra ? [
+                { id:"perjanjian-m", icon:"🚌", label:"Perjanjian Kemitraan RIDE Travel", sub:"Ketentuan rute, jadwal, kendaraan, dan penumpang", content:"Mitra Travel wajib menjaga kelayakan kendaraan dan dokumen, memastikan informasi rute serta jadwal akurat, mengonfirmasi penumpang, dan menjalankan proses penjemputan serta pengantaran melalui aplikasi RIDE Travel. Ketentuan Carter berlaku untuk satu penumpang; setelah satu pesanan diterima, jadwal Carter dianggap penuh." },
+                { id:"kebijakan-m", icon:"💼", label:"Platform Fee RIDE Travel", sub:"Komisi berdasarkan nilai booking Travel", content:"Platform fee RIDE Travel sebesar 5% dari nilai booking. Untuk Jadwal Tetap, dasar perhitungan adalah harga per kursi dikalikan jumlah kursi yang dipesan. Untuk Carter, dasar perhitungan adalah total nilai booking Carter. Fee Travel dihitung dan ditagihkan terpisah dari platform fee layanan umum." },
+                { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi", sub:"Data dan keamanan informasi mitra", content:"Data pribadi mitra disimpan dengan enkripsi dan tidak dibagikan kepada pihak ketiga tanpa izin. Lokasi dan informasi perjalanan digunakan untuk koordinasi pesanan. Dokumen verifikasi kendaraan dan pengemudi hanya digunakan untuk keperluan verifikasi serta operasional RIDE Travel. Untuk penghapusan data, hubungi mitra@rideindonesia.com." },
+              ] : isRentalMitra ? [
+                { id:"perjanjian-m", icon:"🚙", label:"Perjanjian Kemitraan RIDE Rental", sub:"Ketentuan kendaraan, ketersediaan, dan masa sewa", content:"Mitra RIDE Rental wajib memastikan kendaraan sesuai data yang disetujui, menjelaskan syarat sewa secara transparan, memperbarui ketersediaan, serta mendokumentasikan serah-terima dan pengembalian kendaraan. Mitra bertanggung jawab menjaga kelayakan dan kelengkapan dokumen kendaraan selama terdaftar di RIDE Rental." },
+                { id:"kebijakan-m", icon:"💼", label:"Platform Fee RIDE Rental", sub:"Komisi khusus layanan Rental", content:`RIDE Rental menggunakan tarif platform fee khusus sebesar ${platformFeePctRental}% sesuai pengaturan Rental pada sistem. Tarif ini terpisah dari platform fee 5% layanan umum yang dihitung dari biaya panggilan. Rincian fee Rental ditampilkan berdasarkan transaksi Rental yang tercatat di sistem. Perubahan tarif akan diberitahukan melalui aplikasi.` },
+                { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi", sub:"Data dan keamanan informasi mitra", content:"Data pribadi, dokumen kendaraan, dan informasi transaksi mitra Rental digunakan untuk verifikasi, keamanan, serta penyelenggaraan layanan RIDE Rental. Data tidak dibagikan kepada pihak yang tidak berkepentingan. Untuk penghapusan data, hubungi mitra@rideindonesia.com." },
+              ] : [
+                { id:"perjanjian-m", icon:"📋", label:"Perjanjian Kemitraan RIDE", sub:"Syarat & ketentuan sebagai mitra layanan umum", content:`Sebagai mitra layanan umum RIDE, Anda wajib memberikan layanan profesional sesuai standar RIDE. Platform fee layanan umum sebesar ${platformFeePct}% dihitung dari biaya panggilan; biaya jasa dan sparepart tidak menjadi dasar persentase fee. Biaya Layanan & Admin yang tercantum pada rincian order ditampilkan sebagai komponen tersendiri. Perjanjian berlaku selama akun mitra aktif.`, showTermsLink: true },
+                { id:"kebijakan-m", icon:"💼", label:"Kebijakan Platform & Komisi", sub:"Platform fee 5% dari biaya panggilan", content:`Platform fee layanan umum RIDE adalah ${platformFeePct}% dari biaya panggilan per order. Biaya jasa dan sparepart tidak dikenakan persentase platform fee. Biaya Layanan & Admin ditampilkan sebagai komponen tersendiri dalam rincian order. Fee dihitung otomatis saat order selesai dan disetujui pelanggan. Perubahan kebijakan diberitahukan minimal 14 hari sebelumnya.`, showKomisiLink: true },
                 { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi", sub:"Data dan keamanan informasi mitra", content:"Data pribadi mitra disimpan dengan enkripsi dan tidak dibagikan kepada pihak ketiga tanpa izin. Lokasi Anda dipantau hanya selama sesi layanan aktif dan ditampilkan kepada pengguna untuk koordinasi. Dokumen verifikasi (KTP) dan rekening bank hanya digunakan untuk keperluan verifikasi dan pencairan saldo. Untuk penghapusan data, hubungi mitra@rideindonesia.com." },
-              ].map(item => (
+              ]).map(item => (
                 <div key={item.id}>
                   <button onClick={() => setOpenAkunSection(openAkunSection===item.id?null:item.id)}
                     style={{ width:"100%", background:"none", border:"none", padding:"12px 14px", display:"flex", alignItems:"center", gap:12, cursor:"pointer", textAlign:"left" as const, borderTop:"1px solid #f0f4f8" }}>
