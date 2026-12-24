@@ -1074,8 +1074,12 @@ export default function OrderFood() {
                 </div>
                 {tripDistKm != null && estFee != null && (
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 16px", background: "#f0faf7" }}>
-                    <span style={{ fontSize: 13, color: "#4a9a7a" }}>Estimasi Ongkir · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</span>
-                    <span style={{ fontSize: 13, fontWeight: 800, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</span>
+                    <div>
+                      <div style={{ fontSize: 13, color: "#4a9a7a" }}>Estimasi Ongkir · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
+                      <div style={{ fontSize: 13, color: "#1a2a3a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
+                      <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>Biaya Layanan & Admin: Rp 2.000</div>
+                      <div style={{ fontSize: 15, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total ongkir + admin: Rp {(estFee + 2000).toLocaleString("id-ID")}</div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1200,8 +1204,10 @@ export default function OrderFood() {
 
                     <div style={{ display: "flex", marginBottom: 14, borderTop: "1px solid #f0f4f8", paddingTop: 14 }}>
                       <div style={{ flex: 1, paddingRight: 14 }}>
-                        <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Biaya</div>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Ongkir</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Admin: Rp 2.000</div>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Ongkir + admin: Rp {(acceptedMitra.callFee + 2000).toLocaleString("id-ID")}</div>
                       </div>
                       <div style={{ width: 1, background: "#e0e8f0", margin: "0 14px 0 0" }} />
                       <div style={{ flex: 1 }}>
