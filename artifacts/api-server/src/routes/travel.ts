@@ -332,8 +332,30 @@ async function ensureTravelTripSafetySchema() {
  }
  await travelTripSafetySchemaReady;
 }
+const travelAutoCompletionTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const TRAVEL_AUTO_COMPLETION_DELAY_MS = 3 * 60 * 60 * 1000;
+
+function scheduleTravelAutoCompletion(bookingId:number, requestedAt=new Date()) {
+ const existing=travelAutoCompletionTimers.get(bookingId);
+ if(existing)clearTimeout(existing);
+ const dueAt=requestedAt.getTime()+TRAVEL_AUTO_COMPLETION_DELAY_MS+1000;
+ const timer=setTimeout(()=>{
+  travelAutoCompletionTimers.delete(bookingId);
+  void autoCompleteExpiredTravelBookings().catch(err=>console.error("[travel] Auto-complete perjalanan gagal:",err));
+ },Math.max(0,dueAt-Date.now()));
+ timer.unref?.();
+ travelAutoCompletionTimers.set(bookingId,timer);
+}
+
 async function recordTravelStatusEvent(bookingId:number,fromStatus:string|null,toStatus:string,actorRole:string,actorId:number,note:string) {
  await db.execute(sql`INSERT INTO travel_booking_status_events(booking_id,from_status,to_status,actor_role,actor_id,note) VALUES(${bookingId},${fromStatus},${toStatus},${actorRole},${actorId},${note})`);
+ if(toStatus==="awaiting_customer_confirmation") {
+  scheduleTravelAutoCompletion(bookingId);
+ } else {
+  const timer=travelAutoCompletionTimers.get(bookingId);
+  if(timer)clearTimeout(timer);
+  travelAutoCompletionTimers.delete(bookingId);
+ }
 }
 async function notifyTravelTripUser(userId:number,title:string,body:string,url:string) {
  try { await sendPushToUsers([userId],{title,body,url}); } catch {}
@@ -411,15 +433,36 @@ async function autoCompleteExpiredTravelBookings() {
    "/mitra/travel");
  }
 }
-let travelAutoCompletionTimerStarted=false;
+async function schedulePendingTravelAutoCompletions() {
+ await ensureTravelTripSafetySchema();
+ const pending=await db.execute(sql`
+  SELECT b.id,requested.created_at AS requested_at
+  FROM travel_bookings b
+  JOIN travel_listings l ON l.id=b.listing_id
+  JOIN LATERAL (
+   SELECT created_at FROM travel_booking_status_events
+   WHERE booking_id=b.id AND to_status='awaiting_customer_confirmation'
+   ORDER BY created_at DESC LIMIT 1
+  ) requested ON TRUE
+  WHERE l.category IN ('schedule','charter')
+   AND b.status='awaiting_customer_confirmation'
+   AND NOT EXISTS (
+    SELECT 1 FROM travel_booking_issues i
+    WHERE i.booking_id=b.id AND i.status='open'
+   )
+ `);
+ for(const booking of pending.rows as any[]) {
+  scheduleTravelAutoCompletion(Number(booking.id),new Date(booking.requested_at));
+ }
+}
+
+let travelAutoCompletionStartupStarted=false;
 function startTravelAutoCompletionTimer() {
- if(travelAutoCompletionTimerStarted)return;
- travelAutoCompletionTimerStarted=true;
- const timer=setInterval(()=>{
-  void autoCompleteExpiredTravelBookings().catch(err=>console.error("[travel] Auto-complete perjalanan gagal:",err));
- },30_000);
- timer.unref?.();
- void autoCompleteExpiredTravelBookings().catch(err=>console.error("[travel] Auto-complete awal gagal:",err));
+ if(travelAutoCompletionStartupStarted)return;
+ travelAutoCompletionStartupStarted=true;
+ // Restore only outstanding deadlines once at startup; each booking then owns
+ // one in-process timeout. No recurring query keeps Neon compute awake.
+ void schedulePendingTravelAutoCompletions().catch(err=>console.error("[travel] Gagal memulihkan jadwal auto-complete:",err));
 }
 startTravelAutoCompletionTimer();
 router.get("/catalog", async (req, res) => {
