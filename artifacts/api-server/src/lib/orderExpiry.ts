@@ -132,19 +132,27 @@ export function startUnassignedOrderExpiryScheduler(): void {
   if (expirySchedulerStarted) return;
   expirySchedulerStarted = true;
 
-  void db.select({
-    id: ordersTable.id,
-    createdAt: ordersTable.createdAt,
-  }).from(ordersTable).where(and(
-    eq(ordersTable.status, "pending"),
-    ne(ordersTable.serviceType, "travel"),
-    isNull(ordersTable.mitraId),
-    isNull(ordersTable.merchantId),
-  )).then((pendingOrders) => {
-    for (const order of pendingOrders) {
-      scheduleUnassignedOrderExpiry(order.id, new Date(order.createdAt));
-    }
-  }).catch((error) => {
-    logger.error({ err: error }, "Gagal memulihkan jadwal pembatalan order tertunda");
-  });
+  const restorePendingDeadlines = () => {
+    void db.select({
+      id: ordersTable.id,
+      createdAt: ordersTable.createdAt,
+    }).from(ordersTable).where(and(
+      eq(ordersTable.status, "pending"),
+      ne(ordersTable.serviceType, "travel"),
+      isNull(ordersTable.mitraId),
+      isNull(ordersTable.merchantId),
+    )).then((pendingOrders) => {
+      for (const order of pendingOrders) {
+        scheduleUnassignedOrderExpiry(order.id, new Date(order.createdAt));
+      }
+    }).catch((error) => {
+      logger.error({ err: error }, "Gagal memulihkan jadwal pembatalan order tertunda");
+      // Neon Free may be suspended until its next monthly quota reset. Retry
+      // recovery infrequently; never poll the database continuously.
+      const retry = setTimeout(restorePendingDeadlines, 60 * 60 * 1000);
+      retry.unref?.();
+    });
+  };
+
+  restorePendingDeadlines();
 }
