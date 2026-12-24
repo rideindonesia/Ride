@@ -1078,7 +1078,7 @@ export default function OrderFood() {
                       <div style={{ fontSize: 13, color: "#4a9a7a" }}>Estimasi Ongkir · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
                       <div style={{ fontSize: 13, color: "#1a2a3a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
                       <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>Biaya Layanan & Admin: Rp 2.000</div>
-                      <div style={{ fontSize: 15, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total ongkir + admin: Rp {(estFee + 2000).toLocaleString("id-ID")}</div>
+                      <div style={{ fontSize: 15, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total pesanan: Rp {(subtotal + estFee + 2000).toLocaleString("id-ID")}</div>
                     </div>
                   </div>
                 )}
