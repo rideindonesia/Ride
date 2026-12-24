@@ -6,9 +6,8 @@ import { logger } from "./logger";
 import { sendPushToUsers } from "../routes/push";
 
 export const UNASSIGNED_ORDER_TIMEOUT_MS = 5 * 60 * 1000;
-const ORDER_EXPIRY_CHECK_INTERVAL_MS = 10 * 1000;
-
 let expiryCheckRunning = false;
+const expiryTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let expirySchedulerStarted = false;
 
 /**
@@ -103,20 +102,57 @@ export async function expireUnassignedPendingOrders(now = new Date()): Promise<n
   }
 }
 
-/** Start one in-process checker; its UPDATE remains safe across multiple replicas. */
+/**
+ * Schedule one timeout per newly created order instead of polling PostgreSQL.
+ * A timer does not keep Neon compute awake; the database is queried only when
+ * this order reaches its five-minute deadline.
+ */
+export function scheduleUnassignedOrderExpiry(orderId: number, createdAt = new Date()): void {
+  if (!Number.isInteger(orderId) || orderId <= 0) return;
+  const existing = expiryTimers.get(orderId);
+  if (existing) clearTimeout(existing);
+
+  const dueAt = createdAt.getTime() + UNASSIGNED_ORDER_TIMEOUT_MS;
+  const timer = setTimeout(() => {
+    expiryTimers.delete(orderId);
+    void expireUnassignedPendingOrders().catch((error) => {
+      logger.error({ err: error, orderId }, "Pembatalan terjadwal order gagal");
+    });
+  }, Math.max(0, dueAt - Date.now()));
+
+  timer.unref?.();
+  expiryTimers.set(orderId, timer);
+}
+
+/**
+ * Recover pending-order deadlines once at API startup. No recurring database
+ * poll is started; new orders schedule their own timeout after insertion.
+ */
 export function startUnassignedOrderExpiryScheduler(): void {
   if (expirySchedulerStarted) return;
   expirySchedulerStarted = true;
 
-  const runCheck = () => {
-    void expireUnassignedPendingOrders().catch((error) => {
-      logger.error({ err: error }, "Pemeriksaan pembatalan otomatis order gagal");
+  const restorePendingDeadlines = () => {
+    void db.select({
+      id: ordersTable.id,
+      createdAt: ordersTable.createdAt,
+    }).from(ordersTable).where(and(
+      eq(ordersTable.status, "pending"),
+      ne(ordersTable.serviceType, "travel"),
+      isNull(ordersTable.mitraId),
+      isNull(ordersTable.merchantId),
+    )).then((pendingOrders) => {
+      for (const order of pendingOrders) {
+        scheduleUnassignedOrderExpiry(order.id, new Date(order.createdAt));
+      }
+    }).catch((error) => {
+      logger.error({ err: error }, "Gagal memulihkan jadwal pembatalan order tertunda");
+      // Neon Free may be suspended until its next monthly quota reset. Retry
+      // recovery infrequently; never poll the database continuously.
+      const retry = setTimeout(restorePendingDeadlines, 60 * 60 * 1000);
+      retry.unref?.();
     });
   };
 
-  // Run once on startup so existing overdue orders are cleared immediately.
-  runCheck();
-
-  const timer = setInterval(runCheck, ORDER_EXPIRY_CHECK_INTERVAL_MS);
-  timer.unref?.();
+  restorePendingDeadlines();
 }

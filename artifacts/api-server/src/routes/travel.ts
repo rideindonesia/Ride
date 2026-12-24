@@ -28,7 +28,8 @@ async function ensureTravelVehicleSchema() {
    .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending'`))
    .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ`))
    .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS reviewed_by INTEGER REFERENCES users(id)`))
-   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS review_note TEXT`));
+   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS review_note TEXT`))
+   .catch((error) => { travelVehicleSchemaReady = null; throw error; });
  }
  await travelVehicleSchemaReady;
 }
@@ -56,7 +57,7 @@ async function ensureTravelListingVehicleSchema() {
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_color VARCHAR(60)`),
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_plate VARCHAR(20)`),
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_photo_url TEXT`),
-  ]);
+  ]).catch((error) => { travelListingVehicleSchemaReady = null; throw error; });
  }
  await travelListingVehicleSchemaReady;
 }
@@ -213,7 +214,7 @@ async function ensureTravelBookingLocationSchema() {
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS destination_address TEXT`),
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS destination_lat DOUBLE PRECISION`),
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS destination_lng DOUBLE PRECISION`)
-  ]);
+  ]).catch((error) => { travelBookingLocationSchemaReady = null; throw error; });
  }
  await travelBookingLocationSchemaReady;
 }
@@ -229,7 +230,7 @@ async function ensureTravelCharterAvailabilitySchema() {
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS requested_departure_time VARCHAR(5)`)
   ]).then(async () => {
    await db.execute(sql`UPDATE travel_listings SET charter_date=departure_at::date, charter_availability_mode='24_hours' WHERE category='charter' AND charter_date IS NULL AND departure_at IS NOT NULL`);
-  });
+  }).catch((error) => { travelCharterAvailabilitySchemaReady = null; throw error; });
  }
  await travelCharterAvailabilitySchemaReady;
 }
@@ -238,7 +239,8 @@ let travelAcceptedAtSchemaReady: Promise<unknown> | null = null;
 async function ensureTravelAcceptedAtSchema() {
  if (!travelAcceptedAtSchemaReady) {
   travelAcceptedAtSchemaReady = db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ`)
-   .then(() => db.execute(sql`UPDATE travel_bookings SET accepted_at=created_at WHERE accepted_at IS NULL AND status IN ('accepted','completed')`));
+   .then(() => db.execute(sql`UPDATE travel_bookings SET accepted_at=created_at WHERE accepted_at IS NULL AND status IN ('accepted','completed')`))
+   .catch((error) => { travelAcceptedAtSchemaReady = null; throw error; });
  }
  await travelAcceptedAtSchemaReady;
 }
@@ -328,12 +330,34 @@ async function ensureTravelTripSafetySchema() {
         AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation','issue_reported')
       ) THEN COALESCE(t.completed_at,NOW()) ELSE NULL END,
      updated_at=NOW()
-   `));
+   `)).catch((error) => { travelTripSafetySchemaReady = null; throw error; });
  }
  await travelTripSafetySchemaReady;
 }
+const travelAutoCompletionTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const TRAVEL_AUTO_COMPLETION_DELAY_MS = 3 * 60 * 60 * 1000;
+
+function scheduleTravelAutoCompletion(bookingId:number, requestedAt=new Date()) {
+ const existing=travelAutoCompletionTimers.get(bookingId);
+ if(existing)clearTimeout(existing);
+ const dueAt=requestedAt.getTime()+TRAVEL_AUTO_COMPLETION_DELAY_MS+1000;
+ const timer=setTimeout(()=>{
+  travelAutoCompletionTimers.delete(bookingId);
+  void autoCompleteExpiredTravelBookings().catch(err=>console.error("[travel] Auto-complete perjalanan gagal:",err));
+ },Math.max(0,dueAt-Date.now()));
+ timer.unref?.();
+ travelAutoCompletionTimers.set(bookingId,timer);
+}
+
 async function recordTravelStatusEvent(bookingId:number,fromStatus:string|null,toStatus:string,actorRole:string,actorId:number,note:string) {
  await db.execute(sql`INSERT INTO travel_booking_status_events(booking_id,from_status,to_status,actor_role,actor_id,note) VALUES(${bookingId},${fromStatus},${toStatus},${actorRole},${actorId},${note})`);
+ if(toStatus==="awaiting_customer_confirmation") {
+  scheduleTravelAutoCompletion(bookingId);
+ } else {
+  const timer=travelAutoCompletionTimers.get(bookingId);
+  if(timer)clearTimeout(timer);
+  travelAutoCompletionTimers.delete(bookingId);
+ }
 }
 async function notifyTravelTripUser(userId:number,title:string,body:string,url:string) {
  try { await sendPushToUsers([userId],{title,body,url}); } catch {}
@@ -411,15 +435,43 @@ async function autoCompleteExpiredTravelBookings() {
    "/mitra/travel");
  }
 }
-let travelAutoCompletionTimerStarted=false;
+async function schedulePendingTravelAutoCompletions() {
+ await ensureTravelTripSafetySchema();
+ const pending=await db.execute(sql`
+  SELECT b.id,requested.created_at AS requested_at
+  FROM travel_bookings b
+  JOIN travel_listings l ON l.id=b.listing_id
+  JOIN LATERAL (
+   SELECT created_at FROM travel_booking_status_events
+   WHERE booking_id=b.id AND to_status='awaiting_customer_confirmation'
+   ORDER BY created_at DESC LIMIT 1
+  ) requested ON TRUE
+  WHERE l.category IN ('schedule','charter')
+   AND b.status='awaiting_customer_confirmation'
+   AND NOT EXISTS (
+    SELECT 1 FROM travel_booking_issues i
+    WHERE i.booking_id=b.id AND i.status='open'
+   )
+ `);
+ for(const booking of pending.rows as any[]) {
+  scheduleTravelAutoCompletion(Number(booking.id),new Date(booking.requested_at));
+ }
+}
+
+let travelAutoCompletionStartupStarted=false;
 function startTravelAutoCompletionTimer() {
- if(travelAutoCompletionTimerStarted)return;
- travelAutoCompletionTimerStarted=true;
- const timer=setInterval(()=>{
-  void autoCompleteExpiredTravelBookings().catch(err=>console.error("[travel] Auto-complete perjalanan gagal:",err));
- },30_000);
- timer.unref?.();
- void autoCompleteExpiredTravelBookings().catch(err=>console.error("[travel] Auto-complete awal gagal:",err));
+ if(travelAutoCompletionStartupStarted)return;
+ travelAutoCompletionStartupStarted=true;
+ // Restore outstanding deadlines on startup. If Neon is quota-suspended,
+ // retry hourly so the reset is detected without frequent database polling.
+ const restorePendingDeadlines=()=>{
+  void schedulePendingTravelAutoCompletions().catch(err=>{
+   console.error("[travel] Gagal memulihkan jadwal auto-complete:",err);
+   const retry=setTimeout(restorePendingDeadlines,60*60*1000);
+   retry.unref?.();
+  });
+ };
+ restorePendingDeadlines();
 }
 startTravelAutoCompletionTimer();
 router.get("/catalog", async (req, res) => {
@@ -970,7 +1022,8 @@ async function ensureTravelChatSchema() {
       sender_role TEXT NOT NULL CHECK (sender_role IN ('mitra','pengguna')),
       message TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`).then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_messages_booking_created_idx ON travel_booking_messages(booking_id, created_at)`));
+    )`).then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_messages_booking_created_idx ON travel_booking_messages(booking_id, created_at)`))
+      .catch((error) => { travelChatSchemaReady = null; throw error; });
   }
   await travelChatSchemaReady;
 }

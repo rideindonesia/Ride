@@ -43,12 +43,24 @@ async function migratePartnerFeePolicy() {
   });
 }
 
-ensureSchema()
-  .then(() => migratePartnerFeePolicy())
-  .catch((err) => logger.error({ err }, "Schema or partner-fee policy migration failed (continuing)"))
-  .finally(() => {
-    server.listen(port, () => {
-      logger.info({ port }, "Server listening (HTTP + Socket.io)");
-      startUnassignedOrderExpiryScheduler();
-    });
+async function initializeSchemaWithRetry(): Promise<void> {
+  try {
+    await ensureSchema();
+    await migratePartnerFeePolicy();
+  } catch (err) {
+    logger.error({ err }, "Schema or partner-fee policy migration failed; retrying in one hour");
+    // Do not poll Neon while its Free compute is suspended by quota. Retry
+    // initialization infrequently so it can recover after the quota resets.
+    const retry = setTimeout(() => {
+      void initializeSchemaWithRetry();
+    }, 60 * 60 * 1000);
+    retry.unref?.();
+  }
+}
+
+initializeSchemaWithRetry().finally(() => {
+  server.listen(port, () => {
+    logger.info({ port }, "Server listening (HTTP + Socket.io)");
+    startUnassignedOrderExpiryScheduler();
   });
+});
