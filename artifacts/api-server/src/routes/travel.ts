@@ -28,7 +28,8 @@ async function ensureTravelVehicleSchema() {
    .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending'`))
    .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ`))
    .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS reviewed_by INTEGER REFERENCES users(id)`))
-   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS review_note TEXT`));
+   .then(() => db.execute(sql`ALTER TABLE travel_vehicles ADD COLUMN IF NOT EXISTS review_note TEXT`))
+   .catch((error) => { travelVehicleSchemaReady = null; throw error; });
  }
  await travelVehicleSchemaReady;
 }
@@ -56,7 +57,7 @@ async function ensureTravelListingVehicleSchema() {
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_color VARCHAR(60)`),
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_plate VARCHAR(20)`),
    db.execute(sql`ALTER TABLE travel_listings ADD COLUMN IF NOT EXISTS selected_vehicle_photo_url TEXT`),
-  ]);
+  ]).catch((error) => { travelListingVehicleSchemaReady = null; throw error; });
  }
  await travelListingVehicleSchemaReady;
 }
@@ -213,7 +214,7 @@ async function ensureTravelBookingLocationSchema() {
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS destination_address TEXT`),
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS destination_lat DOUBLE PRECISION`),
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS destination_lng DOUBLE PRECISION`)
-  ]);
+  ]).catch((error) => { travelBookingLocationSchemaReady = null; throw error; });
  }
  await travelBookingLocationSchemaReady;
 }
@@ -229,7 +230,7 @@ async function ensureTravelCharterAvailabilitySchema() {
    db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS requested_departure_time VARCHAR(5)`)
   ]).then(async () => {
    await db.execute(sql`UPDATE travel_listings SET charter_date=departure_at::date, charter_availability_mode='24_hours' WHERE category='charter' AND charter_date IS NULL AND departure_at IS NOT NULL`);
-  });
+  }).catch((error) => { travelCharterAvailabilitySchemaReady = null; throw error; });
  }
  await travelCharterAvailabilitySchemaReady;
 }
@@ -238,7 +239,8 @@ let travelAcceptedAtSchemaReady: Promise<unknown> | null = null;
 async function ensureTravelAcceptedAtSchema() {
  if (!travelAcceptedAtSchemaReady) {
   travelAcceptedAtSchemaReady = db.execute(sql`ALTER TABLE travel_bookings ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ`)
-   .then(() => db.execute(sql`UPDATE travel_bookings SET accepted_at=created_at WHERE accepted_at IS NULL AND status IN ('accepted','completed')`));
+   .then(() => db.execute(sql`UPDATE travel_bookings SET accepted_at=created_at WHERE accepted_at IS NULL AND status IN ('accepted','completed')`))
+   .catch((error) => { travelAcceptedAtSchemaReady = null; throw error; });
  }
  await travelAcceptedAtSchemaReady;
 }
@@ -328,7 +330,7 @@ async function ensureTravelTripSafetySchema() {
         AND b.status IN ('accepted','pickup_started','pickup_arrived','picked_up','in_transit','awaiting_customer_confirmation','issue_reported')
       ) THEN COALESCE(t.completed_at,NOW()) ELSE NULL END,
      updated_at=NOW()
-   `));
+   `)).catch((error) => { travelTripSafetySchemaReady = null; throw error; });
  }
  await travelTripSafetySchemaReady;
 }
@@ -1020,7 +1022,8 @@ async function ensureTravelChatSchema() {
       sender_role TEXT NOT NULL CHECK (sender_role IN ('mitra','pengguna')),
       message TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`).then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_messages_booking_created_idx ON travel_booking_messages(booking_id, created_at)`));
+    )`).then(() => db.execute(sql`CREATE INDEX IF NOT EXISTS travel_booking_messages_booking_created_idx ON travel_booking_messages(booking_id, created_at)`))
+      .catch((error) => { travelChatSchemaReady = null; throw error; });
   }
   await travelChatSchemaReady;
 }
