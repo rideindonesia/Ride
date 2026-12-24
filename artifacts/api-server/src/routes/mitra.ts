@@ -75,7 +75,7 @@ const MOTOR_ZONE_DEFAULT: Record<number, { base: number; perKm: number }> = {
   // Zona II — Jabodetabek. Dikalibrasi ulang 12/07/2026 dari 2 data trip nyata (lihat pricing.ts).
   2: { base: 13400, perKm: 2840 },
   // Zona III — Kalimantan dkk. Dikalibrasi ulang 12/07/2026 dari 2 data trip nyata (lihat pricing.ts).
-  3: { base: 9150, perKm: 2750 },
+  3: { base: 8150, perKm: 2750 },
 };
 const KIRIM_TRIP_SERVICES = new Set(["gosend"]);
 function isKirimTripService(serviceType: string): boolean {
@@ -84,7 +84,7 @@ function isKirimTripService(serviceType: string): boolean {
 const KIRIM_ZONE_DEFAULT: Record<number, { base: number; perKm: number }> = {
   1: { base: 9000,  perKm: 1500 },
   2: { base: 10000, perKm: 2000 },
-  3: { base: 9000,  perKm: 2000 },
+  3: { base: 7000,  perKm: 2000 },
 };
 const BELANJA_TRIP_SERVICES = new Set(["goshop"]);
 function isBelanjaTripService(serviceType: string): boolean {
@@ -93,7 +93,7 @@ function isBelanjaTripService(serviceType: string): boolean {
 const BELANJA_ZONE_DEFAULT: Record<number, { base: number; perKm: number }> = {
   1: { base: 9000,  perKm: 1500 },
   2: { base: 10000, perKm: 2000 },
-  3: { base: 9000,  perKm: 2000 },
+  3: { base: 7200,  perKm: 2000 },
 };
 const FOOD_TRIP_SERVICES = new Set(["gofood"]);
 function isFoodTripService(serviceType: string): boolean {
@@ -102,7 +102,7 @@ function isFoodTripService(serviceType: string): boolean {
 const FOOD_ZONE_DEFAULT: Record<number, { base: number; perKm: number }> = {
   1: { base: 11700, perKm: 1500 },
   2: { base: 12900, perKm: 2000 },
-  3: { base: 11700, perKm: 2000 },
+  3: { base: 9500, perKm: 2000 },
 };
 // Tentukan zona tarif dari koordinat titik jemput (batas geografis Indonesia, konstanta).
 // Mirror artifacts/ride-splash/src/utils/pricing.ts → zoneFromCoords. Keep in sync.
@@ -1054,7 +1054,9 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       const kirimTrip = isKirimTripService(svcKey);
       const belanjaTrip = isBelanjaTripService(svcKey);
       const foodTrip = isFoodTripService(svcKey);
-      const biayaLayananDB = parseInt(sMap["biaya_layanan_admin"] ?? "2000") || 2000;
+      const layananRaw = parseInt(sMap["biaya_layanan_admin"] ?? "2000", 10);
+      // Tarif trip sudah merupakan total ongkos; tidak ada biaya admin tambahan.
+      const biayaLayananDB = trip ? 0 : (Number.isFinite(layananRaw) ? layananRaw : 2000);
 
       // Zona tarif berdasarkan titik jemput (hanya relevan untuk kurir motor/kirim/belanja/makan).
       const zone = zoneFromCoords(updated.pickupLat, updated.pickupLng);
@@ -1100,7 +1102,8 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
         distKm = await serverRoadDistanceKm(mitraLoc.lat, mitraLoc.lng, updated.pickupLat, updated.pickupLng, req.log);
       }
       const rawFee = base + Math.max(0, distKm - freeKm) * perKm;
-      let callFee = Math.round(rawFee / 500) * 500;
+      const roundingUnit = trip ? 100 : 500;
+      let callFee = Math.round(rawFee / roundingUnit) * roundingUnit;
       await db.update(ordersTable).set({ totalAmount: callFee }).where(eq(ordersTable.id, orderId));
 
       io?.to(`user:${updated.penggunaId}`).emit("order:accepted", {
@@ -1340,12 +1343,14 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
     .from(systemSettingsTable).where(eq(systemSettingsTable.key, feePctKey)).limit(1);
   const [layananRow] = await db.select({ value: systemSettingsTable.value })
     .from(systemSettingsTable).where(eq(systemSettingsTable.key, "biaya_layanan_admin")).limit(1);
-  const configuredFeePct = parseFloat(feePctRow?.value ?? String(defaultFeePct));
-  const feePct = (Number.isFinite(configuredFeePct) && configuredFeePct >= 0 ? configuredFeePct : defaultFeePct) / 100;
+  const configuredFeePct = parseFloat(feePctRow?.value ?? String(trip ? 0 : defaultFeePct));
+  const feePct = (Number.isFinite(configuredFeePct) && configuredFeePct >= 0 ? configuredFeePct : (trip ? 0 : defaultFeePct)) / 100;
 
   // Nilai otoritatif server — bukan dari body request mitra.
-  const callFee = Number(existing.totalAmount) || 0;            // biaya panggilan (ongkir) dari accept
-  const layanan = parseInt(layananRow?.value ?? "2000") || 2000; // biaya layanan & admin dari DB
+  const callFee = Number(existing.totalAmount) || 0; // biaya trip atau biaya panggilan dari accept
+  const layananRaw = parseInt(layananRow?.value ?? "2000", 10);
+  // Trip tidak dikenai biaya admin tetap; non-trip tetap menggunakan pengaturan admin.
+  const layanan = trip ? 0 : (Number.isFinite(layananRaw) ? layananRaw : 2000);
   const isGofood = svcNorm === "gofood";
   // GoFood: ojol menalangi harga makanan (foodTotal, otoritatif dari saat order dibuat),
   // ditagihkan ke pengguna sebagai "biayaSparepart"; tidak ada biaya jasa.
