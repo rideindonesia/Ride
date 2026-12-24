@@ -24,16 +24,16 @@ export default function KebijakanKomisi() {
             </p>
 
             <Section title="1. Platform Fee Layanan Umum">
-              <p>RIDE mengenakan platform fee sebesar <strong>5% dari Biaya Panggilan</strong> pada setiap order yang selesai. Persentase 5% hanya dihitung dari Biaya Panggilan, bukan dari biaya jasa atau sparepart.</p>
+              <p>Untuk layanan jasa panggilan seperti Ride Auto, Ride Service, Ride Wash, Ride Barber, Ride Inspection, dan Ride Towing, RIDE mengenakan platform fee <strong>5% dari Biaya Panggilan</strong>. Untuk layanan dalam kota/kurir — <strong>Ride Mobil, Ride Ojol, Ride Makan, Ride Kirim, dan Ride Belanja</strong> — platform fee adalah <strong>3% dari ongkos layanan</strong>. Persentase dihitung dari komponen ongkos layanan, bukan dari biaya jasa, harga makanan/barang, atau sparepart.</p>
               <p style={{ marginTop: 8 }}>Biaya jasa/ongkos kerja dan biaya sparepart/material yang ditetapkan mitra adalah <strong>100% hak mitra</strong>. RIDE tidak mengambil persentase dari kedua komponen tersebut.</p>
             </Section>
 
             <Section title="2. Biaya Layanan & Admin Rp2.000">
-              <p>Selain platform fee 5%, pengguna membayar <strong>Biaya Layanan & Admin</strong> yang saat ini ditetapkan sebesar <strong>Rp2.000 per order</strong>. Biaya ini merupakan komponen terpisah dan <strong>bukan dasar penghitungan 5%</strong>.</p>
-              <p style={{ marginTop: 8 }}>Pengguna membayar total order kepada mitra sesuai rincian yang tampil. Karena mitra menerima Biaya Layanan & Admin tersebut terlebih dahulu, mitra wajib menyetorkan nominal Rp2.000 itu kepada RIDE bersama platform fee 5%.</p>
+              <p>Pengguna membayar <strong>Biaya Layanan & Admin Rp2.000 per order</strong>. Biaya ini tampil sebagai komponen terpisah dan <strong>bukan dasar penghitungan persentase platform fee</strong>.</p>
+              <p style={{ marginTop: 8 }}>Pengguna membayar total order kepada mitra sesuai rincian. Karena pembayaran reguler diterima mitra terlebih dahulu, mitra wajib menyetorkan biaya admin Rp2.000 tersebut kepada RIDE bersama platform fee: <strong>3% untuk Ride Mobil/Ojol/Makan/Kirim/Belanja</strong> atau <strong>5% untuk jasa panggilan</strong>.</p>
             </Section>
 
-            <Section title="3. Contoh Penghitungan Setoran">
+            <Section title="3. Contoh Penghitungan Setoran Layanan Jasa Panggilan (5%)">
               <div style={{ background: "#f8faff", borderRadius: 12, padding: 14, fontFamily: "monospace", fontSize: 12, lineHeight: 2 }}>
                 <div>Biaya Panggilan : Rp50.000</div>
                 <div>Platform fee 5% : Rp2.500</div>
@@ -44,13 +44,21 @@ export default function KebijakanKomisi() {
                 <div style={{ borderTop: "1px solid #dce5ef", marginTop: 6, paddingTop: 6, fontWeight: 800, color: "#15803d" }}>Jasa + sparepart : Rp230.000 (100% mitra)</div>
               </div>
               <p style={{ marginTop: 10 }}>Pada contoh ini, total yang dibayar pengguna adalah Rp282.000. Mitra menyetorkan Rp4.500 kepada RIDE dan mempertahankan Rp277.500, terdiri dari 95% Biaya Panggilan serta 100% biaya jasa dan sparepart.</p>
+              <div style={{ background: "#f0faf7", borderRadius: 12, padding: 14, marginTop: 12, fontSize: 12, lineHeight: 2 }}>
+                <div><strong>Contoh layanan trip (3%)</strong></div>
+                <div>Ongkos Ride Mobil/Ojol/Makan/Kirim/Belanja: Rp50.000</div>
+                <div>Platform fee 3%: Rp1.500</div>
+                <div>Biaya Layanan & Admin: Rp2.000</div>
+                <div style={{ borderTop: "1px solid #dce5ef", marginTop: 6, paddingTop: 6, fontWeight: 800, color: "#15803d" }}>Total setoran mitra ke RIDE: Rp3.500</div>
+                <div>Pengguna membayar ongkos + admin (di luar biaya barang/makanan bila ada).</div>
+              </div>
             </Section>
 
             <Section title="4. Alur Pembayaran dan Setoran">
               <ol style={{ paddingLeft: 20 }}>
                 <li>Pengguna membayar total yang tercantum pada rincian order kepada mitra menggunakan metode pembayaran yang dipilih.</li>
                 <li>Mitra menerima Biaya Panggilan, Biaya Layanan & Admin, biaya jasa, dan biaya sparepart apabila ada.</li>
-                <li>Mitra menyetorkan 5% dari Biaya Panggilan ditambah Biaya Layanan & Admin Rp2.000 kepada RIDE.</li>
+                <li>Mitra menyetorkan platform fee sesuai layanan (3% untuk Ride Mobil/Ojol/Makan/Kirim/Belanja atau 5% untuk jasa panggilan) ditambah Biaya Layanan & Admin Rp2.000 kepada RIDE.</li>
                 <li>Setoran fee diakumulasi pada halaman Platform Fee. Mitra dapat mengirim pembayaran dan bukti transfer melalui aplikasi.</li>
                 <li>RIDE memeriksa bukti pembayaran dan memperbarui status tagihan setelah diverifikasi.</li>
               </ol>
