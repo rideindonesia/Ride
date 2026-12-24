@@ -460,9 +460,16 @@ let travelAutoCompletionStartupStarted=false;
 function startTravelAutoCompletionTimer() {
  if(travelAutoCompletionStartupStarted)return;
  travelAutoCompletionStartupStarted=true;
- // Restore only outstanding deadlines once at startup; each booking then owns
- // one in-process timeout. No recurring query keeps Neon compute awake.
- void schedulePendingTravelAutoCompletions().catch(err=>console.error("[travel] Gagal memulihkan jadwal auto-complete:",err));
+ // Restore outstanding deadlines on startup. If Neon is quota-suspended,
+ // retry hourly so the reset is detected without frequent database polling.
+ const restorePendingDeadlines=()=>{
+  void schedulePendingTravelAutoCompletions().catch(err=>{
+   console.error("[travel] Gagal memulihkan jadwal auto-complete:",err);
+   const retry=setTimeout(restorePendingDeadlines,60*60*1000);
+   retry.unref?.();
+  });
+ };
+ restorePendingDeadlines();
 }
 startTravelAutoCompletionTimer();
 router.get("/catalog", async (req, res) => {
