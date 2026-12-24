@@ -11,6 +11,7 @@ import { uploadBufferToCloudinary } from "../lib/cloudinary";
 import { sendOtp, verifyOtp } from "../lib/fazpass";
 import { normalizePhone, isValidPhone, isPhoneRegistered } from "../lib/phone";
 import { recordOrderActivity } from "../lib/orderActivity";
+import { scheduleUnassignedOrderExpiry } from "../lib/orderExpiry";
 
 // All photos use memory storage and upload to Cloudinary
 const memStorage = multer.memoryStorage();
@@ -506,6 +507,8 @@ router.post("/orders", (req, res, next) => {
     status: "pending",
     penggunaPhotoPath,
   }).returning({ id: ordersTable.id, orderNo: ordersTable.orderNo });
+
+  scheduleUnassignedOrderExpiry(order.id);
 
   await recordOrderActivity({
     orderId: order.id,
