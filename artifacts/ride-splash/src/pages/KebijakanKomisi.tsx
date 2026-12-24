@@ -16,7 +16,7 @@ export default function KebijakanKomisi() {
 
       <div style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px 40px" }}>
         <div style={{ background: "#fff", borderRadius: 16, padding: 20, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", lineHeight: 1.7, color: "#2d3748" }}>
-          <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 16 }}>Terakhir diperbarui: 23 Desember 2026</div>
+          <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 16 }}>Terakhir diperbarui: 25 Desember 2026</div>
 
           {serviceType === "general" && <>
             <p style={{ fontSize: 13, marginBottom: 20 }}>
