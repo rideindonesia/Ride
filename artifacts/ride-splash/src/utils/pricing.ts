@@ -30,10 +30,8 @@ export let MOTOR_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = 
   // 33,2km & Halim→Bandung 171,8km) karena base/perKm lama (12200/2000) terlalu murah untuk
   // trip jarak menengah-jauh di Jabodetabek.
   2: { base: 13400, perKm: 2840 },
-  // Zona III — Kalimantan, Sulawesi, NT, Maluku, Papua. Dikalibrasi ulang 12/07/2026 dari
-  // 2 data trip nyata Balikpapan (6,4km & 10,5km) karena base/perKm lama (11000/2000) sudah
-  // pas di trip pendek tapi jadi terlalu murah (selisih Rp3.900) di trip 10,5km.
-  3: { base: 9150, perKm: 2750 },
+  // Zona III — target tarif lebih kompetitif untuk wilayah Kalimantan dan sekitarnya.
+  3: { base: 8150, perKm: 2750 },
 };
 export let MOTOR_FREE_KM = 4;
 
@@ -44,7 +42,7 @@ export const KIRIM_TRIP_SERVICES = new Set(["gosend"]);
 export let KIRIM_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = {
   1: { base: 9000,  perKm: 1500 },
   2: { base: 10000, perKm: 2000 },
-  3: { base: 9000,  perKm: 2000 },
+  3: { base: 7000,  perKm: 2000 },
 };
 export let KIRIM_FREE_KM = 4;
 
@@ -55,7 +53,7 @@ export const BELANJA_TRIP_SERVICES = new Set(["goshop"]);
 export let BELANJA_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = {
   1: { base: 9000,  perKm: 1500 },
   2: { base: 10000, perKm: 2000 },
-  3: { base: 9000,  perKm: 2000 },
+  3: { base: 7200,  perKm: 2000 },
 };
 export let BELANJA_FREE_KM = 4;
 
@@ -66,7 +64,7 @@ export const FOOD_TRIP_SERVICES = new Set(["gofood"]);
 export let FOOD_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = {
   1: { base: 11700, perKm: 1500 },
   2: { base: 12900, perKm: 2000 },
-  3: { base: 11700, perKm: 2000 },
+  3: { base: 9500, perKm: 2000 },
 };
 export let FOOD_FREE_KM = 4;
 
@@ -108,7 +106,7 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
 
 export let BIAYA_LAYANAN = 2000;
 export let PLATFORM_FEE_PCT = 5;       // layanan umum: 5% dari biaya panggilan
-export let PLATFORM_FEE_PCT_TRIP = 5;   // layanan trip motor/mobil/kurir: 5%
+export let PLATFORM_FEE_PCT_TRIP = 0;   // promo trip: 0% potongan mitra
 export let PLATFORM_FEE_PCT_RENTAL = 15; // tarif khusus Rental, mempertahankan tarif sebelumnya
 
 let _tarifLoaded = false;
@@ -122,7 +120,8 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     const freeKm = parseFloat(tarif["call_fee_free_km"] ?? "3") || 3;
     const biayaLayanan = parseInt(tarif["biaya_layanan_admin"] ?? "2000") || 2000;
     PLATFORM_FEE_PCT = parseInt(tarif["platform_fee_pct"] ?? "5") || 5;
-    PLATFORM_FEE_PCT_TRIP = parseInt(tarif["platform_fee_pct_trip"] ?? "5") || 5;
+    const tripFeePct = parseInt(tarif["platform_fee_pct_trip"] ?? "0", 10);
+    PLATFORM_FEE_PCT_TRIP = Number.isFinite(tripFeePct) ? tripFeePct : 0;
     PLATFORM_FEE_PCT_RENTAL = parseInt(tarif["platform_fee_pct_rental"] ?? "15") || 15;
 
     // On-site services + gocar (mobil) pakai CALL_FEE_CONFIG (per service).
@@ -211,7 +210,8 @@ export function calcBiayaPanggilan(serviceType: string, distKm: number, zone: nu
     const cfg = CALL_FEE_CONFIG[key] ?? CALL_FEE_CONFIG.bengkel;
     raw = cfg.base + Math.max(0, distKm - cfg.freeKm) * cfg.perKm;
   }
-  return Math.round(raw / 500) * 500;
+  const roundingUnit = TRIP_SERVICES.has(key) ? 100 : 500;
+  return Math.round(raw / roundingUnit) * roundingUnit;
 }
 
 // ── Jarak mengikuti jalan (OSRM) ─────────────────────────────────────────────
