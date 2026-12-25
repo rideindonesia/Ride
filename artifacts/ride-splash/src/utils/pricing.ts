@@ -104,7 +104,7 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
   return 3;
 }
 
-export let BIAYA_LAYANAN = 2000;
+export let BIAYA_LAYANAN = 2000; // jasa panggilan umum tetap Rp2.000\nexport let BIAYA_LAYANAN_TRIP = 1000; // Mobil/Ojol/Makan/Kirim/Belanja
 export let PLATFORM_FEE_PCT = 5;       // layanan umum: 5% dari biaya panggilan
 export let PLATFORM_FEE_PCT_TRIP = 3;   // trip: 3% platform fee
 export let PLATFORM_FEE_PCT_RENTAL = 15; // tarif khusus Rental, mempertahankan tarif sebelumnya
@@ -118,7 +118,7 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     if (!r.ok) return;
     const { tarif } = await r.json() as { tarif: Record<string, string> };
     const freeKm = parseFloat(tarif["call_fee_free_km"] ?? "3") || 3;
-    const biayaLayanan = parseInt(tarif["biaya_layanan_admin"] ?? "2000") || 2000;
+    const biayaLayanan = parseInt(tarif["biaya_layanan_admin"] ?? "2000", 10);\n    const biayaLayananTrip = parseInt(tarif["biaya_layanan_admin_trip"] ?? "1000", 10);
     PLATFORM_FEE_PCT = parseInt(tarif["platform_fee_pct"] ?? "5") || 5;
     const tripFeePct = parseInt(tarif["platform_fee_pct_trip"] ?? "3", 10);
     PLATFORM_FEE_PCT_TRIP = Number.isFinite(tripFeePct) ? tripFeePct : 3;
@@ -181,7 +181,7 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     const fFree = parseFloat(tarif["food_free_km"] ?? "4");
     if (!isNaN(fFree)) FOOD_FREE_KM = fFree;
 
-    BIAYA_LAYANAN = biayaLayanan;
+    BIAYA_LAYANAN = Number.isFinite(biayaLayanan) ? Math.max(0, biayaLayanan) : 2000;\n    BIAYA_LAYANAN_TRIP = Number.isFinite(biayaLayananTrip) ? Math.max(0, biayaLayananTrip) : 1000;
     _tarifLoaded = true;
   } catch {
   }
