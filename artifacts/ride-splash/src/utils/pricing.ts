@@ -15,10 +15,8 @@ export let CALL_FEE_CONFIG: Record<string, { base: number; freeKm: number; perKm
 export const TRIP_SERVICES = new Set(["goride", "gocar", "gosend", "goshop", "gofood"]);
 
 // Layanan berbasis kurir motor: tarif per ZONA (batas bawah Kemenhub KP 564/2022).
-// goride (ride motor) — kebijakan lebih murah dari Maxim.
-// gosend (kirim), goshop (belanja) & gofood (makan) punya tarif sendiri masing² — lihat
-// KIRIM_ZONE_CONFIG / BELANJA_ZONE_CONFIG / FOOD_ZONE_CONFIG di bawah, karena kebijakan
-// harganya beda (boleh lebih mahal dari Maxim, bukan lebih murah).
+// Tarif lokal per layanan menjadi fallback. Untuk Samarinda/Balikpapan, acuan Maxim
+// khusus kota dan layanan dipakai setelah tarifnya terverifikasi dan dimasukkan admin.
 export const MOTOR_TRIP_SERVICES = new Set(["goride"]);
 
 // { base = tarif minimum (menutup MOTOR_FREE_KM pertama), perKm = per km berikutnya }
@@ -96,10 +94,12 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
   return 3;
 }
 
-const MARKET_CITY_KEYS = ["samarinda", "balikpapan"] as const;
-const MARKET_SERVICE_KEYS = ["goride", "gocar", "gofood", "gosend", "goshop"] as const;
-const MARKET_FREE_KM = 4;
-let MARKET_TOTAL_SETTINGS: Record<string, number> = {};
+const MAXIM_CITY_KEYS = ["samarinda", "balikpapan"] as const;
+const MAXIM_SERVICE_KEYS = ["goride", "gocar", "gofood", "gosend", "goshop"] as const;
+// Nama key market_total_* dipertahankan agar tidak memutus kompatibilitas pengaturan tersimpan;
+// nilai di dalamnya sekarang khusus menjadi acuan tarif Maxim.
+const MAXIM_FREE_KM = 4;
+let MAXIM_TOTAL_SETTINGS: Record<string, number> = {};
 
 // Perkiraan batas area layanan untuk memilih acuan kota. Di luar dua kota ini,
 // kalkulasi tetap memakai tarif zona biasa.
@@ -110,15 +110,15 @@ export function marketCityFromCoords(lat?: number | null, lng?: number | null): 
   return null;
 }
 
-function marketFareAsServiceFare(service: string, distanceKm: number, lat?: number | null, lng?: number | null): number | null {
+function maximFareAsServiceFare(service: string, distanceKm: number, lat?: number | null, lng?: number | null): number | null {
   const city = marketCityFromCoords(lat, lng);
   if (!city || !TRIP_SERVICES.has(service)) return null;
   const prefix = "market_total_" + city + "_" + service + "_";
-  const totalBase = MARKET_TOTAL_SETTINGS[prefix + "base"];
-  const perKm = MARKET_TOTAL_SETTINGS[prefix + "per_km"] ?? 0;
+  const totalBase = MAXIM_TOTAL_SETTINGS[prefix + "base"];
+  const perKm = MAXIM_TOTAL_SETTINGS[prefix + "per_km"] ?? 0;
   if (!Number.isFinite(totalBase) || totalBase <= 0) return null;
-  // Harga acuan adalah total pelanggan untuk 0–4 km, sudah termasuk admin RIDE Rp1.000.
-  const customerTotal = totalBase + Math.max(0, distanceKm - MARKET_FREE_KM) * Math.max(0, perKm);
+  // Harga acuan Maxim menjadi target total pengguna RIDE untuk 0–4 km; Rp1.000 RIDE diambil dari total itu.
+  const customerTotal = totalBase + Math.max(0, distanceKm - MAXIM_FREE_KM) * Math.max(0, perKm);
   return Math.max(0, customerTotal - BIAYA_LAYANAN_TRIP);
 }
 
@@ -208,14 +208,14 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     const fFree = parseFloat(tarif["food_free_km"] ?? "4");
     if (!isNaN(fFree)) FOOD_FREE_KM = fFree;
 
-    MARKET_TOTAL_SETTINGS = {};
-    for (const city of MARKET_CITY_KEYS) {
-      for (const svc of MARKET_SERVICE_KEYS) {
+    MAXIM_TOTAL_SETTINGS = {};
+    for (const city of MAXIM_CITY_KEYS) {
+      for (const svc of MAXIM_SERVICE_KEYS) {
         const prefix = "market_total_" + city + "_" + svc + "_";
         const base = parseFloat(tarif[prefix + "base"] ?? "0");
         const perKm = parseFloat(tarif[prefix + "per_km"] ?? "0");
-        if (Number.isFinite(base)) MARKET_TOTAL_SETTINGS[prefix + "base"] = base;
-        if (Number.isFinite(perKm)) MARKET_TOTAL_SETTINGS[prefix + "per_km"] = perKm;
+        if (Number.isFinite(base)) MAXIM_TOTAL_SETTINGS[prefix + "base"] = base;
+        if (Number.isFinite(perKm)) MAXIM_TOTAL_SETTINGS[prefix + "per_km"] = perKm;
       }
     }
 
@@ -256,7 +256,7 @@ export function calcBiayaPanggilan(
     raw = cfg.base + Math.max(0, distKm - cfg.freeKm) * cfg.perKm;
   }
   if (TRIP_SERVICES.has(key)) {
-    const marketFare = marketFareAsServiceFare(key, distKm, pickupLat, pickupLng);
+    const marketFare = maximFareAsServiceFare(key, distKm, pickupLat, pickupLng);
     if (marketFare != null) {
       // Pertahankan angka pembanding persis: biaya layanan ditambahkan kembali di UI
       // sebagai baris rincian, sehingga total akhir sama dengan harga pembanding.

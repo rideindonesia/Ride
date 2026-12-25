@@ -1115,10 +1115,9 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       const roundingUnit = trip ? 100 : 500;
       let callFee = Math.round(rawFee / roundingUnit) * roundingUnit;
 
-      // Harga pembanding admin adalah total ongkos pelanggan untuk 0–4 km,
-      // sudah termasuk Rp1.000 biaya layanan RIDE. Simpan ongkos mitra saja
-      // (total pembanding dikurangi biaya layanan); alur pembayaran menambahkan
-      // biaya layanan Rp1.000 sekali dan tetap menampilkannya sebagai rincian.
+      // Acuan Maxim menjadi target total yang dibayar pengguna RIDE untuk 0–4 km.
+      // Kurangi Rp1.000 dari total itu untuk memperoleh tarif jasa mitra; biaya layanan
+      // ditampilkan sebagai rincian tetapi tidak ditambahkan dua kali ke total pengguna.
       if (trip) {
         const marketCity = marketCityFromCoords(updated.pickupLat, updated.pickupLng);
         if (marketCity) {
