@@ -50,7 +50,8 @@ const KEY_LABELS: Record<string, string> = {
   food_zone3_per_km: "RIDE Makan — Zona III — Per KM berikutnya (Rp)",
   food_free_km: "RIDE Makan — KM tercakup tarif minimum",
   call_fee_free_km: "KM Gratis Jasa Panggilan (tidak ada biaya per km sebelum jarak ini)",
-  biaya_layanan_admin: "Biaya Admin/Layanan Tetap (Rp)",
+  biaya_layanan_admin: "Biaya Admin/Layanan Jasa Panggilan & Rental (Rp)",
+  biaya_layanan_admin_trip: "Biaya Layanan Ride Mobil/Ojol/Makan/Kirim/Belanja (Rp)",
   platform_fee_pct: "Platform Fee Layanan Umum (%)",
   platform_fee_pct_trip: "Platform Fee Layanan Trip (%)",
   platform_fee_pct_rental: "Platform Fee RIDE Rental (%)",
@@ -136,7 +137,7 @@ const SETTING_GROUPS = [
   {
     label: "Biaya & Fee Platform",
     keys: [
-      "call_fee_free_km", "biaya_layanan_admin",
+      "call_fee_free_km", "biaya_layanan_admin", "biaya_layanan_admin_trip",
       "platform_fee_pct", "platform_fee_pct_trip", "platform_fee_pct_rental",
       "belanja_max_talangan",
     ],
