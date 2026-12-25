@@ -1054,9 +1054,11 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       const kirimTrip = isKirimTripService(svcKey);
       const belanjaTrip = isBelanjaTripService(svcKey);
       const foodTrip = isFoodTripService(svcKey);
-      const layananRaw = parseInt(sMap["biaya_layanan_admin"] ?? "2000", 10);
-      // Biaya admin Rp2.000 tetap dibebankan kepada pengguna untuk semua order umum, termasuk trip.
-      // Mitra menyetorkan kembali komponen admin ini kepada RIDE bersama platform fee.
+      const layananDefault = trip ? 1000 : 2000;
+      const layananKey = trip ? "biaya_layanan_admin_trip" : "biaya_layanan_admin";
+      const layananRaw = parseInt(sMap[layananKey] ?? String(layananDefault), 10);
+      // Lima layanan trip memakai biaya layanan Rp1.000; jasa panggilan umum tetap Rp2.000.
+      // Mitra meneruskan biaya layanan kepada RIDE bersama komisi platform.
       const biayaLayananDB = Number.isFinite(layananRaw) ? Math.max(0, layananRaw) : layananDefault;
 
       // Zona tarif berdasarkan titik jemput (hanya relevan untuk kurir motor/kirim/belanja/makan).
@@ -1343,14 +1345,15 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
   const [feePctRow] = await db.select({ value: systemSettingsTable.value })
     .from(systemSettingsTable).where(eq(systemSettingsTable.key, feePctKey)).limit(1);
   const [layananRow] = await db.select({ value: systemSettingsTable.value })
-    .from(systemSettingsTable).where(eq(systemSettingsTable.key, "biaya_layanan_admin")).limit(1);
+    .from(systemSettingsTable).where(eq(systemSettingsTable.key, trip ? "biaya_layanan_admin_trip" : "biaya_layanan_admin")).limit(1);
   const configuredFeePct = parseFloat(feePctRow?.value ?? String(defaultFeePct));
   const feePct = (Number.isFinite(configuredFeePct) && configuredFeePct >= 0 ? configuredFeePct : defaultFeePct) / 100;
 
   // Nilai otoritatif server — bukan dari body request mitra.
   const callFee = Number(existing.totalAmount) || 0; // biaya trip atau biaya panggilan dari accept
-  const layananRaw = parseInt(layananRow?.value ?? "2000", 10);
-  // Admin Rp2.000 dibayar pengguna dan disetorkan mitra ke RIDE bersama platform fee.
+  const layananDefault = trip ? 1000 : 2000;
+  const layananRaw = parseInt(layananRow?.value ?? String(layananDefault), 10);
+  // Biaya layanan trip Rp1.000; jasa panggilan umum tetap Rp2.000.
   const layanan = Number.isFinite(layananRaw) ? Math.max(0, layananRaw) : layananDefault;
   const isGofood = svcNorm === "gofood";
   // GoFood: ojol menalangi harga makanan (foodTotal, otoritatif dari saat order dibuat),
