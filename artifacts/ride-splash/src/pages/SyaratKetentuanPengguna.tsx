@@ -42,7 +42,7 @@ export default function SyaratKetentuanPengguna() {
             <SubTitle>3.1. Cara Pemesanan</SubTitle>
             <p>Pengguna dapat memesan layanan melalui aplikasi dengan memilih jenis layanan, menentukan lokasi, dan menunggu konfirmasi dari mitra terdekat. Pesanan dianggap aktif setelah dikonfirmasi oleh mitra.</p>
             <SubTitle>3.2. Lokasi Layanan</SubTitle>
-            <p>Layanan RIDE saat ini tersedia di wilayah Balikpapan dan sekitarnya. Pengguna wajib memastikan lokasi yang dimasukkan akurat untuk memperlancar proses layanan.</p>
+            <p>RIDE memfokuskan operasional di Balikpapan dan Samarinda. Ketersediaan setiap jenis layanan bergantung pada mitra terdaftar yang aktif di lokasi pengguna; tidak semua layanan tersedia di setiap wilayah atau setiap waktu. Pengguna wajib memastikan lokasi yang dimasukkan akurat untuk memperlancar proses layanan.</p>
             <SubTitle>3.3. Ketersediaan Layanan</SubTitle>
             <p>Ketersediaan mitra tidak dapat dijamin setiap saat. RIDE tidak bertanggung jawab atas ketidaktersediaan mitra pada waktu tertentu.</p>
           </Section>
