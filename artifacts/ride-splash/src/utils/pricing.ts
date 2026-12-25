@@ -257,12 +257,21 @@ export function calcBiayaPanggilan(
   }
   if (TRIP_SERVICES.has(key)) {
     const marketFare = marketFareAsServiceFare(key, distKm, pickupLat, pickupLng);
-    if (marketFare != null) raw = marketFare;
+    if (marketFare != null) {
+      // Pertahankan angka pembanding persis: biaya layanan ditambahkan kembali di UI
+      // sebagai baris rincian, sehingga total akhir sama dengan harga pembanding.
+      if (key === "gocar" && marketCityFromCoords(pickupLat, pickupLng)) {
+        return Math.round(applyAskFareBounds(marketFare, distKm));
+      }
+      return Math.max(0, Math.round(marketFare));
+    }
   }
-  if (key === "gocar") raw = applyAskFareBounds(raw, distKm);
+  if (key === "gocar" && marketCityFromCoords(pickupLat, pickupLng)) raw = applyAskFareBounds(raw, distKm);
   const roundingUnit = TRIP_SERVICES.has(key) ? 100 : 500;
   const rounded = Math.round(raw / roundingUnit) * roundingUnit;
-  return key === "gocar" ? applyAskFareBounds(rounded, distKm) : rounded;
+  return key === "gocar" && marketCityFromCoords(pickupLat, pickupLng)
+    ? Math.round(applyAskFareBounds(rounded, distKm))
+    : rounded;
 }
 
 // ── Jarak mengikuti jalan (OSRM) ─────────────────────────────────────────────
