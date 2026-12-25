@@ -23,7 +23,7 @@ export default function SyaratKetentuanPengguna() {
               <li><strong>RIDE / Platform</strong> — Aplikasi layanan panggilan yang dikelola oleh PT. Alvi Utama Karya</li>
               <li><strong>Pengguna / Konsumen</strong> — Individu yang menggunakan aplikasi RIDE untuk memesan layanan</li>
               <li><strong>Mitra</strong> — Penyedia layanan independen yang terdaftar di platform RIDE</li>
-              <li><strong>Layanan</strong> — Jasa yang tersedia di platform meliputi bengkel, elektronik, cuci kendaraan, barber, inspeksi, dan towing</li>
+              <li><strong>Layanan</strong> — Layanan aktif di aplikasi meliputi Ride Auto (bengkel panggilan), Ride Service (servis elektronik), Ride Ojek, Ride Mobil (antar penumpang dalam kota), Ride Makan, Ride Kirim, Ride Belanja, Ride Towing, Ride Barber, Ride Wash (cuci kendaraan), Ride Inspection, dan Ride Travel (perjalanan antarkota). Ride Laundry, Ride Cleaning, Ride Repair & Build, dan Ride Rental berstatus “Segera Hadir” dan belum dapat dipesan sampai dinyatakan aktif di aplikasi.</li>
               <li><strong>Order / Pesanan</strong> — Permintaan layanan yang dibuat oleh pengguna melalui aplikasi</li>
             </ul>
           </Section>
