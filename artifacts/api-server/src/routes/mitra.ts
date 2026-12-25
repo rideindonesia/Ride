@@ -55,7 +55,7 @@ const CALL_FEE_CONFIG: Record<string, { base: number; freeKm: number; perKm: num
   towing:     { base: 75000, freeKm: 3, perKm: 8000 },
   // Mobil (gocar): tarif flat nasional, biaya awal + per km sejak km 0.
   // Dikalibrasi ulang 12/07/2026 dari 2 data trip nyata (lihat pricing.ts).
-  gocar:      { base: 9150,  freeKm: 0, perKm: 4290 },
+  gocar:      { base: 15200, freeKm: 2, perKm: 5000 },
 };
 // Verticals whose fare is based on trip distance (pickup→destination) with no free km.
 const TRIP_SERVICES = new Set(["goride", "gocar", "gosend", "goshop", "gofood"]);
@@ -113,6 +113,13 @@ function zoneFromCoords(lat?: number | null, lng?: number | null): number {
   if (lat >= -8.9 && lat <= -5.8 && lng >= 105.0 && lng <= 114.6) return 1; // Jawa
   if (lng >= 95.0 && lng <= 106.1 && lat >= -6.2 && lat <= 6.5) return 1; // Sumatra
   return 3;
+}
+
+function marketCityFromCoords(lat?: number | null, lng?: number | null): string | null {
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat >= -0.70 && lat <= -0.25 && lng >= 116.90 && lng <= 117.45) return "samarinda";
+  if (lat >= -1.60 && lat <= -0.95 && lng >= 116.55 && lng <= 117.50) return "balikpapan";
+  return null;
 }
 
 // Ojol umbrella: satu mitra motor melayani antar penumpang + kirim + belanja + makan.
@@ -1087,7 +1094,7 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
         freeKm = parseFloat(sMap["motor_free_km"] ?? "4") || 4;
       } else {
         // gocar (mobil) charge from km 0; jasa panggilan on-site grant free km.
-        freeKm = trip ? 0 : (parseFloat(sMap["call_fee_free_km"] ?? "3") || 3);
+        freeKm = svcKey === "gocar" ? 2 : trip ? 0 : (parseFloat(sMap["call_fee_free_km"] ?? "3") || 3);
         base = parseInt(sMap[`call_fee_${svcKey}_base`] ?? "") || (CALL_FEE_CONFIG[svcKey]?.base ?? 12000);
         perKm = parseInt(sMap[`call_fee_${svcKey}_per_km`] ?? "") || (CALL_FEE_CONFIG[svcKey]?.perKm ?? 2500);
       }
@@ -1107,6 +1114,34 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       const rawFee = base + Math.max(0, distKm - freeKm) * perKm;
       const roundingUnit = trip ? 100 : 500;
       let callFee = Math.round(rawFee / roundingUnit) * roundingUnit;
+
+      // Harga pembanding admin adalah total ongkos pelanggan untuk 0–4 km,
+      // sudah termasuk Rp1.000 biaya layanan RIDE. Simpan ongkos mitra saja
+      // (total pembanding dikurangi biaya layanan); alur pembayaran menambahkan
+      // biaya layanan Rp1.000 sekali dan tetap menampilkannya sebagai rincian.
+      if (trip) {
+        const marketCity = marketCityFromCoords(updated.pickupLat, updated.pickupLng);
+        if (marketCity) {
+          const prefix = `market_total_${marketCity}_${svcKey}_`;
+          const marketBase = Number(sMap[prefix + "base"]);
+          const marketPerKm = Number(sMap[prefix + "per_km"] ?? 0);
+          if (Number.isFinite(marketBase) && marketBase > 0 && Number.isFinite(marketPerKm)) {
+            const marketAllIn = marketBase + Math.max(0, distKm - 4) * Math.max(0, marketPerKm);
+            callFee = Math.max(0, Math.round((marketAllIn - biayaLayananDB) / roundingUnit) * roundingUnit);
+          }
+        }
+      }
+
+      // Ride Mobil in Kaltim follows the local ASK fare band; the Rp1.000 application
+      // charge remains separate in the visible breakdown and is included in customer total.
+      if (svcKey === "gocar" && marketCityFromCoords(updated.pickupLat, updated.pickupLng)) {
+        const extraKm = Math.max(0, distKm - 2);
+        const askMin = 15200 + extraKm * 5000;
+        const askMax = 15200 + extraKm * 7600;
+        callFee = Math.round(Math.max(askMin, Math.min(askMax, callFee)) / 100) * 100;
+        callFee = Math.max(askMin, Math.min(askMax, callFee));
+      }
+
       await db.update(ordersTable).set({ totalAmount: callFee }).where(eq(ordersTable.id, orderId));
 
       io?.to(`user:${updated.penggunaId}`).emit("order:accepted", {
