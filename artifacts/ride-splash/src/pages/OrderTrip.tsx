@@ -92,6 +92,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const meta = SVC_META[svc];
   const [, navigate] = useLocation();
   const [step, setStep] = useState(meta.skipDetail ? 2 : 1);
+  const [, setPricingVersion] = useState(0);
 
   // Step 1 — svc-specific detail
   const [description, setDescription] = useState("");
@@ -197,7 +198,13 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const canNext2 = pickupLat != null && pickupLng != null && destLat != null && destLng != null && pickupAddress && destAddress;
 
   // Load tarif dinamis dari DB
-  useEffect(() => { loadTarif(BASE); }, []);
+  useEffect(() => {
+    let active = true;
+    void loadTarif(BASE).finally(() => {
+      if (active) setPricingVersion(version => version + 1);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Identify socket as pengguna on mount
   useEffect(() => {
