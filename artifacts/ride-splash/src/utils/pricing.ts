@@ -124,11 +124,27 @@ function maximFareAsServiceFare(service: string, distanceKm: number, lat?: numbe
   if (!maximVehicle) return null;
 
   const prefix = "market_total_" + city + "_" + maximVehicle + "_";
-  const totalBase = MAXIM_TOTAL_SETTINGS[prefix + "base"];
-  const perKm = MAXIM_TOTAL_SETTINGS[prefix + "per_km"] ?? 0;
-  if (!Number.isFinite(totalBase) || totalBase <= 0) return null;
-  // Harga acuan Maxim menjadi target total pengguna RIDE untuk 0–4 km; Rp1.000 RIDE diambil dari total itu.
-  const customerTotal = totalBase + Math.max(0, distanceKm - MAXIM_FREE_KM) * Math.max(0, perKm);
+  const configuredBase = MAXIM_TOTAL_SETTINGS[prefix + "base"] ?? 0;
+  const configuredPerKm = MAXIM_TOTAL_SETTINGS[prefix + "per_km"] ?? 0;
+
+  // Fallback gratis yang dapat dipertanggungjawabkan untuk Kaltim:
+  // Bike Zona III memakai batas bawah KP 667/2022 (Rp9.200/4 km + Rp2.300/km).
+  // Rp1.000 biaya layanan RIDE termasuk dalam total pelanggan dan dipisah di rincian.
+  if (maximVehicle === "goride" && (!Number.isFinite(configuredBase) || configuredBase <= 0)) {
+    const customerTotal = 10200 + Math.max(0, distanceKm - MAXIM_FREE_KM) * 2300;
+    return Math.max(0, customerTotal - BIAYA_LAYANAN_TRIP);
+  }
+
+  // Mobil mengikuti batas bawah ASK Kaltim: Rp15.200 sampai 2 km,
+  // lalu Rp5.000 per km. Angka ini merupakan tarif dasar regulasi, bukan klaim
+  // bahwa tarif aplikasi Maxim live sudah diketahui.
+  if (maximVehicle === "gocar" && (!Number.isFinite(configuredBase) || configuredBase <= 0)) {
+    return 15200 + Math.max(0, distanceKm - 2) * 5000;
+  }
+
+  if (!Number.isFinite(configuredBase) || configuredBase <= 0) return null;
+  // Nilai manual admin adalah target total pelanggan untuk 0–4 km, sudah termasuk biaya layanan RIDE.
+  const customerTotal = configuredBase + Math.max(0, distanceKm - MAXIM_FREE_KM) * Math.max(0, configuredPerKm);
   return Math.max(0, customerTotal - BIAYA_LAYANAN_TRIP);
 }
 
