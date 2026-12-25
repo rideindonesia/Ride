@@ -187,7 +187,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const tripDistKm = routeDistKm ?? haversineKm;
   // Zona tarif kurir motor berdasarkan titik jemput (goride/gosend/goshop; gocar & lainnya abaikan zona).
   const fareZone = zoneFromCoords(pickupLat, pickupLng);
-  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone) : null;
+  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone, pickupLat, pickupLng) : null;
 
   const canNext1 = meta.needRecipient
     ? (recipientName.trim() && recipientPhone.trim() && itemNote.trim())
@@ -518,7 +518,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
         const mitraLat = od.mitra.lat ?? 0;
         const mitraLng = od.mitra.lng ?? 0;
         const dist = calcDist(lat, lng, mitraLat, mitraLng);
-        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone);
+        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone, pickupLat, pickupLng);
         const etaMin = Math.ceil(calcEtaSecsLive(dist, od.mitra.speedKmh) / 60);
         setAcceptedMitra({
           id: od.mitra.id,
