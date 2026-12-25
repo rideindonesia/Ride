@@ -104,7 +104,8 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
   return 3;
 }
 
-export let BIAYA_LAYANAN = 2000; // jasa panggilan umum tetap Rp2.000\nexport let BIAYA_LAYANAN_TRIP = 1000; // Mobil/Ojol/Makan/Kirim/Belanja
+export let BIAYA_LAYANAN = 2000; // jasa panggilan umum tetap Rp2.000
+export let BIAYA_LAYANAN_TRIP = 1000; // Mobil/Ojol/Makan/Kirim/Belanja
 export let PLATFORM_FEE_PCT = 5;       // layanan umum: 5% dari biaya panggilan
 export let PLATFORM_FEE_PCT_TRIP = 3;   // trip: 3% platform fee
 export let PLATFORM_FEE_PCT_RENTAL = 15; // tarif khusus Rental, mempertahankan tarif sebelumnya
