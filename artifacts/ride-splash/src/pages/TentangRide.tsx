@@ -2,31 +2,20 @@ import { useState } from "react";
 
 const TEAM = [
   {
-    name: "H. Safwana S.E., M.M",
-    role: "Chief Executive Officer",
-    sub: "Founder & CEO PT Ride Indonesia",
-    desc: "Memimpin visi dan inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
-    initials: "HS",
+    name: "Dira Kurniawan",
+    role: "Founder & CTO",
+    sub: "Founder & CTO PT Alvi Utama Karya",
+    desc: "Membangun dan memimpin pengembangan teknologi serta inovasi platform Ride untuk menghubungkan masyarakat Indonesia dengan layanan profesional berkualitas",
+    initials: "DK",
     color: "#2563eb",
     bg: "#eff6ff",
     border: "#bfdbfe",
-    photo: null,
-  },
-  {
-    name: "Dira Kurniawan",
-    role: "Chief Technology Officer",
-    sub: "CTO PT Ride Indonesia",
-    desc: "Memimpin pengembangan teknologi dan infrastruktur platform untuk memberikan pengalaman terbaik bagi pengguna",
-    initials: "DK",
-    color: "#ea580c",
-    bg: "#fff7ed",
-    border: "#fed7aa",
-    photo: null,
+    photo: "/images/cto-dira-kurniawan.jpg",
   },
   {
     name: "Coming Soon",
     role: "Chief Operating Officer",
-    sub: "COO PT Ride Indonesia",
+    sub: "COO PT Alvi Utama Karya",
     desc: "Mengawasi operasional harian dan memastikan efisiensi layanan di seluruh platform",
     initials: "COO",
     color: "#0d9488",
@@ -37,7 +26,7 @@ const TEAM = [
   {
     name: "Coming Soon",
     role: "Chief Marketing Officer",
-    sub: "CMO PT Ride Indonesia",
+    sub: "CMO PT Alvi Utama Karya",
     desc: "Memimpin strategi pemasaran dan brand awareness untuk pertumbuhan platform",
     initials: "CMO",
     color: "#7c3aed",
@@ -48,7 +37,7 @@ const TEAM = [
   {
     name: "Coming Soon",
     role: "Chief Financial Officer",
-    sub: "CFO PT Ride Indonesia",
+    sub: "CFO PT Alvi Utama Karya",
     desc: "Mengelola keuangan perusahaan dan memastikan keberlanjutan finansial platform",
     initials: "CFO",
     color: "#059669",
@@ -74,7 +63,7 @@ export default function TentangRide() {
   const [caraKerjaTab, setCaraKerjaTab] = useState<"pengguna" | "mitra">("pengguna");
 
   const caraKerjaPengguna = [
-    { no: "1", title: "Pilih Layanan", desc: "Pilih jenis layanan yang Anda butuhkan dari 6 kategori yang tersedia." },
+    { no: "1", title: "Pilih Layanan", desc: "Pilih jenis layanan yang Anda butuhkan dari kategori layanan aktif yang tersedia." },
     { no: "2", title: "Konfirmasi Lokasi", desc: "Pastikan lokasi Anda akurat agar mitra bisa menemukan Anda dengan mudah." },
     { no: "3", title: "Mitra Datang ke Lokasi", desc: "Mitra terdekat yang tersedia akan menerima dan datang ke lokasi Anda." },
     { no: "4", title: "Layanan Selesai & Bayar", desc: "Setelah layanan selesai, lakukan pembayaran sesuai biaya yang disepakati." },
@@ -149,9 +138,17 @@ export default function TentangRide() {
                     background: member.bg, border: `2px solid ${member.border}`,
                     display: "flex", alignItems: "center", justifyContent: "center",
                   }}>
-                    <div style={{ fontSize: member.initials.length > 2 ? 18 : 26, fontWeight: 900, color: member.color }}>
-                      {member.initials}
-                    </div>
+                    {member.photo ? (
+                      <img
+                        src={member.photo}
+                        alt={member.name}
+                        style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 14 }}
+                      />
+                    ) : (
+                      <div style={{ fontSize: member.initials.length > 2 ? 18 : 26, fontWeight: 900, color: member.color }}>
+                        {member.initials}
+                      </div>
+                    )}
                   </div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a", marginBottom: 4 }}>{member.name}</div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: member.color, marginBottom: 4 }}>{member.role}</div>
@@ -183,15 +180,21 @@ export default function TentangRide() {
 
         {/* Layanan */}
         <div style={{ background: "#fff", borderRadius: 16, padding: 20, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 800, color: "#1a2a3a", marginBottom: 14, borderLeft: "3px solid #2563eb", paddingLeft: 10 }}>6 Layanan Tersedia</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: "#1a2a3a", marginBottom: 14, borderLeft: "3px solid #2563eb", paddingLeft: 10 }}>12 Layanan Aktif</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             {[
-              { icon: "🔧", name: "Bengkel", desc: "Servis & perbaikan kendaraan" },
-              { icon: "📱", name: "Elektronik", desc: "Perbaikan perangkat elektronik" },
-              { icon: "🚿", name: "Cuci Kendaraan", desc: "Cuci motor & mobil di lokasi" },
-              { icon: "✂️", name: "Barber", desc: "Potong rambut panggilan" },
-              { icon: "🔍", name: "Inspeksi", desc: "Inspeksi kendaraan sebelum beli" },
-              { icon: "🚛", name: "Towing", desc: "Derek kendaraan darurat" },
+              { icon: "🔧", name: "Ride Auto", desc: "Bengkel dan perbaikan kendaraan panggilan" },
+              { icon: "📱", name: "Ride Service", desc: "Perbaikan perangkat elektronik di lokasi" },
+              { icon: "🏍️", name: "Ride Ojek", desc: "Perjalanan ojek motor dalam kota" },
+              { icon: "🚗", name: "Ride Mobil", desc: "Antar penumpang dalam kota" },
+              { icon: "🍔", name: "Ride Makan", desc: "Pesan makanan dari merchant" },
+              { icon: "📦", name: "Ride Kirim", desc: "Pengiriman barang dan paket" },
+              { icon: "🛍️", name: "Ride Belanja", desc: "Titip belanja kebutuhan" },
+              { icon: "🚛", name: "Ride Towing", desc: "Derek kendaraan dan bantuan mogok" },
+              { icon: "✂️", name: "Ride Barber", desc: "Potong rambut panggilan" },
+              { icon: "🚿", name: "Ride Wash", desc: "Cuci kendaraan di lokasi" },
+              { icon: "🔍", name: "Ride Inspection", desc: "Inspeksi kendaraan sebelum dibeli" },
+              { icon: "🚌", name: "Ride Travel", desc: "Perjalanan antarkota sesuai rute dan jadwal" },
             ].map(s => (
               <div key={s.name} style={{ background: "#f8faff", borderRadius: 12, padding: "12px 14px" }}>
                 <div style={{ fontSize: 22 }}>{s.icon}</div>

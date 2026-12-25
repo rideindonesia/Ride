@@ -1,6 +1,6 @@
 // v2 — fix: fetchIncoming clears card when order cancelled
 import { Router } from "express";
-import { db, usersTable, otpCodesTable, mitraLocationsTable, ordersTable, vouchersTable, reportsTable, chatMessagesTable, loginHistoryTable, userAddressesTable, voucherUsageTable, merchantsTable, menuItemsTable } from "@workspace/db";
+import { db, usersTable, otpCodesTable, mitraLocationsTable, mitraApplicationsTable, ordersTable, vouchersTable, reportsTable, chatMessagesTable, loginHistoryTable, userAddressesTable, voucherUsageTable, merchantsTable, menuItemsTable } from "@workspace/db";
 import { eq, and, gt, sql, avg, count, or, desc, asc, aliasedTable, isNull, lt, inArray, SQL } from "drizzle-orm";
 import { RegisterPenggunaBody, VerifyOtpPenggunaBody, ResendOtpPenggunaBody } from "@workspace/api-zod";
 import crypto from "crypto";
@@ -10,6 +10,8 @@ import { sendPushToUsers } from "./push";
 import { uploadBufferToCloudinary } from "../lib/cloudinary";
 import { sendOtp, verifyOtp } from "../lib/fazpass";
 import { normalizePhone, isValidPhone, isPhoneRegistered } from "../lib/phone";
+import { recordOrderActivity } from "../lib/orderActivity";
+import { scheduleUnassignedOrderExpiry } from "../lib/orderExpiry";
 
 // All photos use memory storage and upload to Cloudinary
 const memStorage = multer.memoryStorage();
@@ -21,6 +23,8 @@ const uploadOrderPhoto = multer({ storage: memStorage, limits: { fileSize: 8 * 1
 }});
 
 const router = Router();
+
+const OTP_RESEND_COOLDOWN_MS = 60_000;
 
 /** Read pengguna userId from session penggunaId key */
 function getPenggunaId(req: any): number | null {
@@ -100,6 +104,7 @@ router.post("/register", async (req, res) => {
   res.json({
     message: "Kode OTP telah dikirim ke WhatsApp Anda",
     phone,
+    resendAvailableAt: new Date(Date.now() + OTP_RESEND_COOLDOWN_MS).toISOString(),
   });
 });
 
@@ -198,35 +203,69 @@ router.post("/resend-otp", async (req, res) => {
 
   const phone = normalizePhone(parsed.data.phone);
 
-  const [lastOtp] = await db.select()
-    .from(otpCodesTable)
-    .where(and(eq(otpCodesTable.phone, phone), eq(otpCodesTable.used, false)))
-    .orderBy(desc(otpCodesTable.createdAt))
-    .limit(1);
+  // Lock per nomor agar dua request bersamaan tidak bisa melewati cooldown.
+  const result = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${phone}))`);
 
-  if (!lastOtp || !lastOtp.pendingData) {
+    const [lastOtp] = await tx.select()
+      .from(otpCodesTable)
+      .where(and(eq(otpCodesTable.phone, phone), eq(otpCodesTable.used, false)))
+      .orderBy(desc(otpCodesTable.createdAt))
+      .limit(1);
+
+    if (!lastOtp || !lastOtp.pendingData) {
+      return { kind: "missing" as const };
+    }
+
+    const elapsedMs = Date.now() - lastOtp.createdAt.getTime();
+    const remainingMs = OTP_RESEND_COOLDOWN_MS - elapsedMs;
+    if (remainingMs > 0) {
+      return {
+        kind: "cooldown" as const,
+        retryAfterSeconds: Math.ceil(remainingMs / 1000),
+      };
+    }
+
+    const sent = await sendOtp(phone);
+    if (!sent.ok) {
+      return { kind: "failed" as const, error: sent.error };
+    }
+
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await tx.insert(otpCodesTable).values({
+      phone,
+      code: sent.otpId,
+      pendingData: lastOtp.pendingData,
+      expiresAt,
+      used: false,
+    });
+
+    return {
+      kind: "success" as const,
+      resendAvailableAt: new Date(Date.now() + OTP_RESEND_COOLDOWN_MS).toISOString(),
+    };
+  });
+
+  if (result.kind === "missing") {
     res.status(400).json({ error: "Tidak ada pendaftaran aktif untuk nomor ini" });
     return;
   }
-
-  const sent = await sendOtp(phone);
-  if (!sent.ok) {
-    res.status(502).json({ error: sent.error });
+  if (result.kind === "cooldown") {
+    res.status(429).json({
+      error: `Mohon tunggu ${result.retryAfterSeconds} detik sebelum meminta OTP lagi.`,
+      retryAfterSeconds: result.retryAfterSeconds,
+    });
     return;
   }
-
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-  await db.insert(otpCodesTable).values({
-    phone,
-    code: sent.otpId,
-    pendingData: lastOtp.pendingData,
-    expiresAt,
-    used: false,
-  });
+  if (result.kind === "failed") {
+    res.status(502).json({ error: result.error });
+    return;
+  }
 
   res.json({
     message: "Kode OTP baru telah dikirim ke WhatsApp Anda",
     phone,
+    resendAvailableAt: result.resendAvailableAt,
   });
 });
 
@@ -299,6 +338,8 @@ function isOjolOrderType(s: string): boolean { return OJOL_ORDER_TYPES.includes(
 // Radius maksimal (km) antara titik jemput order dan lokasi mitra agar order bisa
 // disebar/diterima. Mengunci order ke wilayahnya: mitra luar kota tidak kebagian.
 const ORDER_RADIUS_KM = 25;
+// Mitra hanya ditawari order jika lokasi GPS diperbarui dalam 2 menit terakhir.
+const MAX_MITRA_LOCATION_AGE_MS = 2 * 60 * 1000;
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -467,12 +508,30 @@ router.post("/orders", (req, res, next) => {
     penggunaPhotoPath,
   }).returning({ id: ordersTable.id, orderNo: ordersTable.orderNo });
 
+  scheduleUnassignedOrderExpiry(order.id);
+
+  await recordOrderActivity({
+    orderId: order.id,
+    actorId: penggunaId,
+    actorRole: "pengguna",
+    action: "order_created",
+    toValue: "pending",
+    message: "Pengguna membuat pesanan",
+    metadata: { serviceType: svcType, orderNo: order.orderNo },
+  });
+
   // Notify only available (online + no active order) mitra of this service type
   try {
     const [pengguna] = await db.select({ name: usersTable.name, profilePhotoPath: usersTable.profilePhotoPath }).from(usersTable).where(eq(usersTable.id, penggunaId)).limit(1);
 
     // Get all online mitra for this service type
-    const onlineMitra = await db.select({ userId: mitraLocationsTable.userId, lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng })
+    const onlineMitra = await db.select({
+      userId: mitraLocationsTable.userId,
+      lat: mitraLocationsTable.lat,
+      lng: mitraLocationsTable.lng,
+      serviceType: mitraLocationsTable.serviceType,
+      locationUpdatedAt: mitraLocationsTable.locationUpdatedAt,
+    })
       .from(mitraLocationsTable)
       .where(and(
         eq(mitraLocationsTable.isOnline, true),
@@ -490,11 +549,27 @@ router.post("/orders", (req, res, next) => {
       ));
     const busyIds = new Set(busyMitra.map(b => b.mitraId));
 
+    const locationCheckAt = Date.now();
     const availableMitra = onlineMitra.filter(m => {
       if (m.userId === null || busyIds.has(m.userId)) return false;
-      // Kunci wilayah: hanya mitra dalam radius dari titik jemput yang menerima order.
-      // Jika koordinat tidak lengkap, jangan blokir (fallback ke perilaku lama).
-      if (pLat == null || pLng == null || m.lat == null || m.lng == null) return true;
+
+      const mitraServiceKey = (m.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+      const isOnDemandMitra = mitraServiceKey !== "travel" && mitraServiceKey !== "rental";
+
+      if (isOnDemandMitra) {
+        // Jangan tawarkan order on-demand memakai lokasi yang sudah usang atau tidak valid.
+        const locationAgeMs = m.locationUpdatedAt
+          ? locationCheckAt - m.locationUpdatedAt.getTime()
+          : Number.POSITIVE_INFINITY;
+        if (!Number.isFinite(locationAgeMs) || locationAgeMs < 0 ||
+            locationAgeMs > MAX_MITRA_LOCATION_AGE_MS) return false;
+        if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) ||
+            m.lat < -90 || m.lat > 90 || m.lng < -180 || m.lng > 180 ||
+            (m.lat === 0 && m.lng === 0)) return false;
+      }
+
+      // Kunci wilayah tetap mengikuti aturan radius sebelumnya.
+      if (pLat == null || pLng == null) return true;
       return haversineKm(pLat, pLng, m.lat, m.lng) <= ORDER_RADIUS_KM;
     });
 
@@ -584,17 +659,36 @@ router.get("/orders/:id", async (req, res) => {
   // If accepted, fetch mitra info
   let mitraInfo = null;
   if (order.mitraId) {
-    const [mitraUser] = await db.select({ name: usersTable.name, profilePhotoPath: usersTable.profilePhotoPath })
+    const [mitraUser] = await db.select({ name: usersTable.name, email: usersTable.email, profilePhotoPath: usersTable.profilePhotoPath })
       .from(usersTable).where(eq(usersTable.id, order.mitraId));
     const [mitraLoc] = await db.select({ lat: mitraLocationsTable.lat, lng: mitraLocationsTable.lng, speedKmh: mitraLocationsTable.speedKmh, serviceType: mitraLocationsTable.serviceType })
       .from(mitraLocationsTable).where(eq(mitraLocationsTable.userId, order.mitraId));
     const [stats] = await db.select({ rating: avg(ordersTable.rating), totalOrders: count(ordersTable.id) })
       .from(ordersTable).where(and(eq(ordersTable.mitraId, order.mitraId), eq(ordersTable.status, "done")));
 
+    let vehicleDetails: Record<string, string | null> = {};
+    const orderUsesMotorOrCar = order.serviceType === "gocar" || ["goride", "gosend", "goshop", "gofood"].includes(normSvc(order.serviceType));
+    if (orderUsesMotorOrCar && mitraUser?.email) {
+      const [mitraApplication] = await db.select({ details: mitraApplicationsTable.details })
+        .from(mitraApplicationsTable)
+        .where(eq(mitraApplicationsTable.email, mitraUser.email))
+        .limit(1);
+      const details = (mitraApplication?.details ?? {}) as Record<string, unknown>;
+      vehicleDetails = {
+        vehicleType: typeof details.vehicleType === "string" ? details.vehicleType : null,
+        vehicleBrand: typeof details.vehicleBrand === "string" ? details.vehicleBrand : null,
+        vehicleModel: typeof details.vehicleModel === "string" ? details.vehicleModel : null,
+        vehicleColor: typeof details.vehicleColor === "string" ? details.vehicleColor : null,
+        plateNumber: typeof details.plateNumber === "string" ? details.plateNumber : null,
+        vehiclePhotoPath: typeof details.vehiclePhotoPath === "string" ? details.vehiclePhotoPath : null,
+      };
+    }
+
     mitraInfo = {
       id: order.mitraId,
       name: mitraUser?.name ?? "",
       profilePhotoPath: mitraUser?.profilePhotoPath ?? null,
+      ...vehicleDetails,
       lat: mitraLoc?.lat ?? 0,
       lng: mitraLoc?.lng ?? 0,
       speedKmh: mitraLoc?.speedKmh ?? 0,
@@ -718,6 +812,16 @@ router.patch("/orders/:id/confirm", async (req, res) => {
 
   if (!order) { res.status(404).json({ error: "Order tidak ditemukan" }); return; }
 
+  await recordOrderActivity({
+    orderId,
+    actorId: penggunaId,
+    actorRole: "pengguna",
+    action: "user_confirmed_order",
+    fromValue: "belum dikonfirmasi",
+    toValue: "dikonfirmasi",
+    message: "Pengguna mengonfirmasi pesanan dan memanggil mitra",
+  });
+
   try {
     if (order.mitraId) {
       io?.to(`user:${order.mitraId}`).emit("order:confirmed", { orderId });
@@ -811,6 +915,19 @@ router.post("/orders/:id/confirm-payment", async (req, res) => {
     .where(eq(ordersTable.id, orderId))
     .returning({ mitraId: ordersTable.mitraId, penggunaId: ordersTable.penggunaId });
 
+  if (updated) {
+    await recordOrderActivity({
+      orderId,
+      actorId: penggunaId,
+      actorRole: "pengguna",
+      action: "payment_confirmed_by_pengguna",
+      fromValue: "belum dikonfirmasi",
+      toValue: "dikonfirmasi",
+      message: "Pengguna mengonfirmasi pembayaran",
+      metadata: { paymentMethod, discount, finalTotal },
+    });
+  }
+
   // Notifikasi mitra: konsumen sudah konfirmasi bayar — mitra yang klik selesai
   if (updated?.mitraId) {
     io?.to(`user:${updated.mitraId}`).emit("order:payment_confirmed", {
@@ -851,6 +968,16 @@ router.post("/orders/:id/review", async (req, res) => {
   await db.update(ordersTable)
     .set({ rating, reviewComment: comment?.trim() || null, updatedAt: new Date() })
     .where(eq(ordersTable.id, orderId));
+
+  await recordOrderActivity({
+    orderId,
+    actorId: penggunaId,
+    actorRole: "pengguna",
+    action: "review_submitted",
+    toValue: String(rating),
+    message: "Pengguna mengirim penilaian",
+    metadata: { rating, comment: comment?.trim() || null },
+  });
 
   // Notify mitra bahwa ada rating baru
   const [order] = await db.select({ mitraId: ordersTable.mitraId }).from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
@@ -905,6 +1032,34 @@ router.get("/orders/:id/receipt", async (req, res) => {
 
 // DELETE /api/pengguna/orders/:id — batalkan order
 // GET /api/pengguna/order-history — riwayat order selesai & dibatalkan milik pengguna
+router.get("/chat-history", async (req, res) => {
+  const penggunaId = getPenggunaId(req);
+  if (!penggunaId) { res.status(401).json({ error: "Belum login" }); return; }
+
+  const mitraUsers = aliasedTable(usersTable, "chat_mitra_users");
+  const conversations = await db.select({
+    id: ordersTable.id,
+    orderNo: ordersTable.orderNo,
+    serviceType: ordersTable.serviceType,
+    vehicleModel: ordersTable.vehicleModel,
+    createdAt: ordersTable.createdAt,
+    status: ordersTable.status,
+    mitraName: mitraUsers.name,
+    lastMessage: sql<string | null>`(select cm.message from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`,
+    lastAt: sql<string | null>`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`,
+  }).from(ordersTable)
+    .leftJoin(mitraUsers, eq(ordersTable.mitraId, mitraUsers.id))
+    .where(and(
+      eq(ordersTable.penggunaId, penggunaId),
+      inArray(ordersTable.status, ["done", "cancelled", "rejected"]),
+      sql`exists (select 1 from chat_messages cm where cm.order_id = ${ordersTable.id})`,
+    ))
+    .orderBy(desc(sql`(select cm.created_at from chat_messages cm where cm.order_id = ${ordersTable.id} order by cm.created_at desc limit 1)`))
+    .limit(50);
+
+  res.json({ conversations });
+});
+
 router.get("/order-history", async (req, res) => {
   const penggunaId = getPenggunaId(req);
   if (!penggunaId) { res.status(401).json({ error: "Belum login" }); return; }
@@ -930,7 +1085,7 @@ router.get("/order-history", async (req, res) => {
     mitraName: mitraUsers.name,
   }).from(ordersTable)
     .leftJoin(mitraUsers, eq(ordersTable.mitraId, mitraUsers.id))
-    .where(and(eq(ordersTable.penggunaId, penggunaId), inArray(ordersTable.status, ["done", "cancelled"])))
+    .where(and(eq(ordersTable.penggunaId, penggunaId), inArray(ordersTable.status, ["done", "cancelled", "rejected"])))
     .orderBy(desc(ordersTable.createdAt))
     .limit(30);
 
@@ -959,6 +1114,17 @@ router.delete("/orders/:id", async (req, res) => {
     .returning({ id: ordersTable.id, mitraId: ordersTable.mitraId, serviceType: ordersTable.serviceType });
 
   if (cancelled) {
+    await recordOrderActivity({
+      orderId: cancelled.id,
+      actorId: penggunaId,
+      actorRole: "pengguna",
+      action: "order_cancelled",
+      fromValue: "aktif",
+      toValue: "cancelled",
+      message: "Pengguna membatalkan pesanan",
+      metadata: { cancelReason: cancelReason ?? null },
+    });
+
     try {
       io?.to(`order:${cancelled.id}`).emit("order:cancelled", { orderId: cancelled.id, canceledBy: "pengguna", cancelReason });
       if (cancelled.mitraId) {
@@ -1359,9 +1525,10 @@ router.post("/chat/:orderId", async (req, res) => {
   const { message } = req.body;
   if (isNaN(orderId) || !message?.trim()) { res.status(400).json({ error: "Data tidak valid" }); return; }
 
-  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId })
+  const [order] = await db.select({ penggunaId: ordersTable.penggunaId, mitraId: ordersTable.mitraId, status: ordersTable.status })
     .from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
   if (!order || order.penggunaId !== penggunaId) { res.status(403).json({ error: "Akses ditolak" }); return; }
+  if (["done", "cancelled", "rejected"].includes(String(order.status))) { res.status(409).json({ error: "Pesanan sudah selesai, ditolak, atau dibatalkan. Chat hanya dapat dibaca." }); return; }
 
   const [msg] = await db.insert(chatMessagesTable).values({
     orderId, senderId: penggunaId, senderRole: "pengguna", message: message.trim(),

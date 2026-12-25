@@ -74,3 +74,207 @@ input, textarea, select {
   font-family: 'Inter', sans-serif;
   font-size: 16px;
 }
+
+
+/* RIDE user dark theme — preference is controlled from the Pengguna > Akun menu. */
+html[data-ride-user-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-ride-user-theme="dark"] body,
+html[data-ride-user-theme="dark"] #root {
+  background: #0b1724;
+  color: #e8eef5;
+}
+
+/* Convert neutral/light card surfaces while preserving branded gradients and semantic status colors. */
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(255, 255, 255)"],
+html[data-ride-user-theme="dark"] #root [style*="background-color: rgb(255, 255, 255)"],
+html[data-ride-user-theme="dark"] #root [style*="background: #fff"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(248, 250, 252)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(249, 252, 253)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(247, 251, 252)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(247, 250, 251)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(245, 248, 250)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(232, 241, 243)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(237, 243, 245)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(244, 248, 250)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(248, 251, 252)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(234, 242, 244)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(244, 247, 248)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(240, 244, 248)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(238, 241, 243)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(241, 245, 249)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(248, 249, 250)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(247, 249, 252)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(240, 250, 247)"],
+html[data-ride-user-theme="dark"] #root [style*="background: rgb(240, 244, 248)"] {
+  background-color: #17283a !important;
+}
+
+/* Improve contrast for text that was designed for white surfaces. */
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(26, 42, 58)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #1a2a3a"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(23, 50, 71)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #173247"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(22, 50, 71)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #163247"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(65, 84, 102)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #415466"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(74, 85, 104)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #4a5568"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(74, 90, 106)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #4a5a6a"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(49, 83, 102)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #315366"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(22, 50, 71)"] {
+  color: #e4edf6 !important;
+}
+
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(122, 138, 154)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #7a8a9a"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(113, 131, 148)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #718394"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(154, 165, 180)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #9aa5b4"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(176, 190, 197)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #b0bec5"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(96, 116, 135)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #607487"],
+html[data-ride-user-theme="dark"] #root [style*="color: rgb(82, 107, 122)"],
+html[data-ride-user-theme="dark"] #root [style*="color: #526b7a"] {
+  color: #aebdcb !important;
+}
+
+/* Softer separators on dark surfaces. */
+html[data-ride-user-theme="dark"] #root [style*="#e0e8f0"],
+html[data-ride-user-theme="dark"] #root [style*="#e0e8ef"],
+html[data-ride-user-theme="dark"] #root [style*="#e8ecf0"],
+html[data-ride-user-theme="dark"] #root [style*="#f0f4f8"],
+html[data-ride-user-theme="dark"] #root [style*="#dce5e8"] {
+  border-color: #34495e !important;
+}
+
+/* Form controls remain readable in dark mode. */
+html[data-ride-user-theme="dark"] #root input:not([type="checkbox"]):not([type="radio"]),
+html[data-ride-user-theme="dark"] #root textarea,
+html[data-ride-user-theme="dark"] #root select {
+  background-color: #142638 !important;
+  color: #e8eef5 !important;
+  border-color: #3a5065 !important;
+}
+
+html[data-ride-user-theme="dark"] #root input::placeholder,
+html[data-ride-user-theme="dark"] #root textarea::placeholder {
+  color: #91a4b7 !important;
+}
+
+html[data-ride-user-theme="dark"] #root .bg-white {
+  background-color: #17283a !important;
+}
+
+html[data-ride-user-theme="dark"] #root .text-slate-900,
+html[data-ride-user-theme="dark"] #root .text-gray-900,
+html[data-ride-user-theme="dark"] #root .text-slate-800,
+html[data-ride-user-theme="dark"] #root .text-gray-800 {
+  color: #e4edf6 !important;
+}
+
+/* Darken map tiles gently without inverting photos, avatars, or map labels. */
+html[data-ride-user-theme="dark"] #root .leaflet-tile {
+  filter: brightness(0.78) saturate(0.82);
+}
+
+.ride-theme-preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 1px solid #e8ecf0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.ride-theme-preference-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ride-theme-preference-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  background: #eef4f8;
+  font-size: 21px;
+}
+
+.ride-theme-preference-title {
+  color: #1a2a3a;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ride-theme-preference-description {
+  margin-top: 3px;
+  color: #7a8a9a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.ride-theme-switch {
+  display: flex;
+  align-items: center;
+  width: 48px;
+  height: 28px;
+  flex: 0 0 auto;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: #cbd5df;
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+
+.ride-theme-switch.is-on {
+  background: #1a7a6a;
+}
+
+.ride-theme-switch-thumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transform: translateX(0);
+  transition: transform 180ms ease;
+}
+
+.ride-theme-switch.is-on .ride-theme-switch-thumb {
+  transform: translateX(20px);
+}
+
+html[data-ride-user-theme="dark"] .ride-theme-preference {
+  border-color: #34495e;
+  background: #17283a;
+}
+
+html[data-ride-user-theme="dark"] .ride-theme-preference-title {
+  color: #e4edf6;
+}
+
+html[data-ride-user-theme="dark"] .ride-theme-preference-description {
+  color: #aebdcb;
+}
+
+html[data-ride-user-theme="dark"] .ride-theme-preference-icon {
+  background: #253b50;
+}

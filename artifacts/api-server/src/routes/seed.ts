@@ -363,7 +363,7 @@ router.post("/admin", async (_req, res) => {
     { key: "call_fee_inspeksi_per_km", value: "3000", label: "Inspeksi — Per Km Lebih (Rp)" },
     { key: "call_fee_towing_base", value: "75000", label: "Towing — Biaya Dasar (Rp)" },
     { key: "call_fee_towing_per_km", value: "8000", label: "Towing — Per Km Lebih (Rp)" },
-    // Mobil (gocar): flat nasional, selisih ~Rp1.000-1.200 lebih murah dari Maxim Car.
+    // Mobil (gocar): tarif fallback; Samarinda/Balikpapan memakai acuan Maxim jika sudah terverifikasi.
     { key: "call_fee_gocar_base", value: "9150", label: "Ride Mobil — Biaya Awal (Rp)" },
     { key: "call_fee_gocar_per_km", value: "4290", label: "Ride Mobil — Per Km (Rp)" },
     // Kurir motor (goride/gosend/goshop/gofood) — tarif per zona (batas bawah Kemenhub).
@@ -374,8 +374,7 @@ router.post("/admin", async (_req, res) => {
     { key: "motor_zone3_base", value: "9150", label: "Zona III — Tarif Minimum s/d 4 km (Rp)" },
     { key: "motor_zone3_per_km", value: "2750", label: "Zona III — Per Km berikutnya (Rp)" },
     { key: "motor_free_km", value: "4", label: "Kurir Motor — KM tercakup tarif minimum" },
-    // RIDE Kirim (gosend): tarif zona sendiri, sengaja lebih murah daripada tarif motor lain —
-    // target ~Rp1.100 lebih MAHAL dari Maxim Delivery (instruksi pemilik 12/07/2026).
+    // RIDE Kirim (gosend): tarif zona fallback; acuan Maxim Bike Delivery digunakan jika sudah terverifikasi.
     { key: "kirim_zone1_base", value: "9000", label: "RIDE Kirim — Zona I — Tarif Minimum s/d 4 km (Rp)" },
     { key: "kirim_zone1_per_km", value: "1500", label: "RIDE Kirim — Zona I — Per Km berikutnya (Rp)" },
     { key: "kirim_zone2_base", value: "10000", label: "RIDE Kirim — Zona II (Jabodetabek) — Tarif Minimum s/d 4 km (Rp)" },
@@ -383,8 +382,7 @@ router.post("/admin", async (_req, res) => {
     { key: "kirim_zone3_base", value: "9000", label: "RIDE Kirim — Zona III — Tarif Minimum s/d 4 km (Rp)" },
     { key: "kirim_zone3_per_km", value: "2000", label: "RIDE Kirim — Zona III — Per Km berikutnya (Rp)" },
     { key: "kirim_free_km", value: "4", label: "RIDE Kirim — KM tercakup tarif minimum" },
-    // RIDE Belanja (goshop): tarif zona sendiri, sengaja lebih murah daripada tarif motor lain —
-    // target ~Rp900 lebih MAHAL dari Maxim Delivery (instruksi pemilik 12/07/2026).
+    // RIDE Belanja (goshop): tarif zona fallback; acuan Maxim Food&Shop digunakan jika sudah terverifikasi.
     { key: "belanja_zone1_base", value: "9000", label: "RIDE Belanja — Zona I — Tarif Minimum s/d 4 km (Rp)" },
     { key: "belanja_zone1_per_km", value: "1500", label: "RIDE Belanja — Zona I — Per Km berikutnya (Rp)" },
     { key: "belanja_zone2_base", value: "10000", label: "RIDE Belanja — Zona II (Jabodetabek) — Tarif Minimum s/d 4 km (Rp)" },
@@ -392,8 +390,7 @@ router.post("/admin", async (_req, res) => {
     { key: "belanja_zone3_base", value: "9000", label: "RIDE Belanja — Zona III — Tarif Minimum s/d 4 km (Rp)" },
     { key: "belanja_zone3_per_km", value: "2000", label: "RIDE Belanja — Zona III — Per Km berikutnya (Rp)" },
     { key: "belanja_free_km", value: "4", label: "RIDE Belanja — KM tercakup tarif minimum" },
-    // RIDE Makan (gofood): tarif zona sendiri — target ~Rp1.000 lebih MAHAL dari Maxim Delivery
-    // (instruksi pemilik 12/07/2026).
+    // RIDE Makan (gofood): tarif zona fallback; acuan Maxim Food&Shop digunakan jika sudah terverifikasi.
     { key: "food_zone1_base", value: "11700", label: "RIDE Makan — Zona I — Tarif Minimum s/d 4 km (Rp)" },
     { key: "food_zone1_per_km", value: "1500", label: "RIDE Makan — Zona I — Per Km berikutnya (Rp)" },
     { key: "food_zone2_base", value: "12900", label: "RIDE Makan — Zona II (Jabodetabek) — Tarif Minimum s/d 4 km (Rp)" },
@@ -402,10 +399,25 @@ router.post("/admin", async (_req, res) => {
     { key: "food_zone3_per_km", value: "2000", label: "RIDE Makan — Zona III — Per Km berikutnya (Rp)" },
     { key: "food_free_km", value: "4", label: "RIDE Makan — KM tercakup tarif minimum" },
     { key: "call_fee_free_km", value: "3", label: "Jarak Gratis Jasa Panggilan (km)" },
-    { key: "biaya_layanan_admin", value: "2000", label: "Biaya Layanan & Admin (Rp)" },
-    { key: "platform_fee_pct", value: "15", label: "Platform Fee Jasa Panggilan (%)" },
-    { key: "platform_fee_pct_trip", value: "5", label: "Platform Fee Layanan Trip (%)" },
+    { key: "biaya_layanan_admin", value: "2000", label: "Biaya Layanan Jasa Panggilan & Rental (Rp)" },
+    { key: "biaya_layanan_admin_trip", value: "1000", label: "Biaya Layanan Ride Mobil/Ojol/Makan/Kirim/Belanja (Rp)" },
+    { key: "platform_fee_pct", value: "5", label: "Platform Fee Layanan Umum (%)" },
+    { key: "platform_fee_pct_trip", value: "3", label: "Platform Fee Layanan Trip (%)" },
+    { key: "platform_fee_pct_rental", value: "15", label: "Platform Fee RIDE Rental (%)" },
     { key: "belanja_max_talangan", value: "500000", label: "Belanja — Batas Maksimal Talangan (Rp)" },
+    ...(["samarinda", "balikpapan"] as const).flatMap(city =>
+      (["goride", "gocar"] as const).flatMap(service => {
+        const cityLabel = city === "samarinda" ? "Samarinda" : "Balikpapan";
+        const vehicleLabel = service === "goride"
+          ? "Maxim Bike — Ojek, Kirim, Belanja & Makan"
+          : "Maxim Car — Mobil";
+        const title = `${cityLabel} — ${vehicleLabel}`;
+        return [
+          { key: `market_total_${city}_${service}_base`, value: "0", label: `${title} — target total tarif 0–4 km (Rp; biaya layanan RIDE Rp1.000 sudah termasuk)` },
+          { key: `market_total_${city}_${service}_per_km`, value: "0", label: `${title} — tambahan tarif per km setelah 4 km (Rp)` },
+        ];
+      })
+    ),
   ];
   for (const s of settings) {
     await db.insert(systemSettingsTable).values(s).onConflictDoNothing();

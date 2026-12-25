@@ -10,6 +10,8 @@ export const mitraLocationsTable = pgTable("mitra_locations", {
   isOnline: boolean("is_online").default(false).notNull(),
   serviceType: text("service_type"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  // Timestamp of the last real GPS coordinate update; kept separate from online-status changes.
+  locationUpdatedAt: timestamp("location_updated_at"),
 });
 
 export type MitraLocation = typeof mitraLocationsTable.$inferSelect;

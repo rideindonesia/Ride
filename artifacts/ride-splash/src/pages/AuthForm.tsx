@@ -46,8 +46,21 @@ export default function AuthForm({ mode }: AuthFormPageProps) {
         }, 300);
       },
       onError: (err: unknown) => {
-        const e = err as { response?: { data?: { error?: string } } };
-        setError(e?.response?.data?.error ?? (isMerchant ? "Email atau password salah" : "Nomor HP atau password salah"));
+        // customFetch throws ApiError with the JSON response payload in its data
+        // property, not Axios-style response.data. Preserve the usual
+        // invalid-credentials copy, but show the special mitra status message.
+        const e = err as {
+          data?: { error?: string } | null;
+          response?: { data?: { error?: string } };
+        };
+        const apiMessage = e?.data?.error ?? e?.response?.data?.error;
+        const isMitraApplicationStatus = role === "mitra" && !!apiMessage && (
+          apiMessage.includes("masih dalam proses review") ||
+          apiMessage.includes("pendaftaran Anda belum dapat disetujui")
+        );
+        setError(isMitraApplicationStatus
+          ? apiMessage!
+          : (isMerchant ? "Email atau password salah" : "Nomor HP atau password salah"));
       },
     },
   });

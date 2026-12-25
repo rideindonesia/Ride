@@ -1,7 +1,7 @@
 name: RIDE Travel and Rental build
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/dedicated-travel-rental-onboarding]
   push:
     branches: [feat/rute-travel-integration]
   workflow_dispatch:
@@ -15,9 +15,8 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
-      - name: Build user application
-        run: PORT=3000 BASE_PATH=/ pnpm --filter @workspace/ride-splash run build
-      - name: Build admin application
-        run: PORT=3000 BASE_PATH=/admin/ pnpm --filter @workspace/ride-admin run build
-      - name: Build API server
-        run: pnpm --filter @workspace/api-server run build
+      # The workspace's strict typecheck currently reports pre-existing issues in
+      # admin/auth/travel routes. Release gate uses the exact production bundle path
+      # used by Railway so that all deployed applications and the API are built.
+      - name: Build production bundles for Railway
+        run: pnpm run build:railway

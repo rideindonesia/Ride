@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords } from "../utils/pricing";
+import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords, BIAYA_LAYANAN_TRIP } from "../utils/pricing";
 import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { ServiceExperienceBanner } from "@/components/ServiceExperience";
 import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/socket";
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -91,6 +92,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const meta = SVC_META[svc];
   const [, navigate] = useLocation();
   const [step, setStep] = useState(meta.skipDetail ? 2 : 1);
+  const [, setPricingVersion] = useState(0);
 
   // Step 1 — svc-specific detail
   const [description, setDescription] = useState("");
@@ -125,6 +127,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
     id: number; name: string; lat: number; lng: number; serviceType: string;
     rating: number | null; totalOrders: number; dist: number; callFee: number; etaMin: number;
     photo: string | null;
+    vehicleType?: string | null; vehicleBrand?: string | null; vehicleModel?: string | null;
+    vehicleColor?: string | null; plateNumber?: string | null; vehiclePhotoPath?: string | null;
   };
   const [orderId, setOrderId] = useState<number | null>(null);
   const [orderNo, setOrderNo] = useState("");
@@ -184,7 +188,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const tripDistKm = routeDistKm ?? haversineKm;
   // Zona tarif kurir motor berdasarkan titik jemput (goride/gosend/goshop; gocar & lainnya abaikan zona).
   const fareZone = zoneFromCoords(pickupLat, pickupLng);
-  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone) : null;
+  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone, pickupLat, pickupLng) : null;
 
   const canNext1 = meta.needRecipient
     ? (recipientName.trim() && recipientPhone.trim() && itemNote.trim())
@@ -194,7 +198,13 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const canNext2 = pickupLat != null && pickupLng != null && destLat != null && destLng != null && pickupAddress && destAddress;
 
   // Load tarif dinamis dari DB
-  useEffect(() => { loadTarif(BASE); }, []);
+  useEffect(() => {
+    let active = true;
+    void loadTarif(BASE).finally(() => {
+      if (active) setPricingVersion(version => version + 1);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Identify socket as pengguna on mount
   useEffect(() => {
@@ -247,6 +257,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee: data.totalAmount ?? 0,
           etaMin,
           photo: data.mitra.profilePhotoPath ?? null,
+          vehicleType: data.mitra.vehicleType ?? null,
+          vehicleBrand: data.mitra.vehicleBrand ?? null,
+          vehicleModel: data.mitra.vehicleModel ?? null,
+          vehicleColor: data.mitra.vehicleColor ?? null,
+          plateNumber: data.mitra.plateNumber ?? null,
+          vehiclePhotoPath: data.mitra.vehiclePhotoPath ?? null,
         });
         setMitraConfirmed(true);
         if (data.trackingPhase === "selesai") {
@@ -509,7 +525,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
         const mitraLat = od.mitra.lat ?? 0;
         const mitraLng = od.mitra.lng ?? 0;
         const dist = calcDist(lat, lng, mitraLat, mitraLng);
-        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone);
+        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone, pickupLat, pickupLng);
         const etaMin = Math.ceil(calcEtaSecsLive(dist, od.mitra.speedKmh) / 60);
         setAcceptedMitra({
           id: od.mitra.id,
@@ -523,6 +539,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee,
           etaMin,
           photo: od.mitra.profilePhotoPath ?? null,
+          vehicleType: od.mitra.vehicleType ?? null,
+          vehicleBrand: od.mitra.vehicleBrand ?? null,
+          vehicleModel: od.mitra.vehicleModel ?? null,
+          vehicleColor: od.mitra.vehicleColor ?? null,
+          plateNumber: od.mitra.plateNumber ?? null,
+          vehiclePhotoPath: od.mitra.vehiclePhotoPath ?? null,
         });
         setOrderStatus("accepted");
       } else if (od.status === "cancelled") {
@@ -764,8 +786,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden" }}>
 
       {/* Header */}
-      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 0", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 13 }}>
           {step !== 3 && (
             <button
               onClick={() => {
@@ -773,11 +795,11 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 if (step === 2) { if (meta.skipDetail) { navigate("/dashboard/pengguna"); } else { setStep(1); } return; }
                 navigate("/dashboard/pengguna");
               }}
-              style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
-            >&lt;-</button>
+              style={{ width: 46, height: 46, borderRadius: 15, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 28, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
+            >←</button>
           )}
           <div>
-            <div style={{ color: "#fff", fontSize: 17, fontWeight: 700 }}>{meta.emoji} {meta.title}</div>
+            <div style={{ color: "#fff", fontSize: 19, fontWeight: 900 }}>{meta.emoji} {meta.title}</div>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, marginTop: 2 }}>{meta.sub}</div>
           </div>
         </div>
@@ -788,7 +810,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {step === 1 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "22px 16px" }}>
+            <ServiceExperienceBanner service={svc} />
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 20 }}>{meta.step1Title}</div>
 
               {meta.needRecipient && (
@@ -830,7 +853,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {step === 2 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "20px 14px" }}>
+            {(svc === "goride" || svc === "gocar") && <ServiceExperienceBanner service={svc} />}
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 14px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 16 }}>🗺️ Pilih Rute</div>
 
               {/* Mode toggle */}
@@ -915,8 +939,10 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
               {tripDistKm != null && estFee != null && (
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: "#f0faf7", borderRadius: 14, marginBottom: 16, border: "1.5px solid #b6e6d7" }}>
                   <div>
-                    <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Biaya · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Ongkos · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 11, color: "#4a5568", marginTop: 4 }}>Biaya Layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total: Rp {(estFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                   </div>
                   <span style={{ fontSize: 24 }}>{meta.emoji}</span>
                 </div>
@@ -1036,10 +1062,24 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                       </div>
                     </div>
 
+                    {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                      <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 14, background: "#f5f8fb", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                        {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700, marginBottom: 4 }}>KENDARAAN MITRA</div>
+                          <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                          {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                          {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: "flex", marginBottom: 14, borderTop: "1px solid #f0f4f8", paddingTop: 14 }}>
                       <div style={{ flex: 1, paddingRight: 14 }}>
-                        <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Biaya</div>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Ongkos</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Biaya layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Total: Rp {(acceptedMitra.callFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                       </div>
                       <div style={{ width: 1, background: "#e0e8f0", margin: "0 14px 0 0" }} />
                       <div style={{ flex: 1 }}>
@@ -1207,6 +1247,18 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 </div>
                 <button onClick={() => setChatOpen(o => !o)} style={{ padding: "8px 14px", borderRadius: 10, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>💬 Chat</button>
               </div>
+
+              {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 16, background: "#fff", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                  {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700 }}>KENDARAAN MITRA</div>
+                    <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                    {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                    {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                  </div>
+                </div>
+              )}
 
               {chatOpen && (
                 <div style={{ border: "1.5px solid #e0e8f0", borderRadius: 16, overflow: "hidden", marginBottom: 16 }}>
