@@ -1127,7 +1127,7 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
           const marketPerKm = Number(sMap[prefix + "per_km"] ?? 0);
           if (Number.isFinite(marketBase) && marketBase > 0 && Number.isFinite(marketPerKm)) {
             const marketAllIn = marketBase + Math.max(0, distKm - 4) * Math.max(0, marketPerKm);
-            callFee = Math.max(0, Math.round((marketAllIn - biayaLayananDB) / roundingUnit) * roundingUnit);
+            callFee = Math.max(0, Math.round(marketAllIn - biayaLayananDB));
           }
         }
       }
@@ -1138,8 +1138,8 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
         const extraKm = Math.max(0, distKm - 2);
         const askMin = 15200 + extraKm * 5000;
         const askMax = 15200 + extraKm * 7600;
-        callFee = Math.round(Math.max(askMin, Math.min(askMax, callFee)) / 100) * 100;
-        callFee = Math.max(askMin, Math.min(askMax, callFee));
+        callFee = Math.round(Math.max(askMin, Math.min(askMax, callFee)));
+
       }
 
       await db.update(ordersTable).set({ totalAmount: callFee }).where(eq(ordersTable.id, orderId));
