@@ -402,7 +402,7 @@ router.post("/admin", async (_req, res) => {
     { key: "food_zone3_per_km", value: "2000", label: "RIDE Makan — Zona III — Per Km berikutnya (Rp)" },
     { key: "food_free_km", value: "4", label: "RIDE Makan — KM tercakup tarif minimum" },
     { key: "call_fee_free_km", value: "3", label: "Jarak Gratis Jasa Panggilan (km)" },
-    { key: "biaya_layanan_admin", value: "2000", label: "Biaya Layanan & Admin (Rp)" },
+    { key: "biaya_layanan_admin", value: "2000", label: "Biaya Layanan Jasa Panggilan & Rental (Rp)" },\n    { key: "biaya_layanan_admin_trip", value: "1000", label: "Biaya Layanan Ride Mobil/Ojol/Makan/Kirim/Belanja (Rp)" },
     { key: "platform_fee_pct", value: "5", label: "Platform Fee Layanan Umum (%)" },
     { key: "platform_fee_pct_trip", value: "3", label: "Platform Fee Layanan Trip (%)" },
     { key: "platform_fee_pct_rental", value: "15", label: "Platform Fee RIDE Rental (%)" },
