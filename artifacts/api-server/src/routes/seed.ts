@@ -408,6 +408,15 @@ router.post("/admin", async (_req, res) => {
     { key: "platform_fee_pct_trip", value: "3", label: "Platform Fee Layanan Trip (%)" },
     { key: "platform_fee_pct_rental", value: "15", label: "Platform Fee RIDE Rental (%)" },
     { key: "belanja_max_talangan", value: "500000", label: "Belanja — Batas Maksimal Talangan (Rp)" },
+    ...(["samarinda", "balikpapan"] as const).flatMap(city =>
+      (["goride", "gocar", "gofood", "gosend", "goshop"] as const).flatMap(service => {
+        const title = `${city === "samarinda" ? "Samarinda" : "Balikpapan"} — ${service.toUpperCase()}`;
+        return [
+          { key: `market_total_${city}_${service}_base`, value: "0", label: `${title} — harga total pembanding 0–4 km (Rp; admin RIDE sudah termasuk)` },
+          { key: `market_total_${city}_${service}_per_km`, value: "0", label: `${title} — tambahan per km setelah 4 km (Rp)` },
+        ];
+      })
+    ),
   ];
   for (const s of settings) {
     await db.insert(systemSettingsTable).values(s).onConflictDoNothing();
