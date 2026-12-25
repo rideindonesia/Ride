@@ -1116,8 +1116,8 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       let callFee = Math.round(rawFee / roundingUnit) * roundingUnit;
 
       // Acuan Maxim menjadi target total yang dibayar pengguna RIDE untuk 0–4 km.
-      // Kurangi Rp1.000 dari total itu untuk memperoleh tarif jasa mitra; biaya layanan
-      // ditampilkan sebagai rincian tetapi tidak ditambahkan dua kali ke total pengguna.
+      // Nilai manual admin dipakai bila tersedia; jika 0, gunakan batas bawah resmi Kaltim
+      // agar tarif otomatis tetap aktif tanpa mengarang kutipan harga live Maxim.
       if (trip) {
         const marketCity = marketCityFromCoords(updated.pickupLat, updated.pickupLng);
         if (marketCity) {
@@ -1134,6 +1134,13 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
           if (prefix && Number.isFinite(marketBase) && marketBase > 0 && Number.isFinite(marketPerKm)) {
             const marketAllIn = marketBase + Math.max(0, distKm - 4) * Math.max(0, marketPerKm);
             callFee = Math.max(0, Math.round(marketAllIn - biayaLayananDB));
+          } else if (maximVehicle === "goride") {
+            // Zona III Kalimantan: batas bawah KP 667/2022 = Rp9.200/4 km + Rp2.300/km.
+            // Rp1.000 biaya layanan RIDE ditampilkan terpisah dari tarif jasa mitra.
+            callFee = Math.max(0, Math.round(9200 + Math.max(0, distKm - 4) * 2300));
+          } else if (maximVehicle === "gocar") {
+            // ASK Kaltim: minimum Rp15.200 sampai 2 km, lalu batas bawah Rp5.000/km.
+            callFee = Math.max(0, Math.round(15200 + Math.max(0, distKm - 2) * 5000));
           }
         }
       }
