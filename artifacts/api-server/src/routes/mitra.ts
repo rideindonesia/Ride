@@ -1057,7 +1057,7 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       const layananRaw = parseInt(sMap["biaya_layanan_admin"] ?? "2000", 10);
       // Biaya admin Rp2.000 tetap dibebankan kepada pengguna untuk semua order umum, termasuk trip.
       // Mitra menyetorkan kembali komponen admin ini kepada RIDE bersama platform fee.
-      const biayaLayananDB = Number.isFinite(layananRaw) ? Math.max(0, layananRaw) : 2000;
+      const biayaLayananDB = Number.isFinite(layananRaw) ? Math.max(0, layananRaw) : layananDefault;
 
       // Zona tarif berdasarkan titik jemput (hanya relevan untuk kurir motor/kirim/belanja/makan).
       const zone = zoneFromCoords(updated.pickupLat, updated.pickupLng);
@@ -1351,7 +1351,7 @@ router.patch("/orders/:id/payment-data", requireMitra, async (req, res) => {
   const callFee = Number(existing.totalAmount) || 0; // biaya trip atau biaya panggilan dari accept
   const layananRaw = parseInt(layananRow?.value ?? "2000", 10);
   // Admin Rp2.000 dibayar pengguna dan disetorkan mitra ke RIDE bersama platform fee.
-  const layanan = Number.isFinite(layananRaw) ? Math.max(0, layananRaw) : 2000;
+  const layanan = Number.isFinite(layananRaw) ? Math.max(0, layananRaw) : layananDefault;
   const isGofood = svcNorm === "gofood";
   // GoFood: ojol menalangi harga makanan (foodTotal, otoritatif dari saat order dibuat),
   // ditagihkan ke pengguna sebagai "biayaSparepart"; tidak ada biaya jasa.
