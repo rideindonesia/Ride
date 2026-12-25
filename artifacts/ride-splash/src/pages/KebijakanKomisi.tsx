@@ -37,7 +37,7 @@ export default function KebijakanKomisi() {
               <div style={{ background: "#f8faff", borderRadius: 12, padding: 14, fontFamily: "monospace", fontSize: 12, lineHeight: 2 }}>
                 <div>Biaya Panggilan : Rp50.000</div>
                 <div>Platform fee 5% : Rp2.500</div>
-                <div>Biaya Layanan & Admin : Rp2.000</div>
+                <div>Biaya Layanan : Rp2.000</div>
                 <div style={{ borderTop: "1px solid #dce5ef", marginTop: 6, paddingTop: 6, fontWeight: 800, color: "#b45309" }}>Total setoran ke RIDE : Rp4.500</div>
                 <div style={{ marginTop: 8 }}>Biaya jasa mitra : Rp150.000</div>
                 <div>Sparepart mitra : Rp80.000</div>
@@ -121,7 +121,7 @@ export default function KebijakanKomisi() {
                 <div>Biaya Layanan & Admin (jika tercantum): Rp2.000</div>
                 <div style={{ borderTop: "1px solid #dcfce7", marginTop: 6, paddingTop: 6, color: "#15803d", fontWeight: 800 }}>Contoh setoran: Rp47.000</div>
               </div>
-              <p style={{ marginTop: 8 }}>Contoh ini mengikuti tarif bawaan 15% dan biaya admin Rp2.000. Gunakan rincian di aplikasi apabila Admin mengubah tarif atau komponen biaya.</p>
+              <p style={{ marginTop: 8 }}>Contoh ini mengikuti tarif bawaan 15% dan biaya layanan Rental Rp2.000. Gunakan rincian di aplikasi apabila Admin mengubah tarif atau komponen biaya.</p>
             </Section>
             <Section title="3. Pembayaran dan Setoran">
               <p>Pengguna melakukan pembayaran sesuai instruksi yang tercantum pada pesanan Rental. Mitra bertanggung jawab menyetorkan fee Rental dan komponen tetap yang tercantum pada rincian transaksi melalui alur pembayaran yang disediakan RIDE.</p>
