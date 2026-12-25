@@ -1494,8 +1494,8 @@ export default function DashboardPengguna() {
             </div>
           </div>
 
-          {/* Voucher / Promo banner */}
-          {activeVouchers.length > 0 ? activeVouchers.slice(0, 3).map(v => {
+          {/* Voucher / Promo banner: hanya tampilkan voucher yang dikonfirmasi aktif oleh server. */}
+          {activeVouchers.length > 0 && activeVouchers.slice(0, 3).map(v => {
             const isPercent = v.discountType === "percent";
             const valLabel = isPercent ? `${v.discountValue}%` : `Rp ${v.discountValue.toLocaleString("id-ID")}`;
             const expiry = v.expiresAt ? new Date(v.expiresAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : null;
@@ -1515,18 +1515,7 @@ export default function DashboardPengguna() {
                 </div>
               </div>
             );
-          }) : (
-            <div style={{ borderRadius: 16, background: "linear-gradient(135deg, #ea580c 0%, #f97316 100%)", padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div style={{ color: "#fff", fontSize: 15, fontWeight: 700 }}>Diskon 10% Service Pertama! 🎁</div>
-                <div style={{ color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 4 }}>Kode: RIDE10 · Khusus pengguna baru</div>
-              </div>
-              <div style={{ background: "rgba(255,255,255,0.2)", borderRadius: 12, padding: "8px 12px", textAlign: "center", flexShrink: 0 }}>
-                <div style={{ color: "#fff", fontSize: 18, fontWeight: 900, lineHeight: 1 }}>10%</div>
-                <div style={{ color: "#fff", fontSize: 11, fontWeight: 700 }}>OFF</div>
-              </div>
-            </div>
-          )}
+          })}
 
           {/* Mitra Terdekat */}
           <div style={{ background: "#fff", borderRadius: 20, padding: 16 }}>
