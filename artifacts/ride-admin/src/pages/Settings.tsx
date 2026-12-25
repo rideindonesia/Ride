@@ -63,11 +63,8 @@ const MAXIM_CITIES = [
   { key: "balikpapan", label: "Balikpapan" },
 ];
 const MAXIM_SERVICES = [
-  { key: "goride", label: "RIDE Ojek" },
-  { key: "gocar", label: "RIDE Mobil" },
-  { key: "gofood", label: "RIDE Makan" },
-  { key: "gosend", label: "RIDE Kirim" },
-  { key: "goshop", label: "RIDE Belanja" },
+  { key: "goride", label: "Maxim Bike — Ojek, Kirim, Belanja & Makan" },
+  { key: "gocar", label: "Maxim Car — Mobil" },
 ];
 const MAXIM_SETTING_KEYS: string[] = [];
 for (const city of MAXIM_CITIES) {
@@ -95,7 +92,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "Ride Motor per Zona (Ojek)",
+    label: "Tarif Dasar Motor (fallback jika acuan Maxim belum diisi)",
     keys: [
       "motor_zone1_base", "motor_zone1_per_km",
       "motor_zone2_base", "motor_zone2_per_km",
@@ -104,7 +101,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "RIDE Kirim per Zona (tarif terpisah dari Ride Motor)",
+    label: "Tarif Dasar Kirim (fallback jika acuan Maxim belum diisi)",
     keys: [
       "kirim_zone1_base", "kirim_zone1_per_km",
       "kirim_zone2_base", "kirim_zone2_per_km",
@@ -113,7 +110,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "RIDE Belanja per Zona (tarif terpisah dari Ride Motor)",
+    label: "Tarif Dasar Belanja (fallback jika acuan Maxim belum diisi)",
     keys: [
       "belanja_zone1_base", "belanja_zone1_per_km",
       "belanja_zone2_base", "belanja_zone2_per_km",
@@ -122,7 +119,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "RIDE Makan per Zona (tarif terpisah dari Ride Motor)",
+    label: "Tarif Dasar Makan (fallback jika acuan Maxim belum diisi)",
     keys: [
       "food_zone1_base", "food_zone1_per_km",
       "food_zone2_base", "food_zone2_per_km",

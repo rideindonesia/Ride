@@ -1121,10 +1121,17 @@ router.patch("/orders/:id/accept", requireMitra, async (req, res) => {
       if (trip) {
         const marketCity = marketCityFromCoords(updated.pickupLat, updated.pickupLng);
         if (marketCity) {
-          const prefix = `market_total_${marketCity}_${svcKey}_`;
-          const marketBase = Number(sMap[prefix + "base"]);
-          const marketPerKm = Number(sMap[prefix + "per_km"] ?? 0);
-          if (Number.isFinite(marketBase) && marketBase > 0 && Number.isFinite(marketPerKm)) {
+          // Maxim Bike adalah satu acuan untuk goride, gosend, goshop dan gofood.
+          // Maxim Car khusus untuk gocar.
+          const maximVehicle = svcKey === "gocar"
+            ? "gocar"
+            : ["goride", "gosend", "goshop", "gofood"].includes(svcKey)
+              ? "goride"
+              : null;
+          const prefix = maximVehicle ? `market_total_${marketCity}_${maximVehicle}_` : null;
+          const marketBase = prefix ? Number(sMap[prefix + "base"]) : 0;
+          const marketPerKm = prefix ? Number(sMap[prefix + "per_km"] ?? 0) : 0;
+          if (prefix && Number.isFinite(marketBase) && marketBase > 0 && Number.isFinite(marketPerKm)) {
             const marketAllIn = marketBase + Math.max(0, distKm - 4) * Math.max(0, marketPerKm);
             callFee = Math.max(0, Math.round(marketAllIn - biayaLayananDB));
           }

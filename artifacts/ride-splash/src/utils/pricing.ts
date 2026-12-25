@@ -95,7 +95,7 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
 }
 
 const MAXIM_CITY_KEYS = ["samarinda", "balikpapan"] as const;
-const MAXIM_SERVICE_KEYS = ["goride", "gocar", "gofood", "gosend", "goshop"] as const;
+const MAXIM_SERVICE_KEYS = ["goride", "gocar"] as const;
 // Nama key market_total_* dipertahankan agar tidak memutus kompatibilitas pengaturan tersimpan;
 // nilai di dalamnya sekarang khusus menjadi acuan tarif Maxim.
 const MAXIM_FREE_KM = 4;
@@ -113,7 +113,17 @@ export function marketCityFromCoords(lat?: number | null, lng?: number | null): 
 function maximFareAsServiceFare(service: string, distanceKm: number, lat?: number | null, lng?: number | null): number | null {
   const city = marketCityFromCoords(lat, lng);
   if (!city || !TRIP_SERVICES.has(service)) return null;
-  const prefix = "market_total_" + city + "_" + service + "_";
+
+  // Maxim Bike menjadi acuan bersama untuk Ojek, Kirim, Belanja dan Makan.
+  // Maxim Car menjadi acuan khusus untuk Ride Mobil.
+  const maximVehicle = service === "gocar"
+    ? "gocar"
+    : ["goride", "gosend", "goshop", "gofood"].includes(service)
+      ? "goride"
+      : null;
+  if (!maximVehicle) return null;
+
+  const prefix = "market_total_" + city + "_" + maximVehicle + "_";
   const totalBase = MAXIM_TOTAL_SETTINGS[prefix + "base"];
   const perKm = MAXIM_TOTAL_SETTINGS[prefix + "per_km"] ?? 0;
   if (!Number.isFinite(totalBase) || totalBase <= 0) return null;
@@ -236,15 +246,15 @@ export function calcBiayaPanggilan(
   const key = serviceType.toLowerCase().replace(/[\s_-]+/g, "");
   let raw: number;
   if (KIRIM_TRIP_SERVICES.has(key)) {
-    // RIDE Kirim: tarif per zona sendiri, minimum menutup KIRIM_FREE_KM pertama.
+    // Tarif lokal ini hanya fallback jika acuan Maxim Bike belum diisi.
     const cfg = KIRIM_ZONE_CONFIG[zone] ?? KIRIM_ZONE_CONFIG[3];
     raw = cfg.base + Math.max(0, distKm - KIRIM_FREE_KM) * cfg.perKm;
   } else if (BELANJA_TRIP_SERVICES.has(key)) {
-    // RIDE Belanja: tarif per zona sendiri, minimum menutup BELANJA_FREE_KM pertama.
+    // Tarif lokal ini hanya fallback jika acuan Maxim Bike belum diisi.
     const cfg = BELANJA_ZONE_CONFIG[zone] ?? BELANJA_ZONE_CONFIG[3];
     raw = cfg.base + Math.max(0, distKm - BELANJA_FREE_KM) * cfg.perKm;
   } else if (FOOD_TRIP_SERVICES.has(key)) {
-    // RIDE Makan: tarif per zona sendiri, minimum menutup FOOD_FREE_KM pertama.
+    // Tarif lokal ini hanya fallback jika acuan Maxim Bike belum diisi.
     const cfg = FOOD_ZONE_CONFIG[zone] ?? FOOD_ZONE_CONFIG[3];
     raw = cfg.base + Math.max(0, distKm - FOOD_FREE_KM) * cfg.perKm;
   } else if (MOTOR_TRIP_SERVICES.has(key)) {
