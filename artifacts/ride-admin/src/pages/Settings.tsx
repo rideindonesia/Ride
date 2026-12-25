@@ -235,7 +235,7 @@ export default function Settings() {
       {/* Note */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
         <p className="font-semibold mb-1">Catatan Penting</p>
-        <p>Isi kolom ini hanya dengan estimasi tarif normal Maxim untuk kota dan jenis layanan yang sama, pada rute yang sebanding; jangan gunakan harga promo sebagai tarif dasar. Nilai 0–4 km menjadi target total yang dibayar pengguna RIDE. Biaya layanan RIDE Rp1.000 diambil dari total tersebut, bukan ditambahkan lagi; komisi mitra tetap 3% dari tarif jasa mitra. Kolom tambahan per km dipakai untuk jarak di atas 4 km. Isi 0 bila tarif Maxim untuk layanan tersebut belum terverifikasi; pencocokan otomatis belum aktif untuk kolom yang masih 0.</p>
+        <p>Masukkan tarif normal Maxim yang sudah diverifikasi untuk kota dan jenis kendaraan yang sama; jangan gunakan harga promo. Nilai dasar 0–4 km adalah target total pengguna RIDE dan sudah termasuk biaya layanan RIDE Rp1.000; biaya tersebut ditampilkan terpisah dan tidak ditambahkan dua kali. Tambahan per km berlaku setelah 4 km. Bila nilai acuan Maxim masih 0, tarif otomatis tetap aktif dengan fallback batas bawah resmi Kaltim: layanan motor memakai Zona III Rp9.200 untuk 4 km pertama dan Rp2.300/km berikutnya; Ride Mobil memakai ASK Rp15.200 sampai 2 km pertama dan Rp5.000/km berikutnya. Fallback ini adalah batas bawah regulasi, bukan klaim kutipan tarif live Maxim. Komisi mitra RIDE tetap 3% dari tarif jasa mitra.</p>
       </div>
 
       {/* Admin Accounts */}
