@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords } from "../utils/pricing";
+import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords, BIAYA_LAYANAN_TRIP } from "../utils/pricing";
 import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
 import L from "leaflet";
@@ -934,8 +934,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                   <div>
                     <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Ongkos · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
                     <div style={{ fontSize: 15, fontWeight: 800, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
-                    <div style={{ fontSize: 11, color: "#4a5568", marginTop: 4 }}>Biaya Layanan & Admin: Rp 2.000</div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total: Rp {(estFee + 2000).toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 11, color: "#4a5568", marginTop: 4 }}>Biaya Layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total: Rp {(estFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                   </div>
                   <span style={{ fontSize: 24 }}>{meta.emoji}</span>
                 </div>
@@ -1071,8 +1071,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                       <div style={{ flex: 1, paddingRight: 14 }}>
                         <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Ongkos</div>
                         <div style={{ fontSize: 13, fontWeight: 700, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
-                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Admin: Rp 2.000</div>
-                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Total: Rp {(acceptedMitra.callFee + 2000).toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Biaya layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Total: Rp {(acceptedMitra.callFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                       </div>
                       <div style={{ width: 1, background: "#e0e8f0", margin: "0 14px 0 0" }} />
                       <div style={{ flex: 1 }}>
