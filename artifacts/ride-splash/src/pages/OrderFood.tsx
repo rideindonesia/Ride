@@ -1207,7 +1207,7 @@ export default function OrderFood() {
                         <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Ongkir</div>
                         <div style={{ fontSize: 13, fontWeight: 700, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
                         <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Biaya layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
-                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Ongkir + admin: Rp {(acceptedMitra.callFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Ongkir + biaya layanan: Rp {(acceptedMitra.callFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                       </div>
                       <div style={{ width: 1, background: "#e0e8f0", margin: "0 14px 0 0" }} />
                       <div style={{ flex: 1 }}>
