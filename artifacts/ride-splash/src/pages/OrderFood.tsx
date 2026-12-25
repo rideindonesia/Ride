@@ -110,6 +110,7 @@ function StepProgress({ step }: { step: number }) {
 export default function OrderFood() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState(1);
+  const [, setPricingVersion] = useState(0);
 
   // Step 1 — merchant + menu + cart
   const [merchants, setMerchants] = useState<Merchant[]>([]);
@@ -213,7 +214,13 @@ export default function OrderFood() {
   const canNext2 = pickupLat != null && pickupLng != null && destLat != null && destLng != null && pickupAddress && destAddress;
 
   // Load tarif dinamis dari DB
-  useEffect(() => { loadTarif(BASE); }, []);
+  useEffect(() => {
+    let active = true;
+    void loadTarif(BASE).finally(() => {
+      if (active) setPricingVersion(version => version + 1);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Fetch daftar merchant on mount
   useEffect(() => {
