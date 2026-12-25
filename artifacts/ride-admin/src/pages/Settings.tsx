@@ -50,12 +50,37 @@ const KEY_LABELS: Record<string, string> = {
   food_zone3_per_km: "RIDE Makan — Zona III — Per KM berikutnya (Rp)",
   food_free_km: "RIDE Makan — KM tercakup tarif minimum",
   call_fee_free_km: "KM Gratis Jasa Panggilan (tidak ada biaya per km sebelum jarak ini)",
-  biaya_layanan_admin: "Biaya Admin/Layanan Tetap (Rp)",
+  biaya_layanan_admin: "Biaya Admin/Layanan Jasa Panggilan & Rental (Rp)",
+  biaya_layanan_admin_trip: "Biaya Layanan Ride Mobil/Ojol/Makan/Kirim/Belanja (Rp)",
   platform_fee_pct: "Platform Fee Layanan Umum (%)",
   platform_fee_pct_trip: "Platform Fee Layanan Trip (%)",
   platform_fee_pct_rental: "Platform Fee RIDE Rental (%)",
   belanja_max_talangan: "Belanja — Batas Maksimal Talangan (Rp)",
 };
+
+const MARKET_CITIES = [
+  { key: "samarinda", label: "Samarinda" },
+  { key: "balikpapan", label: "Balikpapan" },
+];
+const MARKET_SERVICES = [
+  { key: "goride", label: "RIDE Ojek" },
+  { key: "gocar", label: "RIDE Mobil" },
+  { key: "gofood", label: "RIDE Makan" },
+  { key: "gosend", label: "RIDE Kirim" },
+  { key: "goshop", label: "RIDE Belanja" },
+];
+const MARKET_SETTING_KEYS: string[] = [];
+for (const city of MARKET_CITIES) {
+  for (const service of MARKET_SERVICES) {
+    const prefix = `market_total_${city.key}_${service.key}_`;
+    const title = `${city.label} — ${service.label}`;
+    const baseKey = prefix + "base";
+    const perKmKey = prefix + "per_km";
+    KEY_LABELS[baseKey] = `${title} — harga total pembanding 0–4 km (Rp; admin RIDE sudah termasuk)`;
+    KEY_LABELS[perKmKey] = `${title} — tambahan per km setelah 4 km (Rp)`;
+    MARKET_SETTING_KEYS.push(baseKey, perKmKey);
+  }
+}
 
 const SETTING_GROUPS = [
   {
@@ -112,10 +137,14 @@ const SETTING_GROUPS = [
   {
     label: "Biaya & Fee Platform",
     keys: [
-      "call_fee_free_km", "biaya_layanan_admin",
+      "call_fee_free_km", "biaya_layanan_admin", "biaya_layanan_admin_trip",
       "platform_fee_pct", "platform_fee_pct_trip", "platform_fee_pct_rental",
       "belanja_max_talangan",
     ],
+  },
+  {
+    label: "Acuan Harga Termurah Kompetitor — Samarinda & Balikpapan",
+    keys: MARKET_SETTING_KEYS,
   },
 ];
 
@@ -209,7 +238,7 @@ export default function Settings() {
       {/* Note */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
         <p className="font-semibold mb-1">Catatan Penting</p>
-        <p>Platform fee layanan umum adalah 5% dari biaya panggilan. Layanan trip motor/mobil/kurir memakai pengaturan trip (default 5%), RIDE Travel dihitung terpisah 5% dari nilai booking, dan RIDE Rental memakai pengaturan fee Rental tersendiri. Biaya Layanan & Admin adalah komponen tetap terpisah yang dibayar pengguna.</p>
+        <p>Masukkan harga akhir ongkos kompetitor termurah yang terlihat di aplikasi untuk jarak 0–4 km pada layanan dan kota yang sama. Harga pembanding ini harus sudah memasukkan biaya admin/aplikasi kompetitor dan dibandingkan pada rute yang setara. RIDE menampilkan Biaya Layanan Rp1.000 secara terpisah, tetapi angka itu sudah termasuk dalam total RIDE; sistem mengurangi Rp1.000 dari harga pembanding sebelum menghitung komisi 3% mitra. Kolom tambahan per km dipakai untuk jarak di atas 4 km. Isi 0 bila belum ada data pembanding yang terverifikasi.</p>
       </div>
 
       {/* Admin Accounts */}

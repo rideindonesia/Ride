@@ -110,6 +110,7 @@ function StepProgress({ step }: { step: number }) {
 export default function OrderFood() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState(1);
+  const [, setPricingVersion] = useState(0);
 
   // Step 1 — merchant + menu + cart
   const [merchants, setMerchants] = useState<Merchant[]>([]);
@@ -207,13 +208,19 @@ export default function OrderFood() {
     ? haversineDist(pickupLat, pickupLng, destLat, destLng) : null);
   // Zona tarif ongkir kurir motor berdasarkan lokasi merchant (titik jemput).
   const fareZone = zoneFromCoords(pickupLat, pickupLng);
-  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone) : null;
+  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone, pickupLat, pickupLng) : null;
 
   const canNext1 = cart.length > 0;
   const canNext2 = pickupLat != null && pickupLng != null && destLat != null && destLng != null && pickupAddress && destAddress;
 
   // Load tarif dinamis dari DB
-  useEffect(() => { loadTarif(BASE); }, []);
+  useEffect(() => {
+    let active = true;
+    void loadTarif(BASE).finally(() => {
+      if (active) setPricingVersion(version => version + 1);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Fetch daftar merchant on mount
   useEffect(() => {
@@ -547,7 +554,7 @@ export default function OrderFood() {
         const mitraLat = od.mitra.lat ?? 0;
         const mitraLng = od.mitra.lng ?? 0;
         const dist = calcDist(lat, lng, mitraLat, mitraLng);
-        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone);
+        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone, pickupLat, pickupLng);
         const etaMin = Math.ceil(calcEtaSecsLive(dist, od.mitra.speedKmh) / 60);
         setAcceptedMitra({
           id: od.mitra.id,
