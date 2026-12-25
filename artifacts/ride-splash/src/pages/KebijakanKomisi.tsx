@@ -57,7 +57,7 @@ export default function KebijakanKomisi() {
             <Section title="4. Alur Pembayaran dan Setoran">
               <ol style={{ paddingLeft: 20 }}>
                 <li>Pengguna membayar total yang tercantum pada rincian order kepada mitra menggunakan metode pembayaran yang dipilih.</li>
-                <li>Mitra menerima Biaya Panggilan, Biaya Layanan & Admin, biaya jasa, dan biaya sparepart apabila ada.</li>
+                <li>Mitra menerima Biaya Panggilan/ongkos layanan, biaya layanan, biaya jasa, dan biaya sparepart apabila ada.</li>
                 <li>Mitra menyetorkan platform fee sesuai layanan (3% untuk Ride Mobil/Ojol/Makan/Kirim/Belanja atau 5% untuk jasa panggilan) ditambah biaya layanan sesuai ketentuan layanan.</li>
                 <li>Setoran fee diakumulasi pada halaman Platform Fee. Mitra dapat mengirim pembayaran dan bukti transfer melalui aplikasi.</li>
                 <li>RIDE memeriksa bukti pembayaran dan memperbarui status tagihan setelah diverifikasi.</li>
