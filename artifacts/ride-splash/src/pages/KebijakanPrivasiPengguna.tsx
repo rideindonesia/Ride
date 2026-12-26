@@ -12,7 +12,7 @@ export default function KebijakanPrivasiPengguna() {
       <div style={{ maxWidth: 600, margin: "0 auto", padding: "20px 16px 40px" }}>
         <div style={{ background: "#fff", borderRadius: 16, padding: 20, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", lineHeight: 1.7, color: "#2d3748" }}>
 
-          <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 16 }}>Terakhir diperbarui: 22 April 2026</div>
+          <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 16 }}>Terakhir diperbarui: 26 Desember 2026</div>
 
           <p style={{ fontSize: 13, marginBottom: 20 }}>
             Ride ( PT. Alvi Utama Karya ) berkomitmen untuk melindungi privasi Anda. Kebijakan Privasi ini menjelaskan bagaimana kami mengumpulkan, menggunakan, dan melindungi informasi pribadi Anda saat menggunakan aplikasi Ride.
@@ -60,6 +60,7 @@ export default function KebijakanPrivasiPengguna() {
             <p>Informasi Anda (nama, nomor telepon, dan lokasi) dibagikan kepada mitra yang menerima pesanan Anda untuk memfasilitasi layanan. Informasi ini hanya digunakan untuk keperluan penyelesaian pesanan.</p>
             <SubTitle>3.2. Dengan Penyedia Layanan Pihak Ketiga</SubTitle>
             <p>Kami bekerja sama dengan penyedia layanan seperti payment gateway dan layanan peta untuk mengoperasikan aplikasi.</p>
+            <p>Untuk mengukur efektivitas kampanye, kami juga menggunakan tag konversi Google Ads. Tag ini mencatat sinyal bahwa pendaftaran pengguna berhasil setelah verifikasi OTP, beserta informasi teknis dan pengenal iklan yang tersedia di browser (misalnya cookie atau ID klik iklan). Event ini tidak mengirimkan nama, nomor telepon, alamat email, atau kata sandi Anda ke Google Ads.</p>
             <SubTitle>3.3. Kepatuhan Hukum</SubTitle>
             <p>Kami dapat mengungkapkan informasi Anda jika diwajibkan oleh hukum atau untuk melindungi hak dan keamanan kami.</p>
             <p style={{ fontWeight: 700, color: "#1a7a4a" }}>Kami TIDAK menjual informasi pribadi Anda kepada pihak ketiga untuk tujuan pemasaran.</p>
@@ -92,7 +93,7 @@ export default function KebijakanPrivasiPengguna() {
           </Section>
 
           <Section title="7. Cookie dan Teknologi Pelacakan">
-            <p>Aplikasi Ride menggunakan cookie dan teknologi serupa untuk meningkatkan pengalaman pengguna, menganalisis penggunaan aplikasi, dan mengingat preferensi Anda. Anda dapat mengatur browser untuk menolak cookie, namun ini dapat memengaruhi fungsi aplikasi.</p>
+            <p>Aplikasi Ride menggunakan cookie dan teknologi serupa untuk meningkatkan pengalaman pengguna, menganalisis penggunaan aplikasi, mengingat preferensi Anda, serta mengukur pendaftaran yang berasal dari kampanye Google Ads. Pengukuran konversi hanya mengirimkan sinyal peristiwa pendaftaran berhasil dan informasi teknis/iklan yang diperlukan; data formulir seperti nama, nomor HP, email, dan kata sandi tidak dikirim melalui event konversi. Anda dapat mengatur browser untuk menolak cookie, namun ini dapat membatasi pengukuran dan memengaruhi fungsi aplikasi.</p>
           </Section>
 
           <Section title="8. Privasi Anak">
