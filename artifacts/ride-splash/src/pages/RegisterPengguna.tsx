@@ -2,6 +2,12 @@ import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { useRegisterPengguna, useVerifyOtpPengguna, useResendOtpPengguna } from "@workspace/api-client-react";
 
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void;
+  }
+}
+
 type Step = "form" | "otp" | "success";
 
 export default function RegisterPengguna() {
@@ -135,7 +141,14 @@ function OtpStep({ phone, onSuccess, onResend }: { phone: string; onSuccess: () 
 
   const verifyMutation = useVerifyOtpPengguna({
     mutation: {
-      onSuccess: () => onSuccess(),
+      onSuccess: () => {
+        // Count a registration only after the server has accepted the OTP.
+        // No name, phone number, email, or password is sent with this event.
+        window.gtag?.("event", "conversion", {
+          send_to: "AW-18304223896/2hxZCOXhg8wcEJiVkZhE",
+        });
+        onSuccess();
+      },
       onError: (err: unknown) => {
         const e = err as { response?: { data?: { error?: string } } };
         setError(e?.response?.data?.error ?? "OTP tidak valid");
