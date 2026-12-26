@@ -23,6 +23,16 @@
       #boot-splash .boot-dots span:first-child { width: 28px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.85); }
       #boot-splash .boot-dots span:not(:first-child) { width: 8px; height: 8px; border: 1.5px solid rgba(255,255,255,.5); border-radius: 50%; }
     </style>
+    <!-- Google Ads conversion measurement: count verified RIDE user registrations only. -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=AW-18304223896"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){window.dataLayer.push(arguments);}
+      window.gtag = gtag;
+      gtag('js', new Date());
+      // Avoid counting ordinary page loads as conversions; the signup event is sent after OTP verification.
+      gtag('config', 'AW-18304223896', { send_page_view: false });
+    </script>
   </head>
   <body>
     <div id="root"></div>
