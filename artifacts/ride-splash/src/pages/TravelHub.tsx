@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 
 import { useLocation } from "wouter";
 import DashboardMitra from "./DashboardMitra";
-import { ServiceExperienceBanner } from "@/components/ServiceExperience";
 import { TravelMapPicker, TravelRouteMap, TravelLiveTrackingMap } from "../components/TravelBookingMap";
 import type { TravelGeoPoint } from "../components/TravelBookingMap";
 type Listing={id:number;category:string;vehicle_type?:string;rental_mode?:string;title:string;description?:string;origin?:string;destination?:string;departure_at?:string;seats:number;available_seats?:number;price:number;provider_name:string;provider_profile_photo?:string;provider_rating?:number|string;provider_rating_count?:number;selected_vehicle_type?:string;selected_vehicle_brand?:string;selected_vehicle_model?:string;selected_vehicle_color?:string;selected_vehicle_plate?:string;selected_vehicle_photo_url?:string};
@@ -487,17 +486,6 @@ const startScheduledTrip=async(listingId:number)=>{
 </div>}
 {!partnerOnly&&!rentalOnly&&renderTravelStepper(1)}
 </header>
-{!partnerOnly&&rentalOnly&&<ServiceExperienceBanner service="rental" fullBleed={false} />}
-{!partnerOnly&&!rentalOnly&&<section aria-label="Promosi RIDE Travel" style={{height:158,position:"relative",overflow:"hidden",backgroundImage:"url('/ride-travel-hero.svg')",backgroundSize:"auto 100%",backgroundPosition:"right center",backgroundRepeat:"no-repeat",borderRadius:"0 0 24px 24px",backgroundColor:"#0c6078"}}>
-<div style={{position:"absolute",inset:0,background:"linear-gradient(90deg,rgba(4,42,59,.9) 0%,rgba(4,42,59,.78) 44%,rgba(4,42,59,.08) 100%)"}}/>
-<div style={{position:"relative",zIndex:1,height:"100%",display:"flex",alignItems:"center",padding:"12px 18px",boxSizing:"border-box"}}>
-<div style={{maxWidth:390}}>
-<div style={{fontSize:"clamp(22px,5.5vw,32px)",fontWeight:900,fontStyle:"italic",lineHeight:1.02,color:"#fff",letterSpacing:"-.8px"}}>Pesan Travel</div>
-<div style={{fontSize:"clamp(23px,5.8vw,34px)",fontWeight:900,fontStyle:"italic",lineHeight:1.08,color:"#ffd32a",letterSpacing:"-.8px"}}>Mudah & Aman</div>
-<p style={{fontSize:12,fontWeight:600,lineHeight:1.4,color:"#f3fbff",margin:"9px 0 0",maxWidth:310}}>Perjalanan antarkota jadi lebih nyaman, tepat waktu, dan terpercaya.</p>
-</div>
-</div>
-</section>}
 <main style={{maxWidth:880,margin:"0 auto",padding:!partnerOnly&&!rentalOnly?"0 14px 28px":travelPartner&&tab==="chat"?"16px 4px 96px":(travelPartner||(rentalOnly&&partnerOnly))?"16px 16px 96px":"16px 16px 0",position:"relative"}}>{!travelPartner&&!(rentalOnly&&partnerOnly)&&<nav style={{display:"flex",gap:8,margin:!partnerOnly&&!rentalOnly?"-18px 0 14px":"12px 0 18px",padding:6,background:"#ffffffed",border:"1px solid #e4edf2",borderRadius:19,boxShadow:"0 12px 28px #102b461a",flexWrap:"nowrap",position:"relative",zIndex:3,backdropFilter:"blur(12px)"}}>{(partnerOnly?[["provider",rentalOnly?"Kelola Rental":"Kelola Travel"]]:rentalOnly?[["rental","Rental"]]:[["schedule","Jadwal Tetap"],["charter","Carter"]]).map(([v,l])=><button type="button" key={v} onClick={()=>setTab(v)} style={{...btn,flex:1,minWidth:0,minHeight:50,borderRadius:15,display:"flex",alignItems:"center",justifyContent:"center",gap:7,padding:"8px 7px",fontSize:14,background:tab===v?"linear-gradient(135deg,#168b78,#116b62)":"transparent",color:tab===v?"#fff":"#506777",boxShadow:tab===v?"0 6px 14px #14796c26":"none",border:tab===v?"0":"1px solid transparent"}}>{!partnerOnly&&!rentalOnly&&<span style={{fontSize:19,lineHeight:1}}>{v==="schedule"?"▦":"🚘"}</span>}{l}</button>)}</nav>}{notice&&<div style={{...card,color:"#1a6658"}}>{notice}<button onClick={()=>setNotice("")} style={{float:"right"}}>×</button></div>}
  {(rentalOnly?tab==="rental":["schedule","charter"].includes(tab))&&<>{!rentalOnly&&<section style={{...card,padding:16,borderRadius:22,marginBottom:14,boxShadow:"0 10px 24px #102b4610"}}>
 <div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".7px",marginBottom:5}}>TEMUKAN PERJALANAN</div>

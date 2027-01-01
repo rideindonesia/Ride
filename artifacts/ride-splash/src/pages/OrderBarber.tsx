@@ -4,7 +4,6 @@ import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ServiceExperienceBanner } from "@/components/ServiceExperience";
 import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/socket";
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -304,7 +303,6 @@ export default function OrderBarber() {
       {step === 1 && (
         <>
           <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <ServiceExperienceBanner service="barber" />
             <div style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 20 }}>✂️ Pilih Layanan</div>
               <div style={{ marginBottom: 20 }}>
