@@ -56,6 +56,54 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
   } catch { return ""; }
 }
 
+let rideGoogleMapsLoadPromise: Promise<any> | null = null;
+
+async function loadRideGoogleMaps(apiKey: string): Promise<any> {
+  const browserWindow = window as any;
+  if (!rideGoogleMapsLoadPromise) {
+    rideGoogleMapsLoadPromise = new Promise((resolve, reject) => {
+      if (browserWindow.google?.maps?.importLibrary) {
+        resolve(browserWindow.google);
+        return;
+      }
+      const callbackName = "__rideGoogleMapsReady";
+      const script = document.createElement("script");
+      script.id = "ride-google-maps-js";
+      script.async = true;
+      script.defer = true;
+      const timeout = window.setTimeout(() => {
+        script.remove();
+        rideGoogleMapsLoadPromise = null;
+        reject(new Error("Google Maps timed out."));
+      }, 15000);
+      browserWindow[callbackName] = () => {
+        window.clearTimeout(timeout);
+        resolve(browserWindow.google);
+      };
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        script.remove();
+        rideGoogleMapsLoadPromise = null;
+        reject(new Error("Google Maps failed to load."));
+      };
+      script.src =
+        "https://maps.googleapis.com/maps/api/js?key=" +
+        encodeURIComponent(apiKey) +
+        "&v=weekly&loading=async&auth_referrer_policy=origin&callback=" +
+        callbackName;
+      document.head.appendChild(script);
+    });
+  }
+
+  const google = await rideGoogleMapsLoadPromise;
+  await Promise.all([
+    google.maps.importLibrary("maps"),
+    google.maps.importLibrary("places"),
+    google.maps.importLibrary("geometry"),
+  ]);
+  return google;
+}
+
 function StepProgress({ step, skipDetail }: { step: number; skipDetail?: boolean }) {
   const visible = skipDetail
     ? STEPS.slice(1).map((s, i) => ({ ...s, num: i + 2 }))
@@ -106,6 +154,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
 
   // Step 2 — pickup + destination
   const [pickingMode, setPickingMode] = useState<"pickup" | "dest">("pickup");
+  const pickingModeRef = useRef<"pickup" | "dest">("pickup");
   const [pickupLat, setPickupLat] = useState<number | null>(null);
   const [pickupLng, setPickupLng] = useState<number | null>(null);
   const [pickupAddress, setPickupAddress] = useState("");
@@ -115,8 +164,14 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const [detailAlamat, setDetailAlamat] = useState("");
   const [isGeocoding, setIsGeocoding] = useState(false);
 
-  // Step 2 — pencarian alamat (Nominatim search)
-  type SearchResult = { display_name: string; lat: string; lon: string };
+  // Step 2 — Google Places for Ride Ojek/Mobil; Nominatim remains the fallback.
+  type SearchResult = {
+    display_name: string;
+    lat: string;
+    lon: string;
+    googlePlaceId?: string;
+    googlePrediction?: any;
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -157,9 +212,23 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const destMarkerRef = useRef<L.Marker | null>(null);
   const routePolylineRef = useRef<L.Polyline | null>(null);
 
-  // Jarak mengikuti jalan (OSRM) — untuk estimasi biaya & garis rute
+  // Google Maps is enabled only for Ride Ojek/Mobil after the API keys are configured.
+  const googleMapRef = useRef<any>(null);
+  const googleGpsMarkerRef = useRef<any>(null);
+  const googlePickupMarkerRef = useRef<any>(null);
+  const googleDestMarkerRef = useRef<any>(null);
+  const googleRoutePolylineRef = useRef<any>(null);
+  const googleMapIdleListenerRef = useRef<any>(null);
+  const googleLibrariesRef = useRef<any>(null);
+  const googleMapsModeRef = useRef(false);
+  const googleRoutesEnabledRef = useRef(false);
+  const googleAutocompleteSessionRef = useRef<any>(null);
+  const [mapProvider, setMapProvider] = useState<"google" | "osm">("osm");
+
+  // Distance is calculated by Google Routes when configured, otherwise OSRM remains available.
   const [routeDistKm, setRouteDistKm] = useState<number | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [routeProvider, setRouteProvider] = useState<"google" | "osm" | null>(null);
 
   // Step 4 tracking
   const [mitraTrackLat, setMitraTrackLat] = useState<number | null>(null);
@@ -275,49 +344,161 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       .catch(() => {});
   }, []);
 
-  // Init map on step 2
+  // Init map on step 2. Google Maps is used only for Ride Ojek/Mobil;
+  // all other OrderTrip services retain the existing OpenStreetMap/Leaflet map.
   useEffect(() => {
     if (step !== 2 || !mapRef.current) return;
-    if (leafletMapRef.current) return;
+    if (leafletMapRef.current || googleMapRef.current) return;
 
-    const lat = pickupLat ?? userLat ?? -1.2654;
-    const lng = pickupLng ?? userLng ?? 116.8312;
+    let cancelled = false;
+    let geocodeSequence = 0;
 
-    const map = L.map(mapRef.current, { center: [lat, lng], zoom: 16, zoomControl: false, attributionControl: false });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+    const initializeLeafletMap = () => {
+      if (cancelled || !mapRef.current || leafletMapRef.current || googleMapRef.current) return;
+      const lat = pickupLat ?? userLat ?? -1.2654;
+      const lng = pickupLng ?? userLng ?? 116.8312;
+      const map = L.map(mapRef.current, { center: [lat, lng], zoom: 16, zoomControl: false, attributionControl: false });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
 
-    if (userLat !== null && userLng !== null) {
-      gpsMarkerRef.current = L.circleMarker([userLat, userLng], {
-        radius: 8, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1, weight: 3,
-      }).addTo(map);
-    }
+      if (userLat !== null && userLng !== null) {
+        gpsMarkerRef.current = L.circleMarker([userLat, userLng], {
+          radius: 8, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1, weight: 3,
+        }).addTo(map);
+      }
 
-    // Default: set pickup to current center if not already picked
-    if (pickupLat == null) {
-      setPickupLat(lat); setPickupLng(lng);
-      setIsGeocoding(true);
-      reverseGeocode(lat, lng).then(addr => { setPickupAddress(addr); setIsGeocoding(false); });
-    }
+      if (pickupLat == null) {
+        setPickupLat(lat);
+        setPickupLng(lng);
+        setIsGeocoding(true);
+        reverseGeocode(lat, lng).then(addr => {
+          if (!cancelled) { setPickupAddress(addr); setIsGeocoding(false); }
+        });
+      }
 
-    map.on("moveend", () => {
-      const center = map.getCenter();
-      setIsGeocoding(true);
-      setPickingMode(mode => {
+      map.on("moveend", () => {
+        const center = map.getCenter();
+        const mode = pickingModeRef.current;
         if (mode === "pickup") { setPickupLat(center.lat); setPickupLng(center.lng); }
         else { setDestLat(center.lat); setDestLng(center.lng); }
+        setIsGeocoding(true);
+        const sequence = ++geocodeSequence;
         reverseGeocode(center.lat, center.lng).then(addr => {
+          if (cancelled || sequence !== geocodeSequence) return;
           if (mode === "pickup") setPickupAddress(addr); else setDestAddress(addr);
           setIsGeocoding(false);
         });
-        return mode;
       });
-    });
 
-    leafletMapRef.current = map;
+      leafletMapRef.current = map;
+    };
+
+    const initialize = async () => {
+      // Google maps are intentionally limited to Ride Ojek and Ride Mobil in this phase.
+      if (meta.skipDetail) {
+        try {
+          const configResponse = await fetch(`${BASE}/api/maps/config`, { credentials: "include", cache: "no-store" });
+          const config = configResponse.ok ? await configResponse.json() : null;
+          const browserKey = config?.googleMapsBrowserKey;
+          if (browserKey) {
+            const google = await loadRideGoogleMaps(browserKey);
+            if (cancelled || !mapRef.current) return;
+
+            const lat = pickupLat ?? userLat ?? -1.2654;
+            const lng = pickupLng ?? userLng ?? 116.8312;
+            const map = new google.maps.Map(mapRef.current, {
+              center: { lat, lng },
+              zoom: 16,
+              disableDefaultUI: true,
+              clickableIcons: false,
+              gestureHandling: "greedy",
+              keyboardShortcuts: true,
+              mapTypeControl: false,
+              streetViewControl: false,
+              fullscreenControl: false,
+            });
+
+            googleMapRef.current = map;
+            googleMapsModeRef.current = true;
+            googleRoutesEnabledRef.current = Boolean(config.googleRoutesEnabled);
+            const places = await google.maps.importLibrary("places");
+            googleLibrariesRef.current = { places };
+
+            if (userLat !== null && userLng !== null) {
+              googleGpsMarkerRef.current = new google.maps.Marker({
+                map,
+                position: { lat: userLat, lng: userLng },
+                clickable: false,
+                icon: {
+                  path: google.maps.SymbolPath.CIRCLE,
+                  scale: 8,
+                  fillColor: "#60a5fa",
+                  fillOpacity: 1,
+                  strokeColor: "#3b82f6",
+                  strokeWeight: 3,
+                },
+              });
+            }
+
+            const geocoder = new google.maps.Geocoder();
+            googleMapIdleListenerRef.current = map.addListener("idle", () => {
+              if (cancelled) return;
+              const center = map.getCenter();
+              if (!center) return;
+              const point = { lat: center.lat(), lng: center.lng() };
+              const mode = pickingModeRef.current;
+              if (mode === "pickup") { setPickupLat(point.lat); setPickupLng(point.lng); }
+              else { setDestLat(point.lat); setDestLng(point.lng); }
+              setIsGeocoding(true);
+              const sequence = ++geocodeSequence;
+              geocoder.geocode({ location: point }, (results: any[], status: string) => {
+                if (cancelled || sequence !== geocodeSequence) return;
+                const address = status === "OK" && results?.[0]?.formatted_address
+                  ? results[0].formatted_address
+                  : "";
+                if (mode === "pickup") setPickupAddress(address); else setDestAddress(address);
+                setIsGeocoding(false);
+              });
+            });
+
+            return;
+          }
+        } catch (error) {
+          console.warn("[RIDE] Google Maps unavailable; using OpenStreetMap fallback.", error);
+        }
+      }
+
+      initializeLeafletMap();
+    };
+
+    void initialize();
+    return () => { cancelled = true; };
   }, [step, userLat, userLng]);
 
-  // Update GPS marker as user moves
+  // Update GPS marker as the user's location becomes available or changes.
   useEffect(() => {
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      if (userLat === null || userLng === null) return;
+      if (googleGpsMarkerRef.current) {
+        googleGpsMarkerRef.current.setPosition({ lat: userLat, lng: userLng });
+      } else {
+        const google = (window as any).google;
+        googleGpsMarkerRef.current = new google.maps.Marker({
+          map: googleMapRef.current,
+          position: { lat: userLat, lng: userLng },
+          clickable: false,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 8,
+            fillColor: "#60a5fa",
+            fillOpacity: 1,
+            strokeColor: "#3b82f6",
+            strokeWeight: 3,
+          },
+        });
+      }
+      return;
+    }
+
     if (!leafletMapRef.current || userLat === null || userLng === null) return;
     if (gpsMarkerRef.current) {
       gpsMarkerRef.current.setLatLng([userLat, userLng]);
@@ -326,16 +507,59 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
         radius: 8, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1, weight: 3,
       }).addTo(leafletMapRef.current);
     }
-  }, [userLat, userLng]);
+  }, [userLat, userLng, mapProvider]);
 
-  // Render pickup/dest markers (inactive point only, to avoid overlap with center pin)
+  // Render the inactive pickup/destination markers so they do not cover the center pin.
   useEffect(() => {
+    if (step !== 2) return;
+
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      const google = (window as any).google;
+      const map = googleMapRef.current;
+      const markerIcon = (color: string) => ({
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 9,
+        fillColor: color,
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeWeight: 3,
+      });
+
+      if (pickingMode !== "pickup" && pickupLat != null && pickupLng != null) {
+        if (googlePickupMarkerRef.current) {
+          googlePickupMarkerRef.current.setPosition({ lat: pickupLat, lng: pickupLng });
+          googlePickupMarkerRef.current.setMap(map);
+        } else {
+          googlePickupMarkerRef.current = new google.maps.Marker({
+            map, position: { lat: pickupLat, lng: pickupLng }, icon: markerIcon("#1a7a6a"),
+            title: "Titik Jemput", clickable: false,
+          });
+        }
+      } else if (googlePickupMarkerRef.current) {
+        googlePickupMarkerRef.current.setMap(null);
+      }
+
+      if (pickingMode !== "dest" && destLat != null && destLng != null) {
+        if (googleDestMarkerRef.current) {
+          googleDestMarkerRef.current.setPosition({ lat: destLat, lng: destLng });
+          googleDestMarkerRef.current.setMap(map);
+        } else {
+          googleDestMarkerRef.current = new google.maps.Marker({
+            map, position: { lat: destLat, lng: destLng }, icon: markerIcon("#e53e3e"),
+            title: "Titik Tujuan", clickable: false,
+          });
+        }
+      } else if (googleDestMarkerRef.current) {
+        googleDestMarkerRef.current.setMap(null);
+      }
+      return;
+    }
+
     const map = leafletMapRef.current;
-    if (step !== 2 || !map) return;
+    if (!map) return;
     const pickupIcon = L.divIcon({ html: '<div style="width:30px;height:30px;background:#1a7a6a;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;">📍</div>', iconSize: [30, 30], iconAnchor: [15, 30], className: "" });
     const destIcon = L.divIcon({ html: '<div style="width:30px;height:30px;background:#e53e3e;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;">🏁</div>', iconSize: [30, 30], iconAnchor: [15, 30], className: "" });
 
-    // Pickup marker
     if (pickingMode !== "pickup" && pickupLat != null && pickupLng != null) {
       if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([pickupLat, pickupLng]);
       else pickupMarkerRef.current = L.marker([pickupLat, pickupLng], { icon: pickupIcon }).addTo(map);
@@ -343,121 +567,291 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       pickupMarkerRef.current.remove(); pickupMarkerRef.current = null;
     }
 
-    // Destination marker
     if (pickingMode !== "dest" && destLat != null && destLng != null) {
       if (destMarkerRef.current) destMarkerRef.current.setLatLng([destLat, destLng]);
       else destMarkerRef.current = L.marker([destLat, destLng], { icon: destIcon }).addTo(map);
     } else if (destMarkerRef.current) {
       destMarkerRef.current.remove(); destMarkerRef.current = null;
     }
-  }, [step, pickingMode, pickupLat, pickupLng, destLat, destLng]);
+  }, [step, pickingMode, pickupLat, pickupLng, destLat, destLng, mapProvider]);
 
-  // Ambil rute jalan (OSRM): set jarak + gambar garis biru mengikuti jalan
+  // Prefer Google Routes API when configured, with OSRM kept as a safe fallback.
   useEffect(() => {
     if (step !== 2) return;
     if (pickupLat == null || pickupLng == null || destLat == null || destLng == null) {
       setRouteDistKm(null);
+      setRouteProvider(null);
       setRouteLoading(false);
-      if (routePolylineRef.current && leafletMapRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; }
+      if (routePolylineRef.current && leafletMapRef.current) {
+        routePolylineRef.current.remove();
+        routePolylineRef.current = null;
+      }
+      if (googleRoutePolylineRef.current) {
+        googleRoutePolylineRef.current.setMap(null);
+        googleRoutePolylineRef.current = null;
+      }
       return;
     }
+
     let cancelled = false;
     setRouteLoading(true);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 7000);
-    (async () => {
+    const timer = setTimeout(() => ctrl.abort(), 10_000);
+
+    const drawRoute = (coordinates: Array<[number, number]>) => {
+      if (coordinates.length < 2 || cancelled) return;
+      if (googleMapsModeRef.current && googleMapRef.current) {
+        const google = (window as any).google;
+        const path = coordinates.map(([lat, lng]) => ({ lat, lng }));
+        if (googleRoutePolylineRef.current) {
+          googleRoutePolylineRef.current.setPath(path);
+        } else {
+          googleRoutePolylineRef.current = new google.maps.Polyline({
+            map: googleMapRef.current,
+            path,
+            strokeColor: "#2563eb",
+            strokeOpacity: 0.88,
+            strokeWeight: 5,
+            clickable: false,
+          });
+        }
+      } else if (leafletMapRef.current) {
+        if (routePolylineRef.current) routePolylineRef.current.setLatLngs(coordinates);
+        else routePolylineRef.current = L.polyline(coordinates, { color: "#2563eb", weight: 5, opacity: 0.85 }).addTo(leafletMapRef.current);
+      }
+    };
+
+    const run = async () => {
       try {
+        if (googleMapsModeRef.current && googleRoutesEnabledRef.current) {
+          try {
+            const googleResponse = await fetch(`${BASE}/api/maps/route`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                origin: { lat: pickupLat, lng: pickupLng },
+                destination: { lat: destLat, lng: destLng },
+                travelMode: svc === "goride" ? "TWO_WHEELER" : "DRIVE",
+              }),
+              signal: ctrl.signal,
+            });
+            if (googleResponse.ok) {
+              const route = await googleResponse.json();
+              if (!cancelled && route?.distanceMeters > 0 && route?.encodedPolyline) {
+                setRouteDistKm(route.distanceMeters / 1000);
+                setRouteProvider("google");
+                const google = (window as any).google;
+                const decoded = google.maps.geometry.encoding.decodePath(route.encodedPolyline);
+                const path = decoded.map((point: any) => ({ lat: point.lat(), lng: point.lng() }));
+                if (googleRoutePolylineRef.current) googleRoutePolylineRef.current.setPath(path);
+                else googleRoutePolylineRef.current = new google.maps.Polyline({
+                  map: googleMapRef.current,
+                  path,
+                  strokeColor: "#2563eb",
+                  strokeOpacity: 0.88,
+                  strokeWeight: 5,
+                  clickable: false,
+                });
+                return;
+              }
+            }
+          } catch {
+            // A missing or temporarily unavailable Routes API key falls back to OSRM.
+          }
+        }
+
         const url = `https://router.project-osrm.org/route/v1/driving/${pickupLng},${pickupLat};${destLng},${destLat}?overview=full&geometries=geojson`;
-        const res = await fetch(url, { signal: ctrl.signal });
-        const data = await res.json();
+        const response = await fetch(url, { signal: ctrl.signal });
+        const data = await response.json();
         const route = data?.routes?.[0];
         if (cancelled) return;
         if (route && typeof route.distance === "number" && route.distance > 0) {
           setRouteDistKm(route.distance / 1000);
-          const coords: [number, number][] = (route.geometry?.coordinates ?? []).map((c: [number, number]) => [c[1], c[0]]);
-          const map = leafletMapRef.current;
-          if (map && coords.length > 1) {
-            if (routePolylineRef.current) routePolylineRef.current.setLatLngs(coords);
-            else routePolylineRef.current = L.polyline(coords, { color: "#2563eb", weight: 5, opacity: 0.85 }).addTo(map);
-          }
+          setRouteProvider("osm");
+          const coordinates: [number, number][] = (route.geometry?.coordinates ?? [])
+            .map((point: [number, number]) => [point[1], point[0]]);
+          drawRoute(coordinates);
         } else {
           setRouteDistKm(null);
+          setRouteProvider(null);
           if (routePolylineRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; }
+          if (googleRoutePolylineRef.current) { googleRoutePolylineRef.current.setMap(null); googleRoutePolylineRef.current = null; }
         }
       } catch {
-        if (!cancelled) { setRouteDistKm(null); if (routePolylineRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; } } // fallback haversine dipakai otomatis
+        if (!cancelled) {
+          setRouteDistKm(null);
+          setRouteProvider(null);
+          if (routePolylineRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; }
+          if (googleRoutePolylineRef.current) { googleRoutePolylineRef.current.setMap(null); googleRoutePolylineRef.current = null; }
+        }
       } finally {
         clearTimeout(timer);
         if (!cancelled) setRouteLoading(false);
       }
-    })();
-    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
-  }, [step, pickupLat, pickupLng, destLat, destLng]);
+    };
 
-  // When switching picking mode, recenter map to that point if set
+    void run();
+    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
+  }, [step, pickupLat, pickupLng, destLat, destLng, mapProvider, svc]);
+
   const switchMode = (mode: "pickup" | "dest") => {
+    pickingModeRef.current = mode;
     setPickingMode(mode);
     setSearchQuery("");
     setSearchResults([]);
-    const map = leafletMapRef.current;
-    if (!map) return;
+    googleAutocompleteSessionRef.current = null;
+
     const lat = mode === "pickup" ? pickupLat : destLat;
     const lng = mode === "pickup" ? pickupLng : destLng;
-    if (lat != null && lng != null) map.setView([lat, lng], map.getZoom(), { animate: true });
+    if (lat == null || lng == null) return;
+
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat, lng });
+      googleMapRef.current.setZoom(16);
+    } else if (leafletMapRef.current) {
+      leafletMapRef.current.setView([lat, lng], leafletMapRef.current.getZoom(), { animate: true });
+    }
   };
 
-  // Cari alamat via Nominatim (debounced) — hasil dipakai untuk memindahkan pin
   const runAddressSearch = (q: string) => {
     setSearchQuery(q);
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    if (q.trim().length < 3) { setSearchResults([]); setIsSearching(false); return; }
+    if (q.trim().length < 3) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
     setIsSearching(true);
+
     searchDebounceRef.current = setTimeout(async () => {
+      const places = googleLibrariesRef.current?.places;
+      if (googleMapsModeRef.current && places?.AutocompleteSuggestion) {
+        try {
+          if (!googleAutocompleteSessionRef.current) {
+            googleAutocompleteSessionRef.current = new places.AutocompleteSessionToken();
+          }
+          const request: any = {
+            input: q.trim(),
+            language: "id",
+            region: "id",
+            sessionToken: googleAutocompleteSessionRef.current,
+          };
+          const originLat = pickingModeRef.current === "pickup" ? userLat ?? pickupLat : pickupLat;
+          const originLng = pickingModeRef.current === "pickup" ? userLng ?? pickupLng : pickupLng;
+          if (originLat != null && originLng != null) request.origin = { lat: originLat, lng: originLng };
+          const bounds = googleMapRef.current?.getBounds?.();
+          if (bounds) request.locationBias = bounds;
+
+          const result = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+          const predictions = (result.suggestions ?? [])
+            .filter((item: any) => item.placePrediction)
+            .slice(0, 6)
+            .map((item: any) => {
+              const prediction = item.placePrediction;
+              return {
+                display_name: prediction.text?.toString?.() ?? "Lokasi",
+                lat: "",
+                lon: "",
+                googlePlaceId: prediction.placeId,
+                googlePrediction: prediction,
+              } as SearchResult;
+            });
+          setSearchResults(predictions);
+        } catch {
+          setSearchResults([]);
+        } finally {
+          setIsSearching(false);
+        }
+        return;
+      }
+
       try {
-        const res = await fetch(
+        const response = await fetch(
           `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&countrycodes=id&limit=6&accept-language=id`,
           { headers: { "Accept-Language": "id" } }
         );
-        const data = await res.json();
+        const data = await response.json();
         setSearchResults(Array.isArray(data) ? data : []);
       } catch {
         setSearchResults([]);
       } finally {
         setIsSearching(false);
       }
-    }, 500);
+    }, 450);
   };
 
-  // Pilih hasil pencarian → set koordinat untuk mode aktif + geser peta
-  const selectSearchResult = (r: SearchResult) => {
-    const lat = parseFloat(r.lat);
-    const lng = parseFloat(r.lon);
-    if (Number.isNaN(lat) || Number.isNaN(lng)) return;
-    if (pickingMode === "pickup") {
-      setPickupLat(lat); setPickupLng(lng); setPickupAddress(r.display_name);
+  const selectSearchResult = async (result: SearchResult) => {
+    let lat = Number.parseFloat(result.lat);
+    let lng = Number.parseFloat(result.lon);
+    let address = result.display_name;
+
+    if (result.googlePrediction) {
+      try {
+        const place = result.googlePrediction.toPlace();
+        await place.fetchFields({ fields: ["location", "formattedAddress", "displayName"] });
+        const location = place.location;
+        lat = typeof location?.lat === "function" ? location.lat() : Number(location?.lat);
+        lng = typeof location?.lng === "function" ? location.lng() : Number(location?.lng);
+        address = place.formattedAddress || place.displayName || result.display_name;
+        googleAutocompleteSessionRef.current = null;
+      } catch {
+        setSearchResults([]);
+        setIsSearching(false);
+        return;
+      }
+    }
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (pickingModeRef.current === "pickup") {
+      setPickupLat(lat); setPickupLng(lng); setPickupAddress(address);
     } else {
-      setDestLat(lat); setDestLng(lng); setDestAddress(r.display_name);
+      setDestLat(lat); setDestLng(lng); setDestAddress(address);
     }
     setSearchQuery("");
     setSearchResults([]);
-    if (leafletMapRef.current) leafletMapRef.current.setView([lat, lng], 16, { animate: true });
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat, lng });
+      googleMapRef.current.setZoom(16);
+    } else if (leafletMapRef.current) {
+      leafletMapRef.current.setView([lat, lng], 16, { animate: true });
+    }
   };
 
-  // Cleanup map when leaving step 2
+  // Clean up either map engine when leaving the route step.
   useEffect(() => {
     return () => {
-      if (step === 2 && leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-        gpsMarkerRef.current = null;
-        pickupMarkerRef.current = null;
-        destMarkerRef.current = null;
-        routePolylineRef.current = null;
+      if (step === 2) {
+        if (googleMapIdleListenerRef.current) {
+          googleMapIdleListenerRef.current.remove();
+          googleMapIdleListenerRef.current = null;
+        }
+        [googleGpsMarkerRef, googlePickupMarkerRef, googleDestMarkerRef].forEach(ref => {
+          if (ref.current) { ref.current.setMap(null); ref.current = null; }
+        });
+        if (googleRoutePolylineRef.current) {
+          googleRoutePolylineRef.current.setMap(null);
+          googleRoutePolylineRef.current = null;
+        }
+        googleMapRef.current = null;
+        googleLibrariesRef.current = null;
+        googleMapsModeRef.current = false;
+        googleRoutesEnabledRef.current = false;
+        googleAutocompleteSessionRef.current = null;
+
+        if (leafletMapRef.current) {
+          leafletMapRef.current.remove();
+          leafletMapRef.current = null;
+          gpsMarkerRef.current = null;
+          pickupMarkerRef.current = null;
+          destMarkerRef.current = null;
+          routePolylineRef.current = null;
+        }
       }
     };
   }, [step]);
 
-  function calcDist(lat1: number, lng1: number, lat2: number, lng2: number) {
+  function calcDist(  function calcDist(lat1: number, lng1: number, lat2: number, lng2: number) {
     return haversineDist(lat1, lng1, lat2, lng2);
   }
 
@@ -776,8 +1170,15 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   };
 
   const snapToGps = useCallback(() => {
-    if (!leafletMapRef.current || userLat === null || userLng === null) return;
-    leafletMapRef.current.setView([userLat, userLng], 16, { animate: true });
+    if (userLat === null || userLng === null) return;
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: userLat, lng: userLng });
+      googleMapRef.current.setZoom(16);
+      return;
+    }
+    if (leafletMapRef.current) {
+      leafletMapRef.current.setView([userLat, userLng], 16, { animate: true });
+    }
   }, [userLat, userLng]);
 
   const goToStep2 = () => setStep(2);
@@ -881,14 +1282,19 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                     {isSearching && <div style={{ padding: "14px 16px", fontSize: 13, color: "#7a8a9a" }}>Mencari...</div>}
                     {!isSearching && searchResults.map((r, idx) => (
                       <div
-                        key={`${r.lat}-${r.lon}-${idx}`}
-                        onClick={() => selectSearchResult(r)}
+                        key={r.googlePlaceId ?? `${r.lat}-${r.lon}-${idx}`}
+                        onClick={() => { void selectSearchResult(r); }}
                         style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "11px 14px", cursor: "pointer", borderBottom: idx < searchResults.length - 1 ? "1px solid #f0f4f8" : "none" }}
                       >
                         <span style={{ fontSize: 14, flexShrink: 0, marginTop: 1 }}>📍</span>
                         <div style={{ fontSize: 13, color: "#1a2a3a", lineHeight: 1.4 }}>{r.display_name}</div>
                       </div>
                     ))}
+                    {mapProvider === "google" && searchResults.length > 0 && (
+                      <div style={{ display: "flex", justifyContent: "flex-end", padding: "5px 10px 7px", background: "#fff" }}>
+                        <img src="https://maps.gstatic.com/mapfiles/api-3/images/powered-by-google-on-white3.png" alt="Powered by Google" style={{ width: 105, height: 16, objectFit: "contain" }} />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -937,12 +1343,18 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
               {!meta.skipDetail && tripDistKm != null && estFee != null && (
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: "#f0faf7", borderRadius: 14, marginBottom: 16, border: "1.5px solid #b6e6d7" }}>
                   <div>
-                    <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Ongkos · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
+                    <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Ongkos · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? (routeProvider === "google" ? "· via Google Maps" : "· via jalan") : ""}</div>
                     <div style={{ fontSize: 15, fontWeight: 800, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
                     <div style={{ fontSize: 11, color: "#4a5568", marginTop: 4 }}>Biaya Layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
                     <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total: Rp {(estFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                   </div>
                   <span style={{ fontSize: 24 }}>{meta.emoji}</span>
+                </div>
+              )}
+
+              {svc === "goride" && routeProvider === "google" && (
+                <div style={{ fontSize: 10, lineHeight: 1.35, color: "#64748b", margin: "-7px 2px 10px" }}>
+                  Catatan: rute motor merupakan fitur beta dan dapat memiliki keterbatasan pada akses jalan tertentu.
                 </div>
               )}
 
