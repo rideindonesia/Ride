@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import "../booking-compact.css";
 import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords, BIAYA_LAYANAN_TRIP } from "../utils/pricing";
 import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
@@ -808,8 +809,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {/* ── STEP 1 ── */}
       {step === 1 && (
         <>
-          <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
+          <div className="ride-compact-scroll" style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
+            <div className="ride-compact-card" style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 20 }}>{meta.step1Title}</div>
 
               {meta.needRecipient && (
@@ -839,7 +840,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
             </div>
           </div>
 
-          <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100 }}>
+          <div className="ride-compact-footer" style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100 }}>
             <button disabled={!canNext1} onClick={goToStep2} style={{ width: "100%", padding: "17px", borderRadius: 16, border: "none", background: canNext1 ? "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)" : "#c0d0dc", color: "#fff", fontWeight: 700, fontSize: 16, cursor: canNext1 ? "pointer" : "not-allowed" }}>
               Lanjut →
             </button>
