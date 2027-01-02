@@ -113,7 +113,6 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const [destLng, setDestLng] = useState<number | null>(null);
   const [destAddress, setDestAddress] = useState("");
   const [detailAlamat, setDetailAlamat] = useState("");
-  const [showAddressDetails, setShowAddressDetails] = useState(false);
   const [isGeocoding, setIsGeocoding] = useState(false);
 
   // Step 2 — pencarian alamat (Nominatim search)
@@ -947,58 +946,19 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 </div>
               )}
 
-              {/* Detail alamat & catatan dibuat ringkas khusus Ride Ojek/Mobil */}
-              {meta.skipDetail ? (
-                <div style={{ marginTop: 2 }}>
-                  <button
-                    type="button"
-                    aria-expanded={showAddressDetails}
-                    onClick={() => setShowAddressDetails(open => !open)}
-                    style={{
-                      width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between",
-                      gap: 12, padding: "12px 14px", borderRadius: 14,
-                      border: "1.5px solid #e0e8f0", background: "#f8fafc", color: "#1a3a5c",
-                      textAlign: "left", cursor: "pointer",
-                    }}
-                  >
-                    <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700 }}>
-                        📍 Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
-                      </span>
-                      <span style={{ fontSize: 11, color: "#7a8a9a", lineHeight: 1.35 }}>
-                        Patokan lokasi dan catatan untuk mitra
-                      </span>
-                    </span>
-                    <span aria-hidden="true" style={{ fontSize: 18, color: "#526579", flexShrink: 0 }}>
-                      {showAddressDetails ? "⌃" : "⌄"}
-                    </span>
-                  </button>
-
-                  {showAddressDetails && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
-                      <div>
-                        <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
-                          Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
-                        </label>
-                        <textarea value={detailAlamat} onChange={e => setDetailAlamat(e.target.value)} placeholder="Depan Indomaret, dekat lampu merah..." rows={2} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
-                      </div>
-                      <div>
-                        <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
-                          Catatan <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
-                        </label>
-                        <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Catatan tambahan untuk mitra..." rows={3} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
-                    Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
-                  </label>
-                  <textarea value={detailAlamat} onChange={e => setDetailAlamat(e.target.value)} placeholder="Depan Indomaret, dekat lampu merah..." rows={2} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
-                </div>
-              )}
+              {/* Detail alamat langsung terlihat; satu kolom tanpa catatan terpisah */}
+              <div style={{ marginTop: 2 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
+                  📍 Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
+                </label>
+                <textarea
+                  value={detailAlamat}
+                  onChange={e => setDetailAlamat(e.target.value)}
+                  placeholder="Contoh: Depan Indomaret, dekat lampu merah..."
+                  rows={2}
+                  style={{ width: "100%", padding: "12px 14px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }}
+                />
+              </div>
             </div>
           </div>
 
