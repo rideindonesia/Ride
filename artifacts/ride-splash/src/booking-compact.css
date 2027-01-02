@@ -3,6 +3,11 @@
 
 @media (max-width: 680px) {
   .ride-compact-scroll {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    min-height: 0 !important;
+    box-sizing: border-box !important;
     padding-bottom: 84px !important;
     overscroll-behavior-y: contain;
   }
@@ -12,6 +17,7 @@
     padding: 12px 12px 10px !important;
     margin: 0 8px 10px !important;
     border-radius: 20px !important;
+    flex: 1 0 auto !important;
   }
 
   .ride-compact-card > div:first-child {
