@@ -355,6 +355,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
 
     const initializeLeafletMap = () => {
       if (cancelled || !mapRef.current || leafletMapRef.current || googleMapRef.current) return;
+      setMapProvider("osm");
       const lat = pickupLat ?? userLat ?? -1.2654;
       const lng = pickupLng ?? userLng ?? 116.8312;
       const map = L.map(mapRef.current, { center: [lat, lng], zoom: 16, zoomControl: false, attributionControl: false });
@@ -419,6 +420,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
 
             googleMapRef.current = map;
             googleMapsModeRef.current = true;
+            setMapProvider("google");
             googleRoutesEnabledRef.current = Boolean(config.googleRoutesEnabled);
             const places = await google.maps.importLibrary("places");
             googleLibrariesRef.current = { places };
@@ -838,6 +840,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
         googleMapsModeRef.current = false;
         googleRoutesEnabledRef.current = false;
         googleAutocompleteSessionRef.current = null;
+        setMapProvider("osm");
 
         if (leafletMapRef.current) {
           leafletMapRef.current.remove();
