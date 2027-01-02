@@ -854,7 +854,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
     };
   }, [step]);
 
-  function calcDist(  function calcDist(lat1: number, lng1: number, lat2: number, lng2: number) {
+  function calcDist(lat1: number, lng1: number, lat2: number, lng2: number) {
     return haversineDist(lat1, lng1, lat2, lng2);
   }
 
