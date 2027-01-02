@@ -466,6 +466,22 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           }
         } catch (error) {
           console.warn("[RIDE] Google Maps unavailable; using OpenStreetMap fallback.", error);
+          if (googleMapIdleListenerRef.current) {
+            googleMapIdleListenerRef.current.remove();
+            googleMapIdleListenerRef.current = null;
+          }
+          [googleGpsMarkerRef, googlePickupMarkerRef, googleDestMarkerRef].forEach(ref => {
+            if (ref.current) { ref.current.setMap(null); ref.current = null; }
+          });
+          if (googleRoutePolylineRef.current) {
+            googleRoutePolylineRef.current.setMap(null);
+            googleRoutePolylineRef.current = null;
+          }
+          googleMapRef.current = null;
+          googleLibrariesRef.current = null;
+          googleMapsModeRef.current = false;
+          googleRoutesEnabledRef.current = false;
+          setMapProvider("osm");
         }
       }
 
