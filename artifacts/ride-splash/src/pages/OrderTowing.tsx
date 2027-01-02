@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import "../booking-compact.css";
 import { calcBiayaPanggilan, calcEtaMinutes, calcEtaSecsLive, roadDistanceKm } from "../utils/pricing";
 import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
@@ -444,8 +445,8 @@ export default function OrderTowing() {
       {/* ── STEP 1 ── */}
       {step === 1 && (
         <>
-          <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
+          <div className="ride-compact-scroll" style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
+            <div className="ride-compact-card" style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 20 }}>🚛 Data Kendaraan</div>
 
               {/* Jenis Kendaraan — 2x2 grid */}
@@ -524,7 +525,7 @@ export default function OrderTowing() {
             </div>
           </div>
 
-          <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100 }}>
+          <div className="ride-compact-footer" style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100 }}>
             <button
               disabled={!canNext1}
               onClick={goToStep2}

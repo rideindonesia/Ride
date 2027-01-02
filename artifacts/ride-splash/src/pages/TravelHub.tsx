@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import "../booking-compact.css";
 
 import { useLocation } from "wouter";
 import DashboardMitra from "./DashboardMitra";
@@ -377,7 +378,7 @@ const startScheduledTrip=async(listingId:number)=>{
    </div>
    {renderTravelStepper(bookingFlowStep)}
   </header>
-  <section style={{width:"100%",flex:"1 1 auto",minHeight:0,maxWidth:"none",maxHeight:"none",boxSizing:"border-box",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",background:"#fff",borderRadius:0,padding:"16px 18px max(22px, env(safe-area-inset-bottom))",boxShadow:"none"}}>
+  <section className="ride-travel-compact" style={{width:"100%",flex:"1 1 auto",minHeight:0,maxWidth:"none",maxHeight:"none",boxSizing:"border-box",overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",background:"#fff",borderRadius:0,padding:"16px 18px max(22px, env(safe-area-inset-bottom))",boxShadow:"none"}}>
    <div style={{marginBottom:12}}><div style={{fontSize:11,fontWeight:900,color:"#168b78",letterSpacing:".6px"}}>PEMESANAN RIDE TRAVEL</div><h2 style={{fontSize:20,fontWeight:900,margin:"4px 0",color:"#172c3a"}}>{travelFlowSteps[bookingFlowStep-1]?.label}</h2></div>
    {bookingFlowStep===2&&<>
    <section style={{...card,marginTop:14,marginBottom:12,padding:14}}>
