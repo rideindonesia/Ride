@@ -113,6 +113,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const [destLng, setDestLng] = useState<number | null>(null);
   const [destAddress, setDestAddress] = useState("");
   const [detailAlamat, setDetailAlamat] = useState("");
+  const [showAddressDetails, setShowAddressDetails] = useState(false);
   const [isGeocoding, setIsGeocoding] = useState(false);
 
   // Step 2 — pencarian alamat (Nominatim search)
@@ -851,7 +852,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {/* ── STEP 2 ── */}
       {step === 2 && (
         <>
-          <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
+          <div style={{ flex: 1, overflowY: "auto", padding: meta.skipDetail ? "0 6px 158px" : "0 6px 100px" }}>
             <div style={{ background: "#fff", borderRadius: 24, padding: "20px 14px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 16 }}>🗺️ Pilih Rute</div>
 
@@ -934,7 +935,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
               </div>
 
               {/* Estimasi biaya */}
-              {tripDistKm != null && estFee != null && (
+              {!meta.skipDetail && tripDistKm != null && estFee != null && (
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: "#f0faf7", borderRadius: 14, marginBottom: 16, border: "1.5px solid #b6e6d7" }}>
                   <div>
                     <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Ongkos · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
@@ -946,39 +947,117 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 </div>
               )}
 
-              {/* Detail Alamat */}
-              <div style={{ marginBottom: meta.skipDetail ? 20 : 0 }}>
-                <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span></label>
-                <textarea value={detailAlamat} onChange={e => setDetailAlamat(e.target.value)} placeholder="Depan Indomaret, dekat lampu merah..." rows={2} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
-              </div>
+              {/* Detail alamat & catatan dibuat ringkas khusus Ride Ojek/Mobil */}
+              {meta.skipDetail ? (
+                <div style={{ marginTop: 2 }}>
+                  <button
+                    type="button"
+                    aria-expanded={showAddressDetails}
+                    onClick={() => setShowAddressDetails(open => !open)}
+                    style={{
+                      width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between",
+                      gap: 12, padding: "12px 14px", borderRadius: 14,
+                      border: "1.5px solid #e0e8f0", background: "#f8fafc", color: "#1a3a5c",
+                      textAlign: "left", cursor: "pointer",
+                    }}
+                  >
+                    <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>
+                        📍 Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
+                      </span>
+                      <span style={{ fontSize: 11, color: "#7a8a9a", lineHeight: 1.35 }}>
+                        Patokan lokasi dan catatan untuk mitra
+                      </span>
+                    </span>
+                    <span aria-hidden="true" style={{ fontSize: 18, color: "#526579", flexShrink: 0 }}>
+                      {showAddressDetails ? "⌃" : "⌄"}
+                    </span>
+                  </button>
 
-              {/* Catatan untuk mitra — hanya untuk layanan tanpa step Detail (Ride Ojek/Mobil) */}
-              {meta.skipDetail && (
+                  {showAddressDetails && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+                      <div>
+                        <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
+                          Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
+                        </label>
+                        <textarea value={detailAlamat} onChange={e => setDetailAlamat(e.target.value)} placeholder="Depan Indomaret, dekat lampu merah..." rows={2} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
+                          Catatan <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
+                        </label>
+                        <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Catatan tambahan untuk mitra..." rows={3} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
                 <div>
-                  <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>Catatan <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span></label>
-                  <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Catatan tambahan untuk mitra..." rows={3} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
+                  <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
+                    Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
+                  </label>
+                  <textarea value={detailAlamat} onChange={e => setDetailAlamat(e.target.value)} placeholder="Depan Indomaret, dekat lampu merah..." rows={2} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
                 </div>
               )}
             </div>
           </div>
 
-          <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100, display: "flex", gap: 12 }}>
-            <button onClick={() => { if (meta.skipDetail) { navigate("/dashboard/pengguna"); } else { setStep(1); } }} style={{ flex: 1, padding: "17px", borderRadius: 16, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>← Kembali</button>
-            <button
-              disabled={!canNext2}
-              onClick={() => {
-                if (leafletMapRef.current) {
-                  leafletMapRef.current.remove();
-                  leafletMapRef.current = null;
-                  gpsMarkerRef.current = null;
-                  pickupMarkerRef.current = null;
-                  destMarkerRef.current = null;
-                  routePolylineRef.current = null;
-                }
-                setStep(3);
-              }}
-              style={{ flex: 2, padding: "17px", borderRadius: 16, border: "none", background: canNext2 ? "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)" : "#c0d0dc", color: "#fff", fontWeight: 700, fontSize: 16, cursor: canNext2 ? "pointer" : "not-allowed" }}
-            >Lanjut →</button>
+          <div
+            style={{
+              position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100,
+              padding: meta.skipDetail ? "8px 14px calc(8px + env(safe-area-inset-bottom))" : "16px 14px",
+              background: meta.skipDetail ? "#fff" : "linear-gradient(to top, #f0f4f8 80%, transparent)",
+              borderTop: meta.skipDetail ? "1px solid #e6edf2" : "none",
+              boxShadow: meta.skipDetail ? "0 -5px 16px rgba(16,43,70,0.08)" : "none",
+            }}
+          >
+            {meta.skipDetail && (
+              <div style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10,
+                padding: "8px 12px", marginBottom: 8, borderRadius: 12,
+                background: "#f0faf7", border: "1px solid #b6e6d7",
+              }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600, lineHeight: 1.3 }}>
+                    Estimasi Ongkos{tripDistKm != null ? ` · ${tripDistKm.toFixed(1)} km` : ""}
+                    {routeLoading ? " · menghitung rute..." : routeDistKm != null ? " · via jalan" : ""}
+                  </div>
+                  {tripDistKm != null && estFee != null ? (
+                    <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 8, rowGap: 1 }}>
+                      <strong style={{ fontSize: 18, lineHeight: 1.25, color: "#1a7a6a" }}>
+                        Rp {(estFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}
+                      </strong>
+                      <span style={{ fontSize: 10, lineHeight: 1.35, color: "#4a5568" }}>
+                        Ongkos Rp {estFee.toLocaleString("id-ID")} + layanan Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12, color: "#1a7a6a", lineHeight: 1.35 }}>
+                      Pilih titik jemput dan tujuan untuk melihat estimasi.
+                    </div>
+                  )}
+                </div>
+                <span aria-hidden="true" style={{ fontSize: 21, flexShrink: 0 }}>{meta.emoji}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 12 }}>
+              <button onClick={() => { if (meta.skipDetail) { navigate("/dashboard/pengguna"); } else { setStep(1); } }} style={{ flex: 1, padding: "17px", borderRadius: 16, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>← Kembali</button>
+              <button
+                disabled={!canNext2}
+                onClick={() => {
+                  if (leafletMapRef.current) {
+                    leafletMapRef.current.remove();
+                    leafletMapRef.current = null;
+                    gpsMarkerRef.current = null;
+                    pickupMarkerRef.current = null;
+                    destMarkerRef.current = null;
+                    routePolylineRef.current = null;
+                  }
+                  setStep(3);
+                }}
+                style={{ flex: 2, padding: "17px", borderRadius: 16, border: "none", background: canNext2 ? "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)" : "#c0d0dc", color: "#fff", fontWeight: 700, fontSize: 16, cursor: canNext2 ? "pointer" : "not-allowed" }}
+              >Lanjut →</button>
+            </div>
           </div>
         </>
       )}
