@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { socket, identifySocket, joinOrderRoom, leaveOrderRoom } from "../lib/socket";
-import { BIAYA_LAYANAN, PLATFORM_FEE_PCT, PLATFORM_FEE_PCT_TRIP, calcBiayaPanggilan, calcEtaMinutes, calcEtaSecsLive, loadTarif, isTripService, zoneFromCoords } from "../utils/pricing";
+import { BIAYA_LAYANAN, PLATFORM_FEE_PCT, PLATFORM_FEE_PCT_TRIP, PLATFORM_FEE_PCT_RENTAL, calcBiayaPanggilan, calcEtaMinutes, calcEtaSecsLive, loadTarif, isTripService, zoneFromCoords } from "../utils/pricing";
 import { usePushNotification } from "../hooks/usePushNotification";
 import { useRideToast, RideToastContainer } from "../components/RideToast";
 
@@ -135,10 +135,35 @@ const SERVICE_CONFIG: Record<string, {
   goshop:     { emoji: "🛍️", header: "Ride Belanja",       mulai: "🛍️ Mulai Belanja",   selesai: "✅ Belanja Terkirim",  foto: "Foto Bukti Belanja",    jasaLabel: "Biaya Jasa Belanja",       jasaSub: "Ongkos titip belanja",        showSparepart: true,  sparepartLabel: "Biaya Barang",     sparepartSub: "Total belanjaan yang dibeli" },
   gofood:     { emoji: "🍔", header: "Ride Makan",         mulai: "🍔 Mulai Antar",     selesai: "✅ Makanan Terkirim",  foto: "Foto Bukti Pesanan",    jasaLabel: "Biaya Jasa Antar",         jasaSub: "Ongkos kirim makanan",        showSparepart: true,  sparepartLabel: "Biaya Makanan",    sparepartSub: "Total pesanan makanan" },
   ojol:       { emoji: "🏍️", header: "Ride Ojol",          mulai: "🏍️ Mulai",           selesai: "✅ Selesai",           foto: "Foto Bukti",            jasaLabel: "Biaya Jasa",               jasaSub: "Tarif layanan ojol",          showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
+  travel:     { emoji: "🚌", header: "RIDE Travel",         mulai: "🚌 Mulai Perjalanan", selesai: "✅ Perjalanan Selesai", foto: "Foto Bukti Perjalanan", jasaLabel: "Biaya Perjalanan",         jasaSub: "Layanan RIDE Travel",           showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
+  rental:     { emoji: "🚙", header: "RIDE Rental",         mulai: "🚙 Mulai Rental",     selesai: "✅ Rental Selesai",     foto: "Foto Kendaraan",        jasaLabel: "Biaya Rental",             jasaSub: "Layanan RIDE Rental",           showSparepart: false, sparepartLabel: "",                 sparepartSub: "" },
 };
 
 function getSvcCfg(serviceType?: string | null) {
-  return SERVICE_CONFIG[serviceType ?? "bengkel"] ?? SERVICE_CONFIG["bengkel"];
+  const key = serviceType?.trim().toLowerCase() ?? "";
+  const aliases: Record<string, string> = {
+    etowing: "towing",
+    cuci_kendaraan: "cuci",
+    pangkas: "barber",
+  };
+  const configured = SERVICE_CONFIG[aliases[key] ?? key];
+  if (configured) return configured;
+
+  const label = key
+    ? key.replace(/[_-]+/g, " ").replace(/\b\w/g, char => char.toUpperCase())
+    : "Mitra RIDE";
+  return {
+    emoji: "🧰",
+    header: label,
+    mulai: "🧰 Mulai Layanan",
+    selesai: "✅ Layanan Selesai",
+    foto: "Foto Bukti Layanan",
+    jasaLabel: "Biaya Jasa",
+    jasaSub: "Biaya layanan",
+    showSparepart: false,
+    sparepartLabel: "",
+    sparepartSub: "",
+  };
 }
 
 function haversineDist(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -189,14 +214,45 @@ function playOrderBeep() {
   } catch { /* ignore — browser may block if no user interaction yet */ }
 }
 
-export default function DashboardMitra() {
+export default function DashboardMitra({ initialTab = "beranda", hideBottomNav = false }: { initialTab?: "beranda" | "pesanan" | "chat" | "akun"; hideBottomNav?: boolean } = {}) {
   usePushNotification(true);
   const { toasts, showToast, removeToast } = useRideToast();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const [data, setData] = useState<DashData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const mitraServiceType = data?.serviceType?.trim().toLowerCase() ?? "";
+  const isTravelMitra = location.startsWith("/mitra/travel") || mitraServiceType === "travel";
+  const isRentalMitra = location.startsWith("/mitra/rental") || mitraServiceType === "rental";
+  const mitraLegalService = isTravelMitra ? "travel" : isRentalMitra ? "rental" : "general";
+  const mitraGuideSteps = isTravelMitra ? [
+    { step:"1", title:"Buat Rute dan Jadwal", desc:"Di Beranda Mitra Travel, tekan 'Buat rute'. Pilih Jadwal Tetap atau Carter, pilih kendaraan terdaftar, isi kota asal, tujuan, tanggal, tarif, dan jumlah kursi, lalu publikasikan." },
+    { step:"2", title:"Atur Waktu Keberangkatan", desc:"Jadwal Tetap: Anda menentukan tanggal dan jam keberangkatan. Carter: tentukan tanggal serta jam operasional (atau 24 jam); penumpang memilih jam keberangkatan sesuai ketersediaan." },
+    { step:"3", title:"Pahami Aturan Carter", desc:"Carter hanya untuk satu penumpang. Setelah satu penumpang memesan, jadwal Carter dianggap penuh dan tidak menerima pemesanan berikutnya." },
+    { step:"4", title:"Terima Pesanan dan Jemput Penumpang", desc:"Di tab Pesanan, terima pesanan setelah pembayaran diverifikasi admin. Lanjutkan status: Mulai Jemput → Sudah Tiba di Titik Jemput → Sudah Dijemput. Masa tunggu di titik jemput adalah 5 menit." },
+    { step:"5", title:"Mulai dan Selesaikan Perjalanan", desc:"Setelah penumpang aktif sudah dijemput, mulai perjalanan ke kota tujuan. Setelah mengantar, tekan 'Selesaikan Pengantaran' dan tunggu konfirmasi dari penumpang." },
+    { step:"6", title:"Kelola Jadwal dan Riwayat", desc:"Jadwal yang ditutup masuk ke bagian Jadwal Ditutup dan tidak dapat dibuka kembali. Untuk beroperasi lagi, buat jadwal baru." },
+  ] : isRentalMitra ? [
+    { step:"1", title:"Lengkapi Profil Kendaraan", desc:"Pastikan data kendaraan, foto, dokumen, dan ketentuan penggunaan kendaraan sudah sesuai dengan data yang disetujui RIDE." },
+    { step:"2", title:"Atur Ketersediaan Rental", desc:"Perbarui ketersediaan kendaraan dan periode sewa agar pengguna mengetahui kendaraan yang dapat dipesan." },
+    { step:"3", title:"Tinjau Permintaan Sewa", desc:"Periksa tanggal, durasi, lokasi, dan rincian permintaan sebelum menyetujui pesanan rental." },
+    { step:"4", title:"Konfirmasi Serah Terima", desc:"Ikuti prosedur verifikasi pengguna dan dokumentasikan kondisi kendaraan saat serah terima." },
+    { step:"5", title:"Selesaikan Masa Sewa", desc:"Catat pengembalian kendaraan, periksa kondisi kendaraan, dan selesaikan pesanan sesuai prosedur RIDE Rental." },
+  ] : [
+    { step:"1", title:"Aktifkan Status Online", desc:"Tap tombol 'Go Online' di Beranda untuk mulai menerima order." },
+    { step:"2", title:"Terima Order", desc:"Saat order masuk, Anda punya 30 detik untuk menerima. Tap 'Terima Order'." },
+    { step:"3", title:"Perjalanan & Pengerjaan", desc:"Update status perjalanan, tiba, dan mulai pengerjaan sesuai progres." },
+    { step:"4", title:"Selesaikan & Foto Bukti", desc:"Upload foto bukti pekerjaan selesai, lalu masukkan biaya jasa." },
+    { step:"5", title:"Terima Pembayaran", desc:"Konfirmasi pembayaran dari pelanggan (cash/transfer/QRIS)." },
+  ];
+  const [loading, setLoading] = useState(initialTab !== "akun");
   const [chartMode, setChartMode] = useState<"minggu" | "bulan">("minggu");
   const [isOnline, setIsOnline] = useState(false);
+  const [locationStale, setLocationStale] = useState(false);
+  const [nativeLocationToken, setNativeLocationToken] = useState<string | null>(null);
+  const [showNativeLocationPrompt, setShowNativeLocationPrompt] = useState(false);
+  const [nativeLocationDisclosureAccepted, setNativeLocationDisclosureAccepted] = useState(() => {
+    try { return localStorage.getItem("ride-mitra-location-disclosure") === "accepted"; } catch { return false; }
+  });
+  const [pendingOnlineAfterDisclosure, setPendingOnlineAfterDisclosure] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [gpsBlocked, setGpsBlocked] = useState(false);
   const [retryingGps, setRetryingGps] = useState(false);
@@ -228,6 +284,7 @@ export default function DashboardMitra() {
   const [mLaporSubmitting, setMLaporSubmitting] = useState(false);
   const [platformFeePct, setPlatformFeePct] = useState(PLATFORM_FEE_PCT);
   const [platformFeePctTrip, setPlatformFeePctTrip] = useState(PLATFORM_FEE_PCT_TRIP);
+  const [platformFeePctRental, setPlatformFeePctRental] = useState(PLATFORM_FEE_PCT_RENTAL);
   const chatPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
@@ -252,7 +309,7 @@ export default function DashboardMitra() {
 
   // Bottom nav tab
   type TabId = "beranda" | "pesanan" | "chat" | "akun";
-  const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
   // Pesanan sub-tab
   const [pesananSubTab, setPesananSubTab] = useState<"aktif" | "riwayat">("aktif");
@@ -287,6 +344,7 @@ export default function DashboardMitra() {
 
   // Chat sub-tab
   const [chatSubTab, setChatSubTab] = useState<"aktif" | "riwayat">("aktif");
+  const [activeChatCardExpanded, setActiveChatCardExpanded] = useState(true);
 
   // Chat history (Riwayat Pesan per order selesai)
   type ChatMsg = { id: number; senderRole: string; message: string; createdAt: string };
@@ -297,7 +355,7 @@ export default function DashboardMitra() {
   // Akun tab states
   const [openAkunSection, setOpenAkunSection] = useState<string | null>(null);
   type MitraProfileDoc = { uploaded: boolean; status: string };
-  type MitraProfileData = { id: number; name: string; email: string; phone: string | null; createdAt: string; documents: { ktp: MitraProfileDoc; selfieKtp: MitraProfileDoc; sim: MitraProfileDoc; sertifikat: MitraProfileDoc }; operatingCity: string | null; accountStatus: string; totalDoneOrders: number };
+  type MitraProfileData = { id: number; name: string; email: string; phone: string | null; profilePhotoPath: string | null; createdAt: string; documents: { ktp: MitraProfileDoc; selfieKtp: MitraProfileDoc; sim: MitraProfileDoc; sertifikat: MitraProfileDoc }; operatingCity: string | null; accountStatus: string; totalDoneOrders: number };
   const [mitraProfile, setMitraProfile] = useState<MitraProfileData | null>(null);
   const [mCpOld, setMCpOld] = useState(""); const [mCpNew, setMCpNew] = useState(""); const [mCpConfirm, setMCpConfirm] = useState("");
   const [mCpLoading, setMCpLoading] = useState(false);
@@ -305,13 +363,6 @@ export default function DashboardMitra() {
   const [mNotifSettings, setMNotifSettings] = useState(() => {
     try { return JSON.parse(localStorage.getItem("ride-notif-m") ?? "null") ?? { pesanan: true, chat: true, promo: false, ringtone: true }; } catch { return { pesanan: true, chat: true, promo: false, ringtone: true }; }
   });
-
-  // Photo upload mitra
-  const [mPhotoFile, setMPhotoFile] = useState<File | null>(null);
-  const [mPhotoPreview, setMPhotoPreview] = useState<string | null>(null);
-  const [mPhotoUploading, setMPhotoUploading] = useState(false);
-  const [mPhotoMsg, setMPhotoMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const mPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // Keamanan mitra sub-section
   const [mKeamananSub, setMKeamananSub] = useState<string | null>(null);
@@ -346,6 +397,8 @@ export default function DashboardMitra() {
       .then(d => { if (Array.isArray(d?.conversations)) setMChatConvos(d.conversations); })
       .catch(() => {});
   }, []);
+
+  useEffect(() => { if (activeTab === "chat") loadMitraHistory(); }, [activeTab, loadMitraHistory]);
 
   const fetchDashboard = useCallback(async () => {
     try {
@@ -519,6 +572,7 @@ export default function DashboardMitra() {
       const res = await fetch(`${BASE}/api/mitra/incoming-orders`);
       if (!res.ok) return;
       const d = await res.json();
+      setLocationStale(d.locationStale === true);
       if (!d.incoming) {
         // Server tidak punya pesanan masuk — bersihkan card jika masih tampil (misalnya order dibatalkan pengguna)
         setIncoming(prev => prev ? null : prev);
@@ -626,6 +680,7 @@ export default function DashboardMitra() {
     loadTarif(BASE).then(() => {
       setPlatformFeePct(PLATFORM_FEE_PCT);
       setPlatformFeePctTrip(PLATFORM_FEE_PCT_TRIP);
+      setPlatformFeePctRental(PLATFORM_FEE_PCT_RENTAL);
     });
   }, []);
 
@@ -803,27 +858,152 @@ export default function DashboardMitra() {
     if (!res.ok) throw new Error("toggle-failed");
   };
 
+  const enableOnline = async () => {
+    // Disclosure lokasi latar sudah ditampilkan dan disetujui sebelum izin GPS diminta.
+    setTogglingOnline(true);
+    let pos: GeolocationPosition;
+    try {
+      pos = await requestGps();
+    } catch {
+      setTogglingOnline(false);
+      setGpsBlocked(true);
+      setPendingOnlineAfterDisclosure(false);
+      return;
+    }
+
+    try {
+      await sendOnlineState(true, pos.coords.latitude, pos.coords.longitude);
+      setIsOnline(true);
+      setLocationStale(false);
+
+      const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+      if (serviceKey !== "travel" && serviceKey !== "rental") {
+        // Token khusus ini hanya dapat memperbarui koordinat GPS milik mitra.
+        const tokenRes = await fetch(`${BASE}/api/mitra/location-tracking-token`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (tokenRes.ok) {
+          const tokenData = await tokenRes.json();
+          if (tokenData?.token) {
+            setNativeLocationToken(tokenData.token);
+            setShowNativeLocationPrompt(true);
+          }
+        } else {
+          setLocationStale(true);
+          showToast({ icon: "⚠️", title: "Pelacakan latar belum siap", body: "Status Online aktif, tetapi token GPS Android belum tersedia. RIDE akan mencoba menyiapkan pelacakan kembali.", color: "red" });
+        }
+      }
+    } catch {
+      setLocationStale(true);
+      showToast({ icon: "⚠️", title: "Gagal mengaktifkan Online", body: "Periksa koneksi internet lalu coba lagi.", color: "red" });
+    } finally {
+      setTogglingOnline(false);
+      setPendingOnlineAfterDisclosure(false);
+    }
+  };
+
   const toggleOnline = async () => {
-    if (isBusyWithOrder) return;
+    if (isBusyWithOrder || togglingOnline) return;
     const next = !isOnline;
     if (next) {
-      // Tidak boleh online tanpa GPS aktif
-      setTogglingOnline(true);
-      let pos: GeolocationPosition;
-      try { pos = await requestGps(); }
-      catch { setTogglingOnline(false); setGpsBlocked(true); return; }
-      try {
-        await sendOnlineState(true, pos.coords.latitude, pos.coords.longitude);
-        setIsOnline(true);
-      } catch { /* tetap offline */ }
-      finally { setTogglingOnline(false); }
+      const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\\s_-]+/g, "");
+      if (serviceKey !== "travel" && serviceKey !== "rental" && !nativeLocationDisclosureAccepted) {
+        setPendingOnlineAfterDisclosure(true);
+        setShowNativeLocationPrompt(true);
+        return;
+      }
+      await enableOnline();
     } else {
       setTogglingOnline(true);
-      try { await sendOnlineState(false); setIsOnline(false); }
-      catch { /* abaikan */ }
+      try {
+        await sendOnlineState(false);
+        setIsOnline(false);
+        setLocationStale(false);
+        setShowNativeLocationPrompt(false);
+        setNativeLocationToken(null);
+      } catch { /* abaikan */ }
       finally { setTogglingOnline(false); }
     }
   };
+
+  // When the server reports a stale location after the app returns to foreground,
+  // obtain a fresh native tracking token and ask the mitra to re-enable the service.
+  useEffect(() => {
+    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+    if (!locationStale || !isOnline || serviceKey === "travel" || serviceKey === "rental" || nativeLocationToken) return;
+    let cancelled = false;
+    fetch(`${BASE}/api/mitra/location-tracking-token`, { credentials: "include", cache: "no-store" })
+      .then(async response => response.ok ? response.json() : null)
+      .then(tokenData => {
+        if (!cancelled && tokenData?.token) {
+          setNativeLocationToken(tokenData.token);
+          setShowNativeLocationPrompt(true);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [locationStale, isOnline, data?.serviceType, nativeLocationToken]);
+
+  const nativeLocationIntentUrl = nativeLocationToken
+    ? `intent://location/start?token=${encodeURIComponent(nativeLocationToken)}#Intent;scheme=ride;package=id.ride.superapp;S.browser_fallback_url=${encodeURIComponent(typeof window !== "undefined" ? window.location.origin + "/?nativeLocationUnavailable=1" : "/")};end`
+    : "";
+
+  // Refresh GPS while the mitra is online so the server can distinguish a live
+  // location from one left behind after the app has been suspended or closed.
+  // Browser timers/geolocation may pause in the background; the server still
+  // enforces a strict two-minute freshness limit before offering orders.
+  useEffect(() => {
+    const serviceKey = String(data?.serviceType ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+    if (!nativeLocationDisclosureAccepted || !isOnline || isBusyWithOrder ||
+        serviceKey === "travel" || serviceKey === "rental" || !navigator.geolocation) return;
+
+    let disposed = false;
+    let requestInFlight = false;
+
+    const refreshLocation = () => {
+      if (disposed || requestInFlight) return;
+      requestInFlight = true;
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          if (disposed) { requestInFlight = false; return; }
+          const { latitude, longitude, speed } = position.coords;
+          const speedKmh = speed != null && speed >= 0 ? speed * 3.6 : undefined;
+          fetch(`${BASE}/api/mitra/location`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              lat: latitude,
+              lng: longitude,
+              ...(speedKmh != null ? { speedKmh } : {}),
+            }),
+          })
+            .then((response) => { setLocationStale(!response.ok); })
+            .catch(() => { setLocationStale(true); })
+            .finally(() => { requestInFlight = false; });
+        },
+        () => {
+          requestInFlight = false;
+          setLocationStale(true);
+        },
+        { enableHighAccuracy: false, maximumAge: 15000, timeout: 10000 },
+      );
+    };
+
+    refreshLocation();
+    const heartbeat = setInterval(refreshLocation, 30000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshLocation();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      disposed = true;
+      clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [nativeLocationDisclosureAccepted, isOnline, isBusyWithOrder, data?.serviceType]);
 
   const unreadCount = notifs.filter(n => !n.read).length;
 
@@ -926,26 +1106,61 @@ export default function DashboardMitra() {
   };
 
   const acceptOrder = async (orderId: number) => {
-    await fetch(`${BASE}/api/mitra/orders/${orderId}/accept`, { method: "PATCH" });
-    const current = incoming;
-    setIncoming(null);
-    if (current) {
-      setActiveOrder(current);
-      setChatMsgs([]);
-      setChatOpen(false);
-      setMitraPhase("diterima");
-      joinOrderRoom(orderId);
-      // Re-fetch setelah server hitung callFee (totalAmount) berdasarkan jarak GPS
-      setTimeout(() => { fetchActiveOrder(); }, 1500);
+    try {
+      const res = await fetch(`${BASE}/api/mitra/orders/${orderId}/accept`, { method: "PATCH", credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) {
+        setIncoming(null);
+        showToast({
+          icon: "⚠️",
+          title: "Order belum berhasil diterima",
+          body: data.error || "Order mungkin sudah diterima mitra lain atau akun Anda sedang memiliki order aktif.",
+          color: "red",
+        });
+        await fetchActiveOrder();
+        await fetchIncoming();
+        fetchDashboard();
+        return;
+      }
+
+      const current = incoming;
+      setIncoming(null);
+      if (current) {
+        setActiveOrder(current);
+        setChatMsgs([]);
+        setChatOpen(false);
+        setMitraPhase("diterima");
+        joinOrderRoom(orderId);
+        // Refresh data order dan biaya setelah server mengonfirmasi penerimaan.
+        setTimeout(() => { fetchActiveOrder(); }, 1500);
+      }
+      pushNotif({ type: "system", icon: "✅", title: "Pesanan Diterima", body: "Anda telah menerima pesanan. Segera menuju lokasi pelanggan." });
+      fetchDashboard();
+    } catch {
+      showToast({ icon: "⚠️", title: "Koneksi bermasalah", body: "Status penerimaan belum dapat dipastikan. Memeriksa ulang pesanan…", color: "red" });
+      await fetchActiveOrder();
+      await fetchIncoming();
+      fetchDashboard();
     }
-    pushNotif({ type: "system", icon: "✅", title: "Pesanan Diterima", body: "Anda telah menerima pesanan. Segera menuju lokasi pelanggan." });
-    fetchDashboard();
   };
 
   const rejectOrder = async (orderId: number) => {
-    await fetch(`${BASE}/api/mitra/orders/${orderId}/reject`, { method: "PATCH" });
-    setIncoming(null);
-    pushNotif({ type: "system", icon: "❌", title: "Pesanan Ditolak", body: "Pesanan telah ditolak dan dikembalikan ke antrian." });
+    try {
+      const res = await fetch(`${BASE}/api/mitra/orders/${orderId}/reject`, { method: "PATCH", credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) {
+        showToast({ icon: "⚠️", title: "Order belum berhasil ditolak", body: data.error || "Pesanan tidak lagi tersedia.", color: "red" });
+        await fetchIncoming();
+        return;
+      }
+      seenOrderIds.current.add(orderId);
+      setIncoming(null);
+      pushNotif({ type: "system", icon: "❌", title: "Pesanan Ditolak", body: "Pesanan tetap tersedia bagi mitra lain yang sesuai." });
+      await fetchIncoming();
+    } catch {
+      showToast({ icon: "⚠️", title: "Koneksi bermasalah", body: "Gagal menolak pesanan. Silakan coba lagi.", color: "red" });
+      await fetchIncoming();
+    }
   };
 
   const completeOrder = async () => {
@@ -1096,7 +1311,7 @@ export default function DashboardMitra() {
     return () => { cancelled = true; if (st) st.removeEventListener("change", enforce); };
   }, [stopLocationWatch]);
 
-  const serviceLabel = (s: string) => {
+  const serviceLabel = (s?: string | null) => {
     const cfg = getSvcCfg(s);
     return `${cfg.emoji} ${cfg.header}`;
   };
@@ -1113,8 +1328,57 @@ export default function DashboardMitra() {
   }
 
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden", position: "relative" }}>
+    <div style={{ width: "100%", height: hideBottomNav ? "auto" : "100%", minHeight: hideBottomNav ? "0" : "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: hideBottomNav ? "visible" : "hidden", position: "relative" }}>
       <RideToastContainer toasts={toasts} onRemove={removeToast} />
+
+      {showNativeLocationPrompt && data?.serviceType?.toLowerCase() !== "travel" && data?.serviceType?.toLowerCase() !== "rental" && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 7000, background: "rgba(5,18,30,0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: "100%", maxWidth: 390, background: "#fff", borderRadius: 22, padding: 22, boxShadow: "0 16px 48px rgba(0,0,0,0.24)" }}>
+            <div style={{ fontSize: 30, textAlign: "center", marginBottom: 8 }}>📍</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#1a2a3a", textAlign: "center", marginBottom: 10 }}>
+              Aktifkan Pelacakan Lokasi Latar
+            </div>
+            <div style={{ color: "#526273", fontSize: 13, lineHeight: 1.55, marginBottom: 14 }}>
+              RIDE mengumpulkan data lokasi perangkat untuk menemukan mitra terdekat, mencocokkan pesanan layanan panggilan, dan menampilkan posisi mitra kepada pelanggan selama order aktif. Lokasi tetap diperbarui di latar belakang, termasuk ketika aplikasi ditutup atau tidak digunakan, melalui layanan lokasi Android dengan notifikasi yang terus terlihat. Saat Anda Offline, RIDE tidak mencocokkan order baru. Jika masih ada order aktif, lokasi tetap diperbarui sampai order selesai. Data lokasi tidak digunakan untuk iklan.
+            </div>
+            <div style={{ background: "#f0f4f8", borderRadius: 12, padding: 11, color: "#526273", fontSize: 12, lineHeight: 1.45, marginBottom: 16 }}>
+              Anda dapat menghentikan pelacakan kapan saja dengan menekan Offline. Android juga akan meminta izin lokasi dan notifikasi sebelum layanan dimulai.
+            </div>
+            {!nativeLocationDisclosureAccepted ? (
+              <button
+                onClick={async () => {
+                  try { localStorage.setItem("ride-mitra-location-disclosure", "accepted"); } catch {}
+                  setNativeLocationDisclosureAccepted(true);
+                  if (pendingOnlineAfterDisclosure) {
+                    setShowNativeLocationPrompt(false);
+                    await enableOnline();
+                  }
+                }}
+                disabled={togglingOnline}
+                style={{ width: "100%", padding: "13px 14px", border: "none", borderRadius: 13, background: "#1a7a6a", color: "#fff", fontSize: 14, fontWeight: 800, cursor: togglingOnline ? "wait" : "pointer", marginBottom: 9 }}
+              >
+                {togglingOnline ? "Mengaktifkan..." : "Saya mengerti, lanjutkan"}
+              </button>
+            ) : nativeLocationToken ? (
+              <a
+                href={nativeLocationIntentUrl}
+                onClick={() => setShowNativeLocationPrompt(false)}
+                style={{ display: "block", textAlign: "center", width: "100%", boxSizing: "border-box", padding: "13px 14px", borderRadius: 13, background: "#1a7a6a", color: "#fff", fontSize: 14, fontWeight: 800, textDecoration: "none", marginBottom: 9 }}
+              >
+                Izinkan & Aktifkan GPS Latar
+              </a>
+            ) : (
+              <div style={{ color: "#718096", fontSize: 12, textAlign: "center", marginBottom: 10 }}>
+                Perbarui status Online untuk menyiapkan layanan lokasi.
+              </div>
+            )}
+            <button onClick={() => { setShowNativeLocationPrompt(false); setPendingOnlineAfterDisclosure(false); }}
+              style={{ width: "100%", padding: "10px", border: "none", borderRadius: 12, background: "transparent", color: "#718096", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+              Nanti saja
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── GPS Wajib Modal (Mitra) ── */}
       {gpsBlocked && (
@@ -1210,11 +1474,12 @@ export default function DashboardMitra() {
         </div>
       )}
 
+      {!hideBottomNav && <>
       {/* Header */}
       <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 16px", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {/* Back button (non-beranda tabs) */}
-          {activeTab !== "beranda" && (
+          {activeTab !== "beranda" && !hideBottomNav && (
             <button onClick={() => setActiveTab("beranda")} style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: "#fff", flexShrink: 0, letterSpacing: "-1px" }}>
               &lt;-
             </button>
@@ -1228,10 +1493,14 @@ export default function DashboardMitra() {
           <div style={{ flex: 1 }}>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: 500 }}>Dashboard Mitra</div>
             <div style={{ color: "#fff", fontSize: 17, fontWeight: 800, lineHeight: 1.2 }}>{data?.name ?? ""}</div>
-            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType ?? "bengkel")}</div>
+            <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 }}>{serviceLabel(data?.serviceType)}</div>
           </div>
-          <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
-           <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
+          {data?.serviceType?.toLowerCase() === "travel" && (
+            <button onClick={() => navigate("/mitra/travel")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚌 RIDE Travel</button>
+          )}
+          {data?.serviceType?.toLowerCase() === "rental" && (
+            <button onClick={() => navigate("/mitra/rental")} style={{ border: "1px solid rgba(255,255,255,0.28)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 12, padding: "9px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>🚙 RIDE Rental</button>
+          )}
           {/* Bell */}
           <div style={{ position: "relative" }}>
             <button
@@ -1261,8 +1530,8 @@ export default function DashboardMitra() {
                   </>
                 ) : (
                   <>
-                    <div style={{ width: 8, height: 8, borderRadius: 4, background: isOnline ? "#22c55e" : "#ef4444" }} />
-                    <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}>{isOnline ? "Online — Menerima pesanan" : "Offline"}</span>
+                    <div style={{ width: 8, height: 8, borderRadius: 4, background: isOnline ? (locationStale ? "#f59e0b" : "#22c55e") : "#ef4444" }} />
+                    <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}>{isOnline ? (locationStale ? "Online — GPS perlu diperbarui" : "Online — Menerima pesanan") : "Offline"}</span>
                   </>
                 )}
               </div>
@@ -1295,9 +1564,10 @@ export default function DashboardMitra() {
           )}
         </div>
       </div>
+      </>}
 
       {/* Notification Panel Overlay */}
-      {showNotif && (
+      {!hideBottomNav && showNotif && (
         <div style={{ position: "fixed", inset: 0, zIndex: 400 }} onClick={() => setShowNotif(false)}>
           <div
             onClick={e => e.stopPropagation()}
@@ -1366,7 +1636,7 @@ export default function DashboardMitra() {
       )}
 
       {/* Scrollable content */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "16px 16px 90px" }}>
+      <div style={{ flex: hideBottomNav ? "none" : 1, overflowY: hideBottomNav ? "visible" : "auto", padding: hideBottomNav ? "0 0 12px" : "16px 16px 90px" }}>
 
         {/* ══ BERANDA: mini banners ══ */}
         {activeTab === "beranda" && <>
@@ -2121,10 +2391,10 @@ export default function DashboardMitra() {
           </div>
         )}
 
-        {/* Order Terbaru */}
+        {/* Order Terakhir */}
         {(data?.recentOrders?.length ?? 0) > 0 && (
           <div style={{ background: "#fff", borderRadius: 18, padding: "18px 16px", marginBottom: 16, boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 14 }}>📋 Order Terbaru</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 14 }}>📋 Order Terakhir</div>
             {data!.recentOrders.slice(0, 5).map((o, i) => {
               const dt = new Date(o.createdAt);
               const dtStr = dt.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
@@ -2247,9 +2517,12 @@ export default function DashboardMitra() {
 
                         {/* RINCIAN PENDAPATAN */}
                         {pd && (() => {
-                          // Potongan platform: layanan trip (motor/mobil/kurir) 5%, jasa panggilan on-site 15% (dari DB).
-                          const feePct = isTripService(o.serviceType) ? platformFeePctTrip : platformFeePct;
-                          const feePanggilan = Math.round(pd.biayaPanggilan * feePct / 100);
+                          // Tarif fee dipilih berdasarkan jenis layanan; Rental memiliki pengaturan tersendiri.
+                          const isRentalOrder = o.serviceType?.trim().toLowerCase() === "rental";
+                          const feePct = isRentalOrder ? platformFeePctRental : isTripService(o.serviceType) ? platformFeePctTrip : platformFeePct;
+                          const feeBaseLabel = isRentalOrder ? "Biaya Rental" : "Biaya Panggilan";
+                          const feeBaseAmount = isRentalOrder ? pd.biayaJasa : pd.biayaPanggilan;
+                          const feePanggilan = Math.round(feeBaseAmount * feePct / 100);
                           const feeLayanan = pd.biayaLayanan;
                           const totalSetoran = feePanggilan + feeLayanan;
                           return (
@@ -2277,10 +2550,10 @@ export default function DashboardMitra() {
                               <div style={{ background: "#fff8f0", borderTop: "1px solid #fde8d0", padding: "14px 16px" }}>
                                 <div style={{ fontSize: 10, fontWeight: 800, color: "#9aa5b4", letterSpacing: 1, marginBottom: 12 }}>PLATFORM FEE KE RIDE</div>
 
-                                {/* Row 1: Biaya Panggilan × fee% (trip 5% / on-site 15%) */}
+                                {/* Row 1: basis penghitungan fee sesuai jenis layanan */}
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
                                   <div>
-                                    <div style={{ fontSize: 13, fontWeight: 600, color: "#1a2a3a" }}>Biaya Panggilan × {feePct}%</div>
+                                    <div style={{ fontSize: 13, fontWeight: 600, color: "#1a2a3a" }}>{feeBaseLabel} × {feePct}%</div>
                                     <div style={{ fontSize: 11, color: "#ea580c", marginTop: 2 }}>Kontribusi ke platform RIDE</div>
                                   </div>
                                   <span style={{ fontSize: 13, fontWeight: 700, color: "#ea580c" }}>{fmtRp(feePanggilan)}</span>
@@ -2397,47 +2670,56 @@ export default function DashboardMitra() {
           </div>
 
           {/* Chat Aktif */}
-          {chatSubTab === "aktif" && <div style={{ background: "#fff", borderRadius: 18, marginBottom: 16, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            <div style={{ padding: "14px 16px", borderBottom: "1px solid #f0f4f8", display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 18 }}>💬</span>
-              <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>Chat Aktif</span>
-              {activeOrder && <span style={{ fontSize: 11, background: "#1a7a6a", color: "#fff", borderRadius: 10, padding: "2px 10px", fontWeight: 700 }}>Online</span>}
-            </div>
-            {activeOrder ? (
-              <>
-                <div style={{ height: 300, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc" }}>
-                  {chatMsgs.length === 0
-                    ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
-                    : chatMsgs.map(m => {
-                        const isMe = m.senderRole === "mitra";
-                        return (
-                          <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
-                            <span style={{ fontSize: 10, fontWeight: 600, color: "#7a8a9a" }}>{isMe ? "Anda" : activeOrder?.penggunaName ?? "Konsumen"}</span>
-                            <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
-                              {m.message}
+          {chatSubTab === "aktif" && (
+            activeOrder ? (
+              <div style={{ background: "#fff", borderRadius: 18, marginBottom: 16, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
+                <button type="button" onClick={() => setActiveChatCardExpanded(value => !value)} style={{ width: "100%", padding: "14px 16px", border: "none", background: "transparent", cursor: "pointer", display: "flex", gap: 12, alignItems: "center", textAlign: "left" }}>
+                  <div style={{ width: 48, height: 48, borderRadius: 15, background: "rgba(26,122,106,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 23, flexShrink: 0 }}>{getSvcCfg(activeOrder.serviceType ?? "bengkel").emoji}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 14, fontWeight: 800, color: "#1a2a3a" }}>{activeOrder.penggunaName ?? "Konsumen"}</span>
+                      <span style={{ fontSize: 10, background: "#e5f5ef", color: "#1a7a6a", borderRadius: 10, padding: "2px 8px", fontWeight: 800 }}>Aktif</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: "#7a8a9a", marginTop: 3 }}>{getSvcCfg(activeOrder.serviceType ?? "bengkel").label} · {activeOrder.vehicleModel || activeOrder.orderNo || ("#" + activeOrder.id)}</div>
+                    <div style={{ fontSize: 11, color: "#9aa5b4", marginTop: 2 }}>{activeOrder.createdAt ? fmtDate(activeOrder.createdAt) : ("Pesanan #" + activeOrder.id)}</div>
+                  </div>
+                  <span style={{ fontSize: 14, color: "#1a7a6a", fontWeight: 800 }}>{activeChatCardExpanded ? "▲" : "▼"}</span>
+                </button>
+                {activeChatCardExpanded && <>
+                  <div style={{ height: 300, overflowY: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc", borderTop: "1px solid #f0f4f8" }}>
+                    {chatMsgs.length === 0
+                      ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#b0bec5", fontSize: 13 }}>Belum ada pesan</div>
+                      : chatMsgs.map(m => {
+                          const isMe = m.senderRole === "mitra";
+                          return (
+                            <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: isMe ? "flex-end" : "flex-start", gap: 2 }}>
+                              <span style={{ fontSize: 10, fontWeight: 600, color: "#7a8a9a" }}>{isMe ? "Anda" : activeOrder?.penggunaName ?? "Konsumen"}</span>
+                              <div style={{ maxWidth: "78%", padding: "9px 13px", borderRadius: isMe ? "12px 4px 12px 12px" : "4px 12px 12px 12px", background: isMe ? "#1a7a6a" : "#eef1f5", color: isMe ? "#fff" : "#1a2a3a", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
+                                {m.message}
+                              </div>
+                              <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
                             </div>
-                            <span style={{ fontSize: 10, color: "#b0bec5" }}>{new Date(m.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</span>
-                          </div>
-                        );
-                      })
-                  }
-                  <div ref={chatBottomRef} />
-                </div>
-                <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
-                  <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
-                    placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
-                  <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
-                    style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
-                </div>
-              </>
+                          );
+                        })
+                    }
+                    <div ref={chatBottomRef} />
+                  </div>
+                  <div style={{ padding: "10px 12px", borderTop: "1px solid #f0f4f8", display: "flex", gap: 8 }}>
+                    <input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), sendChat())}
+                      placeholder="Tulis pesan..." style={{ flex: 1, padding: "10px 14px", borderRadius: 20, border: "1.5px solid #e0e8f0", outline: "none", fontSize: 13, background: "#f8fafc" }} />
+                    <button onClick={sendChat} disabled={!chatInput.trim() || chatSending}
+                      style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: chatInput.trim() ? "linear-gradient(135deg, #1a7a6a, #1a3a5c)" : "#e0e8f0", color: "#fff", fontSize: 14, cursor: chatInput.trim() ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center" }}>➤</button>
+                  </div>
+                </>}
+              </div>
             ) : (
-              <div style={{ padding: "36px 24px", textAlign: "center", color: "#9aa5b4" }}>
+              <div style={{ background: "#fff", borderRadius: 18, padding: "36px 24px", textAlign: "center", color: "#9aa5b4", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
                 <div style={{ fontSize: 40, marginBottom: 10 }}>💬</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#1a2a3a", marginBottom: 4 }}>Tidak ada chat aktif</div>
-                <div style={{ fontSize: 12 }}>Chat akan aktif saat Anda menerima dan memproses pesanan</div>
+                <div style={{ fontSize: 12 }}>Chat akan aktif saat pesanan berhasil diterima mitra</div>
               </div>
-            )}
-          </div>}
+            )
+          )}
 
           {/* Riwayat Chat */}
           {chatSubTab === "riwayat" && <div style={{ background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 16 }}>
@@ -2502,55 +2784,31 @@ export default function DashboardMitra() {
           const monthlyFee = (data?.recentOrders ?? []).reduce((s: number, o: any) => s + (o.platformFee ?? 0), 0);
           const monthlyNet = monthlyRevenue - monthlyFee;
           const avgPerOrder = totalOrders > 0 ? Math.round(monthlyNet / totalOrders) : 0;
-          const photoUrl = mPhotoPreview ?? data?.profilePhotoPath ?? null;
-          const svcEmoji: Record<string,string> = { bengkel:"🔧", elektronik:"💡", cuci:"🚿", barber:"✂️", inspeksi:"🔍", towing:"🚛" };
+          const photoUrl = mitraProfile?.profilePhotoPath ?? data?.profilePhotoPath ?? null;
 
           return (
           <div style={{ padding: "0 0 12px" }}>
             {/* ── Hero Profil Mitra ── */}
             <div style={{ background: "linear-gradient(135deg, #0d2137 0%, #1a7a6a 100%)", borderRadius: 22, padding: "24px 18px 20px", marginBottom: 14, boxShadow: "0 4px 16px rgba(0,0,0,0.13)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                <div onClick={() => mPhotoInputRef.current?.click()} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flexShrink: 0, cursor: "pointer" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flexShrink: 0 }}>
                   <div style={{ width: 64, height: 64, borderRadius: 20, background: "rgba(255,255,255,0.18)", border: "2.5px solid rgba(255,255,255,0.35)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 900, color: "#fff", overflow: "hidden", position: "relative" }}>
                     {photoUrl ? <img src={photoUrl} alt="foto" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : (data?.name ?? "M").charAt(0).toUpperCase()}
-                    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "rgba(0,0,0,0.38)", fontSize: 8, color: "#fff", textAlign: "center", padding: "3px 0", fontWeight: 600, letterSpacing: 0 }}>📷</div>
+                    
                   </div>
-                  <div style={{ fontSize: 9, color: "rgba(255,255,255,0.7)", fontWeight: 600, textAlign: "center", lineHeight: 1.2 }}>Ganti<br/>foto</div>
+                  
                 </div>
-                <input ref={mPhotoInputRef} type="file" accept="image/*" style={{ display:"none" }} onChange={e => {
-                  const f = e.target.files?.[0]; if (f) { setMPhotoFile(f); const rd = new FileReader(); rd.onload = ev => setMPhotoPreview(ev.target?.result as string); rd.readAsDataURL(f); }
-                }} />
+                
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{data?.name ?? "Memuat..."}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: "#fff" }}>{mitraProfile?.name ?? data?.name ?? "Mitra RIDE"}</div>
                   <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>
-                    {svcEmoji[data?.serviceType ?? ""] ?? "🔧"} {serviceLabel(data?.serviceType ?? "")} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
+                    {serviceLabel(data?.serviceType)} · {mitraProfile?.phone ?? mitraProfile?.operatingCity ?? "—"}
                   </div>
                   <div style={{ display: "inline-flex", alignItems: "center", marginTop: 6, background: sMap.bg, borderRadius: 8, padding: "3px 8px" }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: sMap.color }}>{sMap.label}</span>
                   </div>
                 </div>
               </div>
-              {mPhotoFile && (
-                <div style={{ display:"flex", gap:8, marginTop:10 }}>
-                  <button disabled={mPhotoUploading} onClick={async () => {
-                    if (!mPhotoFile) return; setMPhotoUploading(true); setMPhotoMsg(null);
-                    const fd = new FormData(); fd.append("photo", mPhotoFile);
-                    const r = await fetch(`${BASE}/api/mitra/upload-photo`, { method:"POST", credentials:"include", body:fd }).catch(() => null);
-                    setMPhotoUploading(false);
-                    if (r?.ok) {
-                      const d = await r.json().catch(() => null);
-                      setMPhotoFile(null);
-                      setMPhotoPreview(null);
-                      if (d?.photoUrl) setData((prev: any) => prev ? { ...prev, profilePhotoPath: d.photoUrl } : prev);
-                      setMPhotoMsg({ type:"ok", text:"Foto berhasil diperbarui!" });
-                    } else setMPhotoMsg({ type:"err", text:"Gagal upload foto" });
-                  }} style={{ flex:1, background:"#fff", border:"none", borderRadius:10, padding:"8px 0", fontSize:12, fontWeight:800, color:"#1a7a6a", cursor:"pointer" }}>
-                    {mPhotoUploading ? "Mengupload..." : "Upload Foto"}
-                  </button>
-                  <button onClick={() => { setMPhotoFile(null); setMPhotoPreview(null); }} style={{ flex:1, background:"rgba(255,255,255,0.18)", border:"1px solid rgba(255,255,255,0.3)", borderRadius:10, padding:"8px 0", fontSize:12, fontWeight:700, color:"#fff", cursor:"pointer" }}>Batal</button>
-                </div>
-              )}
-              {mPhotoMsg && <div style={{ fontSize:11, color: mPhotoMsg.type==="ok"?"#a0f0d0":"#ffaaaa", marginTop:6 }}>{mPhotoMsg.text}</div>}
               <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                 {[
                   { val: data?.rating != null ? Number(data.rating).toFixed(1) : "—", label: "Rating" },
@@ -2673,7 +2931,7 @@ export default function DashboardMitra() {
                         </div>
                       ))}
                     </div>
-                    <div style={{ marginTop: 10, fontSize: 11, color: "#9aa5b4", textAlign: "center" as const }}>Platform fee {platformFeePct}% dari biaya panggilan per order</div>
+                    <div style={{ marginTop: 10, fontSize: 11, color: "#9aa5b4", textAlign: "center" as const }}>{isTravelMitra ? "Platform fee Travel 5% dari nilai booking" : isRentalMitra ? `Platform fee Rental ${platformFeePctRental}% sesuai pengaturan khusus Rental` : `Platform fee layanan umum ${platformFeePct}% dari biaya panggilan`}</div>
                     <button onClick={() => setActiveTab("beranda")}
                       style={{ width:"100%", marginTop:10, background:"#f0f4f8", border:"none", borderRadius:10, padding:"9px 0", fontSize:13, fontWeight:700, color:"#1a3a5c", cursor:"pointer" }}>
                       📈 Lihat Grafik Detail di Beranda
@@ -2896,7 +3154,7 @@ export default function DashboardMitra() {
                   <div style={{ padding:"0 14px 14px", borderTop:"1px solid #f0f4f8" }}>
                     {[
                       { q:"Bagaimana cara menerima order?", a:"Aktifkan status Online di halaman Beranda. Order masuk akan tampil sebagai notifikasi, Anda punya 30 detik untuk menerima atau menolak." },
-                      { q:"Kapan pendapatan saya masuk?", a:`Pendapatan dihitung dari setiap order yang berhasil diselesaikan dikurangi platform fee ${platformFeePct}% dari biaya panggilan.` },
+                      { q:"Bagaimana platform fee dihitung?", a: isTravelMitra ? "Travel dikenakan platform fee 5% dari nilai booking. Jadwal Tetap dihitung dari harga per kursi dikalikan jumlah kursi, sedangkan Carter dihitung dari total booking." : isRentalMitra ? `Rental menggunakan tarif platform fee khusus sebesar ${platformFeePctRental}% sesuai pengaturan Rental di RIDE.` : `Layanan umum dikenakan platform fee ${platformFeePct}% dari biaya panggilan. Biaya jasa dan sparepart tidak termasuk dasar persentase fee.` },
                       { q:"Apa yang harus dilakukan jika ada masalah dengan pengguna?", a:"Hubungi Tim Mitra RIDE atau laporkan melalui menu Laporkan Masalah Teknis." },
                       { q:"Bagaimana jika pengguna tidak bayar?", a:"Laporkan melalui fitur Bantuan. Tim kami akan meninjau dan menyelesaikan dalam 3 hari kerja." },
                     ].map((faq, i) => (
@@ -2933,7 +3191,7 @@ export default function DashboardMitra() {
               </div>
               {/* WhatsApp */}
               <div>
-                <a href="https://wa.me/6280081433277" target="_blank" rel="noreferrer" style={{ textDecoration:"none" }}>
+                <a href="https://wa.me/6287868215823" target="_blank" rel="noreferrer" style={{ textDecoration:"none" }}>
                   <div style={{ width:"100%", padding:"12px 14px", display:"flex", alignItems:"center", gap:12, borderTop:"1px solid #f0f4f8" }}>
                     <span style={{ fontSize:20 }}>📲</span>
                     <div style={{ flex:1 }}>
@@ -2991,20 +3249,14 @@ export default function DashboardMitra() {
                   style={{ width:"100%", background:"none", border:"none", padding:"12px 14px", display:"flex", alignItems:"center", gap:12, cursor:"pointer", textAlign:"left" as const, borderTop:"1px solid #f0f4f8" }}>
                   <span style={{ fontSize:20 }}>📖</span>
                   <div style={{ flex:1 }}>
-                    <div style={{ fontSize:14, fontWeight:700, color:"#1a2a3a" }}>Panduan Penggunaan Aplikasi</div>
-                    <div style={{ fontSize:12, color:"#9aa5b4", marginTop:1 }}>Panduan lengkap untuk mitra RIDE</div>
+                    <div style={{ fontSize:14, fontWeight:700, color:"#1a2a3a" }}>{isTravelMitra ? "Panduan Penggunaan RIDE Travel" : isRentalMitra ? "Panduan Penggunaan RIDE Rental" : "Panduan Penggunaan Aplikasi"}</div>
+                    <div style={{ fontSize:12, color:"#9aa5b4", marginTop:1 }}>{isTravelMitra ? "Panduan rute, jadwal, penumpang, dan perjalanan" : isRentalMitra ? "Panduan kendaraan, ketersediaan, dan masa sewa" : "Panduan lengkap untuk mitra RIDE"}</div>
                   </div>
                   <span style={{ fontSize:16, color:"#b0bec5" }}>{openAkunSection==="panduan-m"?"∨":"›"}</span>
                 </button>
                 {openAkunSection === "panduan-m" && (
                   <div style={{ padding:"0 14px 14px", borderTop:"1px solid #f0f4f8" }}>
-                    {[
-                      { step:"1", title:"Aktifkan Status Online", desc:"Tap tombol 'Go Online' di Beranda untuk mulai menerima order." },
-                      { step:"2", title:"Terima Order", desc:"Saat order masuk, Anda punya 30 detik untuk menerima. Tap 'Terima Order'." },
-                      { step:"3", title:"Perjalanan & Pengerjaan", desc:"Update status perjalanan, tiba, dan mulai pengerjaan sesuai progres." },
-                      { step:"4", title:"Selesaikan & Foto Bukti", desc:"Upload foto bukti pekerjaan selesai, lalu masukkan biaya jasa." },
-                      { step:"5", title:"Terima Pembayaran", desc:"Konfirmasi pembayaran dari pelanggan (cash/transfer/QRIS)." },
-                    ].map((s, i) => (
+                    {mitraGuideSteps.map((s, i) => (
                       <div key={i} style={{ display:"flex", gap:12, padding:"10px 0", borderTop: i>0?"1px solid #f0f4f8":"none" }}>
                         <div style={{ width:28, height:28, borderRadius:"50%", background:"#1a7a6a", color:"#fff", fontSize:12, fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>{s.step}</div>
                         <div>
@@ -3021,11 +3273,19 @@ export default function DashboardMitra() {
             {/* ── Legal & Kemitraan ── */}
             <div style={{ background: "#fff", borderRadius: 18, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", marginBottom: 10, overflow: "hidden" }}>
               <div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 800, color: "#9aa5b4", letterSpacing: 1, textTransform: "uppercase" as const }}>Legal & Kemitraan</div>
-              {[
-                { id:"perjanjian-m", icon:"📋", label:"Perjanjian Kemitraan RIDE", sub:"Syarat & ketentuan sebagai mitra", content:`Sebagai mitra RIDE, Anda terikat perjanjian kemitraan yang mengharuskan memberikan layanan profesional sesuai standar RIDE. Platform fee sebesar ${platformFeePct}% dari biaya panggilan berlaku untuk setiap transaksi. RIDE berhak menangguhkan akun mitra yang melanggar ketentuan layanan. Perjanjian ini berlaku selama akun mitra aktif.`, showTermsLink: true },
-                { id:"kebijakan-m", icon:"💼", label:"Kebijakan Platform & Komisi", sub:"Sistem komisi dan kebijakan mitra", content:`Platform fee RIDE adalah ${platformFeePct}% dari biaya panggilan per order (tidak termasuk biaya sparepart dan biaya jasa). Fee dihitung otomatis saat order selesai dan disetujui pelanggan. RIDE berhak mengubah kebijakan komisi dengan pemberitahuan 14 hari sebelumnya. Mitra dengan performa tinggi (rating ≥4.8, order ≥50) dapat mengajukan program mitra unggulan dengan fee lebih rendah.`, showKomisiLink: true },
-                { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi", sub:"Data dan keamanan informasi mitra", content:"Data pribadi mitra disimpan dengan enkripsi dan tidak dibagikan kepada pihak ketiga tanpa izin. Lokasi Anda dipantau hanya selama sesi layanan aktif dan ditampilkan kepada pengguna untuk koordinasi. Dokumen verifikasi (KTP) dan rekening bank hanya digunakan untuk keperluan verifikasi dan pencairan saldo. Untuk penghapusan data, hubungi mitra@rideindonesia.com." },
-              ].map(item => (
+              {(isTravelMitra ? [
+                { id:"perjanjian-m", icon:"🚌", label:"Perjanjian Kemitraan RIDE Travel", sub:"Ketentuan rute, jadwal, kendaraan, pengemudi, dan penumpang", content:"Mitra Travel wajib menjaga kelayakan kendaraan dan dokumen, memastikan rute serta jadwal akurat, mengonfirmasi penumpang, dan menjalankan proses penjemputan serta pengantaran melalui RIDE Travel. Carter hanya untuk satu penumpang; setelah satu booking diterima, jadwal Carter dianggap penuh.", showTermsLink: true },
+                { id:"kebijakan-m", icon:"💼", label:"Platform Fee RIDE Travel", sub:"5% dari nilai booking Travel", content:"Platform fee Travel sebesar 5% dari nilai booking. Jadwal Tetap dihitung dari harga per kursi dikalikan jumlah kursi; Carter dihitung dari total nilai booking. Pembayaran booking dan fee mengikuti alur khusus Travel, bukan rumus biaya panggilan layanan umum.", showKomisiLink: true },
+                { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi Mitra Travel", sub:"Data mitra, kendaraan, pengemudi, rute, dan perjalanan", content:"RIDE memproses data akun, kendaraan, foto pengemudi, SIM, STNK, rute, jadwal, booking, titik jemput/antar, serta lokasi perjalanan bila fitur pelacakan aktif. Dokumen verifikasi tidak ditampilkan sebagai konten publik dan hanya diakses untuk keperluan operasional, verifikasi, atau kewajiban hukum." },
+              ] : isRentalMitra ? [
+                { id:"perjanjian-m", icon:"🚙", label:"Perjanjian Kemitraan RIDE Rental", sub:"Ketentuan kendaraan, ketersediaan, booking, dan serah-terima", content:"Mitra Rental wajib memastikan data dan kondisi kendaraan sesuai persetujuan, menjelaskan metode serta syarat sewa, memperbarui ketersediaan, dan mendokumentasikan serah-terima serta pengembalian kendaraan.", showTermsLink: true },
+                { id:"kebijakan-m", icon:"💼", label:"Platform Fee RIDE Rental", sub:"Tarif khusus Rental, bukan 5% biaya panggilan", content:"Tarif bawaan platform fee Rental saat ini 15% dari Biaya Rental sesuai pengaturan Admin. Biaya Layanan & Admin yang tercantum pada rincian order ditambahkan terpisah ke setoran mitra. Gunakan nilai pada rincian transaksi apabila pengaturan berubah.", showKomisiLink: true },
+                { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi Mitra Rental", sub:"Data mitra, kendaraan, ketersediaan, dan transaksi sewa", content:"RIDE memproses data akun, identitas, foto dan dokumen kendaraan, metode rental, ketersediaan, tarif, booking, serta catatan serah-terima/pengembalian apabila direkam. Dokumen verifikasi tidak ditampilkan sebagai konten publik dan digunakan sesuai tujuan operasional serta verifikasi." },
+              ] : [
+                { id:"perjanjian-m", icon:"📋", label:"Perjanjian Kemitraan RIDE", sub:"Syarat & ketentuan mitra layanan umum", content:`Mitra layanan umum wajib memberikan layanan profesional dan transparan. Platform fee adalah ${platformFeePct}% dari Biaya Panggilan; biaya jasa dan sparepart 100% hak mitra. Mitra menyetorkan platform fee 5% ditambah Biaya Layanan & Admin Rp2.000 per order kepada RIDE.`, showTermsLink: true },
+                { id:"kebijakan-m", icon:"💼", label:"Kebijakan Platform & Komisi", sub:"5% dari Biaya Panggilan + Rp2.000 biaya admin", content:`Platform fee layanan umum adalah ${platformFeePct}% dari Biaya Panggilan. Selain itu, mitra menyetorkan Biaya Layanan & Admin Rp2.000 yang dibayar pengguna kepada mitra sebagai komponen terpisah. Biaya jasa dan sparepart 100% milik mitra dan tidak menjadi dasar persentase fee.`, showKomisiLink: true },
+                { id:"privasi-m", icon:"🛡️", label:"Kebijakan Privasi Mitra", sub:"Data identitas, layanan, lokasi, perangkat, dan transaksi", content:"RIDE mengelola data akun, identitas, layanan, lokasi sesuai izin dan fitur aktif, riwayat transaksi, bukti pembayaran, dan data perangkat/login untuk menjalankan layanan dan keamanan. Dokumen verifikasi dibatasi aksesnya dan tidak ditampilkan sebagai konten publik." },
+              ]).map(item => (
                 <div key={item.id}>
                   <button onClick={() => setOpenAkunSection(openAkunSection===item.id?null:item.id)}
                     style={{ width:"100%", background:"none", border:"none", padding:"12px 14px", display:"flex", alignItems:"center", gap:12, cursor:"pointer", textAlign:"left" as const, borderTop:"1px solid #f0f4f8" }}>
@@ -3040,17 +3300,17 @@ export default function DashboardMitra() {
                     <div style={{ padding:"0 14px 14px", borderTop:"1px solid #f0f4f8", fontSize:12, color:"#7a8a9a", lineHeight:1.7 }}>
                       {item.content}
                       {item.id === "privasi-m" && (
-                        <button onClick={() => navigate("/kebijakan-privasi-mitra")} style={{ display:"block", marginTop:8, background:"none", border:"none", color:"#0ea56a", fontSize:12, fontWeight:700, cursor:"pointer", padding:0, textDecoration:"underline" }}>
+                        <button onClick={() => navigate("/kebijakan-privasi-mitra?service="+mitraLegalService)} style={{ display:"block", marginTop:8, background:"none", border:"none", color:"#0ea56a", fontSize:12, fontWeight:700, cursor:"pointer", padding:0, textDecoration:"underline" }}>
                           Lihat kebijakan privasi lengkap →
                         </button>
                       )}
                       {"showTermsLink" in item && item.showTermsLink && (
-                        <button onClick={() => navigate("/syarat-ketentuan-mitra")} style={{ display:"block", marginTop:8, background:"none", border:"none", color:"#0ea56a", fontSize:12, fontWeight:700, cursor:"pointer", padding:0, textDecoration:"underline" }}>
+                        <button onClick={() => navigate("/syarat-ketentuan-mitra?service="+mitraLegalService)} style={{ display:"block", marginTop:8, background:"none", border:"none", color:"#0ea56a", fontSize:12, fontWeight:700, cursor:"pointer", padding:0, textDecoration:"underline" }}>
                           Lihat syarat & ketentuan lengkap →
                         </button>
                       )}
                       {"showKomisiLink" in item && item.showKomisiLink && (
-                        <button onClick={() => navigate("/kebijakan-komisi")} style={{ display:"block", marginTop:8, background:"none", border:"none", color:"#0ea56a", fontSize:12, fontWeight:700, cursor:"pointer", padding:0, textDecoration:"underline" }}>
+                        <button onClick={() => navigate("/kebijakan-komisi?service="+mitraLegalService)} style={{ display:"block", marginTop:8, background:"none", border:"none", color:"#0ea56a", fontSize:12, fontWeight:700, cursor:"pointer", padding:0, textDecoration:"underline" }}>
                           Lihat kebijakan komisi lengkap →
                         </button>
                       )}
@@ -3110,7 +3370,7 @@ export default function DashboardMitra() {
       </div>
 
       {/* Bottom nav — functional */}
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8f0f8", display: "flex", zIndex: 200, paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {!hideBottomNav && <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid #e8f0f8", display: "flex", zIndex: 200, paddingBottom: "env(safe-area-inset-bottom)" }}>
         {([
           { id: "beranda" as const, icon: "🏠", label: "Beranda", badge: 0 },
           { id: "pesanan" as const, icon: "📋", label: "Pesanan", badge: (activeOrder ? 1 : 0) + (incoming ? 1 : 0) },
@@ -3128,7 +3388,7 @@ export default function DashboardMitra() {
             {activeTab === item.id && <div style={{ position: "absolute", bottom: 0, width: 24, height: 3, borderRadius: "3px 3px 0 0", background: "#1a7a6a" }} />}
           </button>
         ))}
-      </div>
+      </div>}
 
     {/* ═══ MODAL PLATFORM FEE ═══ */}
     {feeModalOpen && (

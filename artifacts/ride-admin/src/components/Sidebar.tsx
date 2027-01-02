@@ -15,7 +15,7 @@ const navItems = [
   { icon: Wallet, label: "Keuangan", path: "/keuangan" },
   { icon: Tag, label: "Voucher", path: "/voucher" },
   { icon: Store, label: "Merchant", path: "/merchant" },
-  { icon: UtensilsCrossed, label: "Warung", path: "/warung" },
+  { icon: UtensilsCrossed, label: "Pendaftaran Merchant", path: "/warung" },
   { icon: BarChart3, label: "Laporan", path: "/laporan" },
   { icon: TicketCheck, label: "Tiket", path: "/tiket" },
   { icon: Bus, label: "Travel & Rental", path: "/travel" },

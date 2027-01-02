@@ -70,7 +70,7 @@ export default function Warung() {
     onSuccess: (_res, vars) => {
       qc.invalidateQueries({ queryKey: ["admin-merchant-applications"] });
       qc.invalidateQueries({ queryKey: ["admin-merchant-application-detail"] });
-      setFeedback({ type: "success", text: vars.status === "approved" ? "Warung berhasil disetujui." : vars.status === "rejected" ? "Lamaran warung ditolak." : "Status diperbarui." });
+      setFeedback({ type: "success", text: vars.status === "approved" ? "Pendaftaran merchant berhasil disetujui." : vars.status === "rejected" ? "Pendaftaran merchant ditolak." : "Status diperbarui." });
       setSelected(null);
     },
     onError: (err: unknown) => {
@@ -95,8 +95,8 @@ export default function Warung() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Manajemen Warung</h1>
-          <p className="text-sm text-gray-500">Total: {applications.length} lamaran warung</p>
+          <h1 className="text-2xl font-bold text-gray-900">Pendaftaran Merchant Warung & Toko</h1>
+          <p className="text-sm text-gray-500">Total: {applications.length} pengajuan merchant</p>
         </div>
       </div>
 
@@ -116,7 +116,7 @@ export default function Warung() {
           <Search size={15} className="absolute left-3 top-2.5 text-gray-400" />
           <input
             value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Cari nama warung / pemilik / email..."
+            placeholder="Cari nama usaha / pemilik / email..."
             className="w-full pl-8 pr-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a7a6a]"
           />
         </div>
@@ -137,7 +137,7 @@ export default function Warung() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                {["Warung & Pemilik", "Email", "No. HP", "Kategori", "Kota", "Status", "Terdaftar", "Aksi"].map(h => (
+                {["Usaha & Pemilik", "Email", "No. HP", "Kategori", "Kota", "Status", "Terdaftar", "Aksi"].map(h => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -235,10 +235,10 @@ export default function Warung() {
                   )}
                 </div>
                 <div>
-                  <p className="text-xs font-semibold text-gray-500 mb-1.5">Foto Warung</p>
+                  <p className="text-xs font-semibold text-gray-500 mb-1.5">Foto Tempat Usaha</p>
                   {activeDetail?.shopPhotoPath ? (
                     <a href={activeDetail.shopPhotoPath} target="_blank" rel="noreferrer">
-                      <img src={activeDetail.shopPhotoPath} alt="Foto Warung" className="w-full h-40 object-cover rounded-lg border border-gray-100" />
+                      <img src={activeDetail.shopPhotoPath} alt="Foto Tempat Usaha" className="w-full h-40 object-cover rounded-lg border border-gray-100" />
                     </a>
                   ) : (
                     <div className="w-full h-40 flex items-center justify-center rounded-lg border border-dashed border-gray-200 text-gray-300 text-xs">Tidak ada</div>

@@ -4,6 +4,7 @@ export * from "./mitra_applications";
 export * from "./merchant_applications";
 export * from "./mitra_locations";
 export * from "./orders";
+export * from "./order_activity_logs";
 export * from "./chat_messages";
 export * from "./system_settings";
 export * from "./vouchers";

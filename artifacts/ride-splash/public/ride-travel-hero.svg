@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="320" viewBox="0 0 1024 320">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#137fa0"/><stop offset=".58" stop-color="#80cde0"/><stop offset="1" stop-color="#d4edf0"/></linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#168eaf"/><stop offset="1" stop-color="#07516e"/></linearGradient>
+ <linearGradient id="road" x2="0" y2="1"><stop stop-color="#58656a"/><stop offset="1" stop-color="#24343b"/></linearGradient>
+ <linearGradient id="van" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce7e9"/></linearGradient>
+ <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#1c526b"/><stop offset="1" stop-color="#092b43"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="8"/></filter>
+</defs>
+<rect width="1024" height="320" fill="url(#sky)"/>
+<circle cx="745" cy="58" r="38" fill="#ffe7a0" opacity=".72"/>
+<g fill="#fff" opacity=".66"><ellipse cx="150" cy="68" rx="82" ry="17"/><ellipse cx="200" cy="58" rx="45" ry="20"/><ellipse cx="870" cy="74" rx="70" ry="14"/></g>
+<path d="M0 178 100 103 184 158 270 83 366 165 480 82 585 170 700 93 810 162 916 93 1024 161V260H0Z" fill="#2b7892" opacity=".78"/>
+<path d="m0 202 110-62 92 48 105-86 112 91 118-62 117 80 122-91 94 65 99-69 55 38v116H0Z" fill="#165d75" opacity=".86"/>
+<path d="M0 214 Q200 193 390 211 T760 204 T1024 207V320H0Z" fill="url(#water)"/>
+<g stroke="#b6e8e9" stroke-width="2" opacity=".45"><path d="M0 244q120-12 240 0t240 0t240 0t304 0"/><path d="M0 271q130-10 260 0t260 0t260 0t244 0"/></g>
+<path d="M0 286 1024 245V320H0Z" fill="url(#road)"/>
+<path d="M0 291 1024 250" stroke="#f6d98c" stroke-width="4" opacity=".72"/>
+<g opacity=".8"><path d="M38 208 75 138 111 208Z" fill="#1d694e"/><path d="M75 208 110 126 150 208Z" fill="#15583f"/><path d="M916 202 955 117 994 202Z" fill="#155d49"/></g>
+<ellipse cx="758" cy="273" rx="250" ry="27" fill="#0b2634" opacity=".35" filter="url(#shadow)"/>
+<!-- RIDE Travel passenger van illustration -->
+<g>
+ <path d="M515 222 538 154Q547 132 579 122L681 102Q714 95 747 104L904 130Q933 135 949 162L977 222Q985 240 967 251L544 261Q518 258 515 241Z" fill="url(#van)" stroke="#c5d4d8" stroke-width="3"/>
+ <path d="m574 144 105-27q28-7 54-1l43 52-219 3Z" fill="url(#glass)" stroke="#8fb5c2" stroke-width="3"/>
+ <path d="m789 121 107 18q21 4 32 26l15 27-153 0Z" fill="url(#glass)" stroke="#8fb5c2" stroke-width="3"/>
+ <path d="m771 119 7 124" stroke="#9baeb3" stroke-width="5"/>
+ <path d="M548 177 764 175 765 243 540 247Z" fill="#f8fbfb"/>
+ <path d="M784 201h155" stroke="#b8cbd0" stroke-width="3"/>
+ <path d="M792 218h129" stroke="#d2dfe2" stroke-width="2"/>
+ <path d="m542 183-22 30q-7 10 7 12l29-1 10-39Z" fill="#e6f0f2"/>
+ <rect x="506" y="218" width="28" height="11" rx="5" fill="#f8f2d8"/>
+ <rect x="951" y="207" width="20" height="12" rx="5" fill="#f7f1d6"/>
+ <rect x="755" y="178" width="20" height="8" rx="4" fill="#405d68"/>
+ <rect x="891" y="183" width="24" height="7" rx="3" fill="#405d68"/>
+ <path d="M556 245h382" stroke="#12876e" stroke-width="7" opacity=".95"/>
+ <path d="M835 211h83" stroke="#12876e" stroke-width="4"/>
+ <text x="822" y="205" font-family="Arial,sans-serif" font-size="27" font-weight="800" fill="#102e40">RIDE</text>
+ <text x="824" y="231" font-family="Arial,sans-serif" font-size="23" font-weight="800" fill="#168b68">Travel</text>
+ <g fill="#162c37" stroke="#9eb0b5" stroke-width="7"><circle cx="622" cy="252" r="31"/><circle cx="884" cy="247" r="31"/></g>
+ <g fill="#dce7e9"><circle cx="622" cy="252" r="15"/><circle cx="884" cy="247" r="15"/></g>
+ <g fill="#82969d"><circle cx="622" cy="252" r="6"/><circle cx="884" cy="247" r="6"/></g>
+</g>
+</svg>

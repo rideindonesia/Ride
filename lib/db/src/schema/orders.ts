@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, json, doublePrecision, real, timestamp, varchar, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, json, jsonb, doublePrecision, real, timestamp, varchar, boolean } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 
 export const ordersTable = pgTable("orders", {
@@ -29,6 +29,7 @@ export const ordersTable = pgTable("orders", {
   merchantStatus: varchar("merchant_status", { length: 20 }),
   merchantReadyAt: timestamp("merchant_ready_at"),
   status: varchar("status", { length: 20 }).notNull().default("pending"),
+  rejectedMitraIds: jsonb("rejected_mitra_ids").$type<number[]>().notNull().default([]),
   penggunaConfirmed: boolean("pengguna_confirmed").default(false).notNull(),
   trackingPhase: varchar("tracking_phase", { length: 20 }).default("menuju"),
   paymentData: json("payment_data").$type<{ biayaJasa: number; biayaSparepart: number; biayaPanggilan: number; biayaLayanan: number; total: number; paymentMethod: string } | null>(),

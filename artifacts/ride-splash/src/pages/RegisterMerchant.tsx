@@ -123,7 +123,7 @@ function Header({ step, fromMitra, onBack }: { step: Step; fromMitra: boolean; o
         <polygon points="60,18 98,40 98,94 60,116 22,94 22,40" stroke="rgba(80,180,180,0.5)" strokeWidth="2" fill="none" />
         <text x="60" y="78" textAnchor="middle" fill="rgba(255,255,255,0.9)" fontSize="38" fontWeight="700" fontFamily="'Inter', sans-serif">R</text>
       </svg>
-      <div style={{ marginTop: 8, color: "#fff", fontSize: 18, fontWeight: 700, fontFamily: "'Inter', sans-serif" }}>Daftar Warung</div>
+      <div style={{ marginTop: 8, color: "#fff", fontSize: 18, fontWeight: 700, fontFamily: "'Inter', sans-serif" }}>Pendaftaran Merchant Warung & Toko</div>
       <StepIndicator current={displayCurrent} total={total} />
     </div>
   );
@@ -184,7 +184,7 @@ function Step1({ form, setField, onNext }: { form: FormData; setField: <K extend
           <Input type="text" value={form.ownerName} onChange={v => setField("ownerName", v)} placeholder="Sesuai KTP" />
         </Field>
         <Field label="Email">
-          <Input type="email" value={form.email} onChange={v => setField("email", v)} placeholder="warung@contoh.com" />
+          <Input type="email" value={form.email} onChange={v => setField("email", v)} placeholder="email@contoh.com" />
         </Field>
         <Field label="Nomor HP (WhatsApp)">
           <div style={{ display: "flex", borderRadius: 10, border: "1.5px solid #d0dce8", background: "#f8fafc", overflow: "hidden" }}>
@@ -208,7 +208,7 @@ function Step1({ form, setField, onNext }: { form: FormData; setField: <K extend
           <input type="checkbox" checked={form.agreeTerms} onChange={e => setField("agreeTerms", e.target.checked)}
             style={{ marginTop: 2, width: 18, height: 18, flexShrink: 0, accentColor: "#1a7a6a" }} />
           <span style={{ fontSize: 13, color: "#4a6a7a", fontFamily: "'Inter', sans-serif", lineHeight: 1.5 }}>
-            Saya menyetujui Syarat Ketentuan dan Kebijakan Privasi Warung
+            Saya menyetujui Syarat & Ketentuan dan Kebijakan Privasi Merchant
           </span>
         </label>
       </Card>
@@ -236,8 +236,8 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
   };
 
   const handleNext = () => {
-    if (!form.shopName.trim()) { setError("Nama warung wajib diisi"); return; }
-    if (!form.address.trim()) { setError("Alamat warung wajib diisi"); return; }
+    if (!form.shopName.trim()) { setError("Nama usaha wajib diisi"); return; }
+    if (!form.address.trim()) { setError("Alamat usaha wajib diisi"); return; }
     if (!form.operatingCity) { setError("Pilih kota/kabupaten operasi"); return; }
     setError(null);
     onNext();
@@ -245,16 +245,16 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
 
   return (
     <div style={{ padding: "24px 20px 100px" }}>
-      <SectionTitle>Data Warung</SectionTitle>
+      <SectionTitle>Data Usaha</SectionTitle>
       <Card>
-        <Field label="Nama Warung">
-          <Input type="text" value={form.shopName} onChange={v => setField("shopName", v)} placeholder="Contoh: Warung Makan Berkah" />
+        <Field label="Nama Usaha">
+          <Input type="text" value={form.shopName} onChange={v => setField("shopName", v)} placeholder="Contoh: Warung Makan Berkah / Toko Sembako Berkah" />
         </Field>
-        <Field label="Deskripsi Warung">
+        <Field label="Deskripsi Usaha">
           <textarea
             value={form.description}
             onChange={e => setField("description", e.target.value)}
-            placeholder="Ceritakan menu andalan warung Anda..."
+            placeholder="Jelaskan produk atau layanan yang ditawarkan usaha Anda..."
             rows={3}
             style={{ width: "100%", padding: "13px 14px", borderRadius: 10, border: "1.5px solid #d0dce8", fontSize: 15, fontFamily: "'Inter', sans-serif", outline: "none", background: "#f8fafc", color: "#1a2a3a", resize: "vertical" }}
           />
@@ -298,11 +298,11 @@ function Step2({ form, setField, onNext, onBack }: { form: FormData; setField: <
             </div>
           )}
         </Field>
-        <Field label="Titik Lokasi Warung (Peta)">
+        <Field label="Titik Lokasi Usaha (Peta)">
           <LocationPicker lat={form.lat} lng={form.lng} onChange={(la, ln) => { setField("lat", la); setField("lng", ln); }} />
         </Field>
         <div style={{ fontSize: 12, color: "#7a8a9a", fontFamily: "'Inter', sans-serif", lineHeight: 1.5 }}>
-          Titik lokasi membantu ojol menuju warung Anda dengan tepat, dan pengguna melihat seberapa dekat warung dari lokasi mereka.
+          Titik lokasi membantu mitra RIDE menemukan tempat usaha Anda dengan tepat, dan pengguna dapat melihat jaraknya dari lokasi mereka.
         </div>
       </Card>
       {error && <ErrorMsg>{error}</ErrorMsg>}
@@ -328,12 +328,12 @@ function Step3({ form, setField, onSubmit, onBack, submitting, error }: {
 
   const docs = [
     { key: "ktpFile" as const, label: "KTP Pemilik", tag: "ID", desc: "Foto KTP pemilik yang jelas", required: true, ref: ktpRef, file: form.ktpFile },
-    { key: "shopPhotoFile" as const, label: "Foto Warung", tag: "Foto", desc: "Foto tampak depan warung", required: true, ref: shopRef, file: form.shopPhotoFile },
+    { key: "shopPhotoFile" as const, label: "Foto Tempat Usaha", tag: "Foto", desc: "Foto tampak depan tempat usaha", required: true, ref: shopRef, file: form.shopPhotoFile },
   ];
 
   const handleSubmit = () => {
     if (!form.ktpFile) { setLocalError("Foto KTP wajib diunggah"); return; }
-    if (!form.shopPhotoFile) { setLocalError("Foto warung wajib diunggah"); return; }
+    if (!form.shopPhotoFile) { setLocalError("Foto tempat usaha wajib diunggah"); return; }
     setLocalError(null);
     onSubmit();
   };
@@ -343,7 +343,7 @@ function Step3({ form, setField, onSubmit, onBack, submitting, error }: {
   return (
     <div style={{ padding: "24px 20px 100px" }}>
       <SectionTitle>Upload Dokumen</SectionTitle>
-      <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 16 }}>Dokumen untuk proses verifikasi warung</div>
+      <div style={{ color: "#7a8a9a", fontSize: 13, fontFamily: "'Inter', sans-serif", marginBottom: 16 }}>Dokumen untuk proses verifikasi merchant</div>
       <Card>
         {docs.map((doc, idx) => (
           <div key={doc.key} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 0", borderBottom: idx < docs.length - 1 ? "1px solid #e8f0f8" : "none" }}>
@@ -390,7 +390,7 @@ function Step4({ form, onLogin }: { form: FormData; onLogin: () => void }) {
         </div>
         <div style={{ fontSize: 20, fontWeight: 700, color: "#f39c12", fontFamily: "'Inter', sans-serif" }}>Pendaftaran Diterima!</div>
         <div style={{ fontSize: 14, color: "#7a8a9a", textAlign: "center", lineHeight: 1.6, fontFamily: "'Inter', sans-serif" }}>
-          Warung Anda sedang menunggu persetujuan admin. Anda belum bisa masuk hingga pendaftaran disetujui. Kami akan menghubungi via WhatsApp setelah verifikasi selesai.
+          Pendaftaran merchant Anda sedang menunggu persetujuan admin. Akun belum bisa digunakan hingga pendaftaran disetujui. Kami akan menghubungi Anda melalui WhatsApp setelah verifikasi selesai.
         </div>
       </div>
 
@@ -398,7 +398,7 @@ function Step4({ form, onLogin }: { form: FormData; onLogin: () => void }) {
         <div style={{ fontWeight: 700, fontSize: 15, color: "#1a2a3a", fontFamily: "'Inter', sans-serif", marginBottom: 16 }}>Status Pendaftaran:</div>
         {[
           { label: "Data Pemilik", status: "Lengkap", color: "#2ecc71" },
-          { label: "Nama Warung", status: form.shopName || "-", color: "#2ecc71" },
+          { label: "Nama Usaha", status: form.shopName || "-", color: "#2ecc71" },
           { label: "Dokumen", status: "Dalam Review", color: "#f39c12" },
           { label: "Area Operasi", status: form.operatingCity || "-", color: "#2ecc71" },
           { label: "Persetujuan Admin", status: "Menunggu", color: "#f39c12" },

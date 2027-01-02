@@ -5,11 +5,9 @@ export let CALL_FEE_CONFIG: Record<string, { base: number; freeKm: number; perKm
   cuci:       { base: 12000, freeKm: 3, perKm: 2500 },
   inspeksi:   { base: 20000, freeKm: 3, perKm: 3000 },
   towing:     { base: 75000, freeKm: 3, perKm: 8000 },
-  // Mobil (gocar): tarif flat nasional, selisih ~Rp1.000-1.200 lebih murah dari Maxim Car.
-  // Dikalibrasi ulang 12/07/2026 dari 2 data trip nyata (6,4km Balikpapan & 32,7km Halim→
-  // Bogor) — nilai lama (7500/4500, hasil 1 titik data pendek) jadi lebih MAHAL dari Maxim
-  // di trip jarak menengah. Biaya awal Rp9.150 + Rp4.290/km sejak km 0 (freeKm: 0).
-  gocar:      { base: 9150,  freeKm: 0, perKm: 4290 },
+  // Mobil (ASK Kaltim): tarif awal Rp15.200 untuk sampai 2 km pertama.
+  // Referensi harga total kompetitor per kota dikelola admin.
+  gocar:      { base: 15200, freeKm: 2, perKm: 5000 },
 };
 
 // Verticals whose fare is based on the trip distance (pickup → destination),
@@ -17,10 +15,8 @@ export let CALL_FEE_CONFIG: Record<string, { base: number; freeKm: number; perKm
 export const TRIP_SERVICES = new Set(["goride", "gocar", "gosend", "goshop", "gofood"]);
 
 // Layanan berbasis kurir motor: tarif per ZONA (batas bawah Kemenhub KP 564/2022).
-// goride (ride motor) — kebijakan lebih murah dari Maxim.
-// gosend (kirim), goshop (belanja) & gofood (makan) punya tarif sendiri masing² — lihat
-// KIRIM_ZONE_CONFIG / BELANJA_ZONE_CONFIG / FOOD_ZONE_CONFIG di bawah, karena kebijakan
-// harganya beda (boleh lebih mahal dari Maxim, bukan lebih murah).
+// Tarif lokal per layanan menjadi fallback. Untuk Samarinda/Balikpapan, acuan Maxim
+// khusus kota dan layanan dipakai setelah tarifnya terverifikasi dan dimasukkan admin.
 export const MOTOR_TRIP_SERVICES = new Set(["goride"]);
 
 // { base = tarif minimum (menutup MOTOR_FREE_KM pertama), perKm = per km berikutnya }
@@ -30,43 +26,35 @@ export let MOTOR_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = 
   // 33,2km & Halim→Bandung 171,8km) karena base/perKm lama (12200/2000) terlalu murah untuk
   // trip jarak menengah-jauh di Jabodetabek.
   2: { base: 13400, perKm: 2840 },
-  // Zona III — Kalimantan, Sulawesi, NT, Maluku, Papua. Dikalibrasi ulang 12/07/2026 dari
-  // 2 data trip nyata Balikpapan (6,4km & 10,5km) karena base/perKm lama (11000/2000) sudah
-  // pas di trip pendek tapi jadi terlalu murah (selisih Rp3.900) di trip 10,5km.
-  3: { base: 9150, perKm: 2750 },
+  // Zona III — biaya minimum 4 km pada batas bawah Rp2.300/km.
+  3: { base: 9200, perKm: 2750 },
 };
 export let MOTOR_FREE_KM = 4;
 
-// RIDE Kirim (gosend): tarif per zona sendiri, sengaja TIDAK ikut naik seperti goride —
-// target ~Rp1.100 lebih MAHAL dari Maxim Delivery (bukan lebih murah), sesuai instruksi
-// pemilik (12/07/2026). Nilai sama seperti tarif motor lama sebelum kenaikan 12/07/2026.
+// RIDE Kirim (gosend): tarif per zona sendiri; acuan harga total kompetitor dikelola admin.
 export const KIRIM_TRIP_SERVICES = new Set(["gosend"]);
 export let KIRIM_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = {
   1: { base: 9000,  perKm: 1500 },
   2: { base: 10000, perKm: 2000 },
-  3: { base: 9000,  perKm: 2000 },
+  3: { base: 7000,  perKm: 2000 },
 };
 export let KIRIM_FREE_KM = 4;
 
-// RIDE Belanja (goshop): tarif per zona sendiri, sama alasannya dengan RIDE Kirim —
-// target ~Rp900 lebih MAHAL dari Maxim Delivery (bukan lebih murah), instruksi pemilik
-// (12/07/2026). Nilai sama seperti tarif motor lama sebelum kenaikan 12/07/2026.
+// RIDE Belanja (goshop): tarif per zona sendiri; acuan harga total kompetitor dikelola admin.
 export const BELANJA_TRIP_SERVICES = new Set(["goshop"]);
 export let BELANJA_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = {
   1: { base: 9000,  perKm: 1500 },
   2: { base: 10000, perKm: 2000 },
-  3: { base: 9000,  perKm: 2000 },
+  3: { base: 7200,  perKm: 2000 },
 };
 export let BELANJA_FREE_KM = 4;
 
-// RIDE Makan (gofood): tarif per zona sendiri — target ~Rp1.000 lebih MAHAL dari Maxim
-// Delivery (instruksi pemilik 12/07/2026). Base dinaikkan dari tarif motor standar agar
-// pas di rounding Rp500 terdekat (Zona III 6,4km Balikpapan: Rp16.500 vs Maxim Rp15.400).
+// RIDE Makan (gofood): tarif per zona sendiri; acuan harga total kompetitor dikelola admin.
 export const FOOD_TRIP_SERVICES = new Set(["gofood"]);
 export let FOOD_ZONE_CONFIG: Record<number, { base: number; perKm: number }> = {
   1: { base: 11700, perKm: 1500 },
   2: { base: 12900, perKm: 2000 },
-  3: { base: 11700, perKm: 2000 },
+  3: { base: 9500, perKm: 2000 },
 };
 export let FOOD_FREE_KM = 4;
 
@@ -106,9 +94,72 @@ export function zoneFromCoords(lat?: number | null, lng?: number | null): number
   return 3;
 }
 
-export let BIAYA_LAYANAN = 2000;
-export let PLATFORM_FEE_PCT = 15;      // potongan mitra layanan jasa panggilan (on-site)
-export let PLATFORM_FEE_PCT_TRIP = 5;  // potongan mitra layanan trip (motor/mobil/kurir)
+const MAXIM_CITY_KEYS = ["samarinda", "balikpapan"] as const;
+const MAXIM_SERVICE_KEYS = ["goride", "gocar"] as const;
+// Nama key market_total_* dipertahankan agar tidak memutus kompatibilitas pengaturan tersimpan;
+// nilai di dalamnya sekarang khusus menjadi acuan tarif Maxim.
+const MAXIM_FREE_KM = 4;
+let MAXIM_TOTAL_SETTINGS: Record<string, number> = {};
+
+// Perkiraan batas area layanan untuk memilih acuan kota. Di luar dua kota ini,
+// kalkulasi tetap memakai tarif zona biasa.
+export function marketCityFromCoords(lat?: number | null, lng?: number | null): string | null {
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat >= -0.70 && lat <= -0.25 && lng >= 116.90 && lng <= 117.45) return "samarinda";
+  if (lat >= -1.60 && lat <= -0.95 && lng >= 116.55 && lng <= 117.50) return "balikpapan";
+  return null;
+}
+
+function maximFareAsServiceFare(service: string, distanceKm: number, lat?: number | null, lng?: number | null): number | null {
+  const city = marketCityFromCoords(lat, lng);
+  if (!city || !TRIP_SERVICES.has(service)) return null;
+
+  // Maxim Bike menjadi acuan bersama untuk Ojek, Kirim, Belanja dan Makan.
+  // Maxim Car menjadi acuan khusus untuk Ride Mobil.
+  const maximVehicle = service === "gocar"
+    ? "gocar"
+    : ["goride", "gosend", "goshop", "gofood"].includes(service)
+      ? "goride"
+      : null;
+  if (!maximVehicle) return null;
+
+  const prefix = "market_total_" + city + "_" + maximVehicle + "_";
+  const configuredBase = MAXIM_TOTAL_SETTINGS[prefix + "base"] ?? 0;
+  const configuredPerKm = MAXIM_TOTAL_SETTINGS[prefix + "per_km"] ?? 0;
+
+  // Fallback gratis yang dapat dipertanggungjawabkan untuk Kaltim:
+  // Bike Zona III memakai batas bawah KP 667/2022 (Rp9.200/4 km + Rp2.300/km).
+  // Rp1.000 biaya layanan RIDE termasuk dalam total pelanggan dan dipisah di rincian.
+  if (maximVehicle === "goride" && (!Number.isFinite(configuredBase) || configuredBase <= 0)) {
+    const customerTotal = 10200 + Math.max(0, distanceKm - MAXIM_FREE_KM) * 2300;
+    return Math.max(0, customerTotal - BIAYA_LAYANAN_TRIP);
+  }
+
+  // Mobil mengikuti batas bawah ASK Kaltim: Rp15.200 sampai 2 km,
+  // lalu Rp5.000 per km. Angka ini merupakan tarif dasar regulasi, bukan klaim
+  // bahwa tarif aplikasi Maxim live sudah diketahui.
+  if (maximVehicle === "gocar" && (!Number.isFinite(configuredBase) || configuredBase <= 0)) {
+    return 15200 + Math.max(0, distanceKm - 2) * 5000;
+  }
+
+  if (!Number.isFinite(configuredBase) || configuredBase <= 0) return null;
+  // Nilai manual admin adalah target total pelanggan untuk 0–4 km, sudah termasuk biaya layanan RIDE.
+  const customerTotal = configuredBase + Math.max(0, distanceKm - MAXIM_FREE_KM) * Math.max(0, configuredPerKm);
+  return Math.max(0, customerTotal - BIAYA_LAYANAN_TRIP);
+}
+
+function applyAskFareBounds(fare: number, distanceKm: number): number {
+  const extraKm = Math.max(0, distanceKm - 2);
+  const minimum = 15200 + extraKm * 5000;
+  const maximum = 15200 + extraKm * 7600;
+  return Math.max(minimum, Math.min(maximum, fare));
+}
+
+export let BIAYA_LAYANAN = 2000; // jasa panggilan umum tetap Rp2.000
+export let BIAYA_LAYANAN_TRIP = 1000; // Mobil/Ojol/Makan/Kirim/Belanja
+export let PLATFORM_FEE_PCT = 5;       // layanan umum: 5% dari biaya panggilan
+export let PLATFORM_FEE_PCT_TRIP = 3;   // trip: 3% platform fee
+export let PLATFORM_FEE_PCT_RENTAL = 15; // tarif khusus Rental, mempertahankan tarif sebelumnya
 
 let _tarifLoaded = false;
 
@@ -119,9 +170,12 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     if (!r.ok) return;
     const { tarif } = await r.json() as { tarif: Record<string, string> };
     const freeKm = parseFloat(tarif["call_fee_free_km"] ?? "3") || 3;
-    const biayaLayanan = parseInt(tarif["biaya_layanan_admin"] ?? "2000") || 2000;
-    PLATFORM_FEE_PCT = parseInt(tarif["platform_fee_pct"] ?? "15") || 15;
-    PLATFORM_FEE_PCT_TRIP = parseInt(tarif["platform_fee_pct_trip"] ?? "5") || 5;
+    const biayaLayanan = parseInt(tarif["biaya_layanan_admin"] ?? "2000", 10);
+    const biayaLayananTrip = parseInt(tarif["biaya_layanan_admin_trip"] ?? "1000", 10);
+    PLATFORM_FEE_PCT = parseInt(tarif["platform_fee_pct"] ?? "5") || 5;
+    const tripFeePct = parseInt(tarif["platform_fee_pct_trip"] ?? "3", 10);
+    PLATFORM_FEE_PCT_TRIP = Number.isFinite(tripFeePct) ? tripFeePct : 3;
+    PLATFORM_FEE_PCT_RENTAL = parseInt(tarif["platform_fee_pct_rental"] ?? "15") || 15;
 
     // On-site services + gocar (mobil) pakai CALL_FEE_CONFIG (per service).
     const newCfg: typeof CALL_FEE_CONFIG = { ...CALL_FEE_CONFIG };
@@ -180,25 +234,43 @@ export async function loadTarif(apiBase: string = ""): Promise<void> {
     const fFree = parseFloat(tarif["food_free_km"] ?? "4");
     if (!isNaN(fFree)) FOOD_FREE_KM = fFree;
 
-    BIAYA_LAYANAN = biayaLayanan;
+    MAXIM_TOTAL_SETTINGS = {};
+    for (const city of MAXIM_CITY_KEYS) {
+      for (const svc of MAXIM_SERVICE_KEYS) {
+        const prefix = "market_total_" + city + "_" + svc + "_";
+        const base = parseFloat(tarif[prefix + "base"] ?? "0");
+        const perKm = parseFloat(tarif[prefix + "per_km"] ?? "0");
+        if (Number.isFinite(base)) MAXIM_TOTAL_SETTINGS[prefix + "base"] = base;
+        if (Number.isFinite(perKm)) MAXIM_TOTAL_SETTINGS[prefix + "per_km"] = perKm;
+      }
+    }
+
+    BIAYA_LAYANAN = Number.isFinite(biayaLayanan) ? Math.max(0, biayaLayanan) : 2000;
+    BIAYA_LAYANAN_TRIP = Number.isFinite(biayaLayananTrip) ? Math.max(0, biayaLayananTrip) : 1000;
     _tarifLoaded = true;
   } catch {
   }
 }
 
-export function calcBiayaPanggilan(serviceType: string, distKm: number, zone: number = 3): number {
+export function calcBiayaPanggilan(
+  serviceType: string,
+  distKm: number,
+  zone: number = 3,
+  pickupLat?: number | null,
+  pickupLng?: number | null,
+): number {
   const key = serviceType.toLowerCase().replace(/[\s_-]+/g, "");
   let raw: number;
   if (KIRIM_TRIP_SERVICES.has(key)) {
-    // RIDE Kirim: tarif per zona sendiri, minimum menutup KIRIM_FREE_KM pertama.
+    // Tarif lokal ini hanya fallback jika acuan Maxim Bike belum diisi.
     const cfg = KIRIM_ZONE_CONFIG[zone] ?? KIRIM_ZONE_CONFIG[3];
     raw = cfg.base + Math.max(0, distKm - KIRIM_FREE_KM) * cfg.perKm;
   } else if (BELANJA_TRIP_SERVICES.has(key)) {
-    // RIDE Belanja: tarif per zona sendiri, minimum menutup BELANJA_FREE_KM pertama.
+    // Tarif lokal ini hanya fallback jika acuan Maxim Bike belum diisi.
     const cfg = BELANJA_ZONE_CONFIG[zone] ?? BELANJA_ZONE_CONFIG[3];
     raw = cfg.base + Math.max(0, distKm - BELANJA_FREE_KM) * cfg.perKm;
   } else if (FOOD_TRIP_SERVICES.has(key)) {
-    // RIDE Makan: tarif per zona sendiri, minimum menutup FOOD_FREE_KM pertama.
+    // Tarif lokal ini hanya fallback jika acuan Maxim Bike belum diisi.
     const cfg = FOOD_ZONE_CONFIG[zone] ?? FOOD_ZONE_CONFIG[3];
     raw = cfg.base + Math.max(0, distKm - FOOD_FREE_KM) * cfg.perKm;
   } else if (MOTOR_TRIP_SERVICES.has(key)) {
@@ -209,7 +281,23 @@ export function calcBiayaPanggilan(serviceType: string, distKm: number, zone: nu
     const cfg = CALL_FEE_CONFIG[key] ?? CALL_FEE_CONFIG.bengkel;
     raw = cfg.base + Math.max(0, distKm - cfg.freeKm) * cfg.perKm;
   }
-  return Math.round(raw / 500) * 500;
+  if (TRIP_SERVICES.has(key)) {
+    const marketFare = maximFareAsServiceFare(key, distKm, pickupLat, pickupLng);
+    if (marketFare != null) {
+      // Pertahankan angka pembanding persis: biaya layanan ditambahkan kembali di UI
+      // sebagai baris rincian, sehingga total akhir sama dengan harga pembanding.
+      if (key === "gocar" && marketCityFromCoords(pickupLat, pickupLng)) {
+        return Math.round(applyAskFareBounds(marketFare, distKm));
+      }
+      return Math.max(0, Math.round(marketFare));
+    }
+  }
+  if (key === "gocar" && marketCityFromCoords(pickupLat, pickupLng)) raw = applyAskFareBounds(raw, distKm);
+  const roundingUnit = TRIP_SERVICES.has(key) ? 100 : 500;
+  const rounded = Math.round(raw / roundingUnit) * roundingUnit;
+  return key === "gocar" && marketCityFromCoords(pickupLat, pickupLng)
+    ? Math.round(applyAskFareBounds(rounded, distKm))
+    : rounded;
 }
 
 // ── Jarak mengikuti jalan (OSRM) ─────────────────────────────────────────────

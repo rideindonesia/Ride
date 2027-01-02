@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords } from "../utils/pricing";
+import "../booking-compact.css";
+import { calcBiayaPanggilan, calcEtaSecsLive, loadTarif, zoneFromCoords, BIAYA_LAYANAN_TRIP } from "../utils/pricing";
 import { useLocation } from "wouter";
 import ReviewModal from "@/components/ReviewModal";
 import L from "leaflet";
@@ -55,6 +56,54 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
   } catch { return ""; }
 }
 
+let rideGoogleMapsLoadPromise: Promise<any> | null = null;
+
+async function loadRideGoogleMaps(apiKey: string): Promise<any> {
+  const browserWindow = window as any;
+  if (!rideGoogleMapsLoadPromise) {
+    rideGoogleMapsLoadPromise = new Promise((resolve, reject) => {
+      if (browserWindow.google?.maps?.importLibrary) {
+        resolve(browserWindow.google);
+        return;
+      }
+      const callbackName = "__rideGoogleMapsReady";
+      const script = document.createElement("script");
+      script.id = "ride-google-maps-js";
+      script.async = true;
+      script.defer = true;
+      const timeout = window.setTimeout(() => {
+        script.remove();
+        rideGoogleMapsLoadPromise = null;
+        reject(new Error("Google Maps timed out."));
+      }, 15000);
+      browserWindow[callbackName] = () => {
+        window.clearTimeout(timeout);
+        resolve(browserWindow.google);
+      };
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        script.remove();
+        rideGoogleMapsLoadPromise = null;
+        reject(new Error("Google Maps failed to load."));
+      };
+      script.src =
+        "https://maps.googleapis.com/maps/api/js?key=" +
+        encodeURIComponent(apiKey) +
+        "&v=weekly&loading=async&auth_referrer_policy=origin&callback=" +
+        callbackName;
+      document.head.appendChild(script);
+    });
+  }
+
+  const google = await rideGoogleMapsLoadPromise;
+  await Promise.all([
+    google.maps.importLibrary("maps"),
+    google.maps.importLibrary("places"),
+    google.maps.importLibrary("geometry"),
+  ]);
+  return google;
+}
+
 function StepProgress({ step, skipDetail }: { step: number; skipDetail?: boolean }) {
   const visible = skipDetail
     ? STEPS.slice(1).map((s, i) => ({ ...s, num: i + 2 }))
@@ -91,6 +140,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const meta = SVC_META[svc];
   const [, navigate] = useLocation();
   const [step, setStep] = useState(meta.skipDetail ? 2 : 1);
+  const [, setPricingVersion] = useState(0);
 
   // Step 1 — svc-specific detail
   const [description, setDescription] = useState("");
@@ -104,6 +154,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
 
   // Step 2 — pickup + destination
   const [pickingMode, setPickingMode] = useState<"pickup" | "dest">("pickup");
+  const pickingModeRef = useRef<"pickup" | "dest">("pickup");
   const [pickupLat, setPickupLat] = useState<number | null>(null);
   const [pickupLng, setPickupLng] = useState<number | null>(null);
   const [pickupAddress, setPickupAddress] = useState("");
@@ -113,8 +164,14 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const [detailAlamat, setDetailAlamat] = useState("");
   const [isGeocoding, setIsGeocoding] = useState(false);
 
-  // Step 2 — pencarian alamat (Nominatim search)
-  type SearchResult = { display_name: string; lat: string; lon: string };
+  // Step 2 — Google Places for Ride Ojek/Mobil; Nominatim remains the fallback.
+  type SearchResult = {
+    display_name: string;
+    lat: string;
+    lon: string;
+    googlePlaceId?: string;
+    googlePrediction?: any;
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -125,6 +182,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
     id: number; name: string; lat: number; lng: number; serviceType: string;
     rating: number | null; totalOrders: number; dist: number; callFee: number; etaMin: number;
     photo: string | null;
+    vehicleType?: string | null; vehicleBrand?: string | null; vehicleModel?: string | null;
+    vehicleColor?: string | null; plateNumber?: string | null; vehiclePhotoPath?: string | null;
   };
   const [orderId, setOrderId] = useState<number | null>(null);
   const [orderNo, setOrderNo] = useState("");
@@ -153,9 +212,23 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const destMarkerRef = useRef<L.Marker | null>(null);
   const routePolylineRef = useRef<L.Polyline | null>(null);
 
-  // Jarak mengikuti jalan (OSRM) — untuk estimasi biaya & garis rute
+  // Google Maps is enabled only for Ride Ojek/Mobil after the API keys are configured.
+  const googleMapRef = useRef<any>(null);
+  const googleGpsMarkerRef = useRef<any>(null);
+  const googlePickupMarkerRef = useRef<any>(null);
+  const googleDestMarkerRef = useRef<any>(null);
+  const googleRoutePolylineRef = useRef<any>(null);
+  const googleMapIdleListenerRef = useRef<any>(null);
+  const googleLibrariesRef = useRef<any>(null);
+  const googleMapsModeRef = useRef(false);
+  const googleRoutesEnabledRef = useRef(false);
+  const googleAutocompleteSessionRef = useRef<any>(null);
+  const [mapProvider, setMapProvider] = useState<"google" | "osm">("osm");
+
+  // Distance is calculated by Google Routes when configured, otherwise OSRM remains available.
   const [routeDistKm, setRouteDistKm] = useState<number | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [routeProvider, setRouteProvider] = useState<"google" | "osm" | null>(null);
 
   // Step 4 tracking
   const [mitraTrackLat, setMitraTrackLat] = useState<number | null>(null);
@@ -184,7 +257,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const tripDistKm = routeDistKm ?? haversineKm;
   // Zona tarif kurir motor berdasarkan titik jemput (goride/gosend/goshop; gocar & lainnya abaikan zona).
   const fareZone = zoneFromCoords(pickupLat, pickupLng);
-  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone) : null;
+  const estFee = tripDistKm != null ? calcBiayaPanggilan(svc, tripDistKm, fareZone, pickupLat, pickupLng) : null;
 
   const canNext1 = meta.needRecipient
     ? (recipientName.trim() && recipientPhone.trim() && itemNote.trim())
@@ -194,7 +267,13 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   const canNext2 = pickupLat != null && pickupLng != null && destLat != null && destLng != null && pickupAddress && destAddress;
 
   // Load tarif dinamis dari DB
-  useEffect(() => { loadTarif(BASE); }, []);
+  useEffect(() => {
+    let active = true;
+    void loadTarif(BASE).finally(() => {
+      if (active) setPricingVersion(version => version + 1);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Identify socket as pengguna on mount
   useEffect(() => {
@@ -247,6 +326,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee: data.totalAmount ?? 0,
           etaMin,
           photo: data.mitra.profilePhotoPath ?? null,
+          vehicleType: data.mitra.vehicleType ?? null,
+          vehicleBrand: data.mitra.vehicleBrand ?? null,
+          vehicleModel: data.mitra.vehicleModel ?? null,
+          vehicleColor: data.mitra.vehicleColor ?? null,
+          plateNumber: data.mitra.plateNumber ?? null,
+          vehiclePhotoPath: data.mitra.vehiclePhotoPath ?? null,
         });
         setMitraConfirmed(true);
         if (data.trackingPhase === "selesai") {
@@ -259,49 +344,179 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       .catch(() => {});
   }, []);
 
-  // Init map on step 2
+  // Init map on step 2. Google Maps is used only for Ride Ojek/Mobil;
+  // all other OrderTrip services retain the existing OpenStreetMap/Leaflet map.
   useEffect(() => {
     if (step !== 2 || !mapRef.current) return;
-    if (leafletMapRef.current) return;
+    if (leafletMapRef.current || googleMapRef.current) return;
 
-    const lat = pickupLat ?? userLat ?? -1.2654;
-    const lng = pickupLng ?? userLng ?? 116.8312;
+    let cancelled = false;
+    let geocodeSequence = 0;
 
-    const map = L.map(mapRef.current, { center: [lat, lng], zoom: 16, zoomControl: false, attributionControl: false });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+    const initializeLeafletMap = () => {
+      if (cancelled || !mapRef.current || leafletMapRef.current || googleMapRef.current) return;
+      setMapProvider("osm");
+      const lat = pickupLat ?? userLat ?? -1.2654;
+      const lng = pickupLng ?? userLng ?? 116.8312;
+      const map = L.map(mapRef.current, { center: [lat, lng], zoom: 16, zoomControl: false, attributionControl: false });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
 
-    if (userLat !== null && userLng !== null) {
-      gpsMarkerRef.current = L.circleMarker([userLat, userLng], {
-        radius: 8, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1, weight: 3,
-      }).addTo(map);
-    }
+      if (userLat !== null && userLng !== null) {
+        gpsMarkerRef.current = L.circleMarker([userLat, userLng], {
+          radius: 8, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1, weight: 3,
+        }).addTo(map);
+      }
 
-    // Default: set pickup to current center if not already picked
-    if (pickupLat == null) {
-      setPickupLat(lat); setPickupLng(lng);
-      setIsGeocoding(true);
-      reverseGeocode(lat, lng).then(addr => { setPickupAddress(addr); setIsGeocoding(false); });
-    }
+      if (pickupLat == null) {
+        setPickupLat(lat);
+        setPickupLng(lng);
+        setIsGeocoding(true);
+        reverseGeocode(lat, lng).then(addr => {
+          if (!cancelled) { setPickupAddress(addr); setIsGeocoding(false); }
+        });
+      }
 
-    map.on("moveend", () => {
-      const center = map.getCenter();
-      setIsGeocoding(true);
-      setPickingMode(mode => {
+      map.on("moveend", () => {
+        const center = map.getCenter();
+        const mode = pickingModeRef.current;
         if (mode === "pickup") { setPickupLat(center.lat); setPickupLng(center.lng); }
         else { setDestLat(center.lat); setDestLng(center.lng); }
+        setIsGeocoding(true);
+        const sequence = ++geocodeSequence;
         reverseGeocode(center.lat, center.lng).then(addr => {
+          if (cancelled || sequence !== geocodeSequence) return;
           if (mode === "pickup") setPickupAddress(addr); else setDestAddress(addr);
           setIsGeocoding(false);
         });
-        return mode;
       });
-    });
 
-    leafletMapRef.current = map;
+      leafletMapRef.current = map;
+    };
+
+    const initialize = async () => {
+      // Google maps are intentionally limited to Ride Ojek and Ride Mobil in this phase.
+      if (meta.skipDetail) {
+        try {
+          const configResponse = await fetch(`${BASE}/api/maps/config`, { credentials: "include", cache: "no-store" });
+          const config = configResponse.ok ? await configResponse.json() : null;
+          const browserKey = config?.googleMapsBrowserKey;
+          if (browserKey) {
+            const google = await loadRideGoogleMaps(browserKey);
+            if (cancelled || !mapRef.current) return;
+
+            const lat = pickupLat ?? userLat ?? -1.2654;
+            const lng = pickupLng ?? userLng ?? 116.8312;
+            const map = new google.maps.Map(mapRef.current, {
+              center: { lat, lng },
+              zoom: 16,
+              disableDefaultUI: true,
+              clickableIcons: false,
+              gestureHandling: "greedy",
+              keyboardShortcuts: true,
+              mapTypeControl: false,
+              streetViewControl: false,
+              fullscreenControl: false,
+            });
+
+            googleMapRef.current = map;
+            googleMapsModeRef.current = true;
+            setMapProvider("google");
+            googleRoutesEnabledRef.current = Boolean(config.googleRoutesEnabled);
+            const places = await google.maps.importLibrary("places");
+            googleLibrariesRef.current = { places };
+
+            if (userLat !== null && userLng !== null) {
+              googleGpsMarkerRef.current = new google.maps.Marker({
+                map,
+                position: { lat: userLat, lng: userLng },
+                clickable: false,
+                icon: {
+                  path: google.maps.SymbolPath.CIRCLE,
+                  scale: 8,
+                  fillColor: "#60a5fa",
+                  fillOpacity: 1,
+                  strokeColor: "#3b82f6",
+                  strokeWeight: 3,
+                },
+              });
+            }
+
+            const geocoder = new google.maps.Geocoder();
+            googleMapIdleListenerRef.current = map.addListener("idle", () => {
+              if (cancelled) return;
+              const center = map.getCenter();
+              if (!center) return;
+              const point = { lat: center.lat(), lng: center.lng() };
+              const mode = pickingModeRef.current;
+              if (mode === "pickup") { setPickupLat(point.lat); setPickupLng(point.lng); }
+              else { setDestLat(point.lat); setDestLng(point.lng); }
+              setIsGeocoding(true);
+              const sequence = ++geocodeSequence;
+              geocoder.geocode({ location: point }, (results: any[], status: string) => {
+                if (cancelled || sequence !== geocodeSequence) return;
+                const address = status === "OK" && results?.[0]?.formatted_address
+                  ? results[0].formatted_address
+                  : "";
+                if (mode === "pickup") setPickupAddress(address); else setDestAddress(address);
+                setIsGeocoding(false);
+              });
+            });
+
+            return;
+          }
+        } catch (error) {
+          console.warn("[RIDE] Google Maps unavailable; using OpenStreetMap fallback.", error);
+          if (googleMapIdleListenerRef.current) {
+            googleMapIdleListenerRef.current.remove();
+            googleMapIdleListenerRef.current = null;
+          }
+          [googleGpsMarkerRef, googlePickupMarkerRef, googleDestMarkerRef].forEach(ref => {
+            if (ref.current) { ref.current.setMap(null); ref.current = null; }
+          });
+          if (googleRoutePolylineRef.current) {
+            googleRoutePolylineRef.current.setMap(null);
+            googleRoutePolylineRef.current = null;
+          }
+          googleMapRef.current = null;
+          googleLibrariesRef.current = null;
+          googleMapsModeRef.current = false;
+          googleRoutesEnabledRef.current = false;
+          setMapProvider("osm");
+        }
+      }
+
+      initializeLeafletMap();
+    };
+
+    void initialize();
+    return () => { cancelled = true; };
   }, [step, userLat, userLng]);
 
-  // Update GPS marker as user moves
+  // Update GPS marker as the user's location becomes available or changes.
   useEffect(() => {
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      if (userLat === null || userLng === null) return;
+      if (googleGpsMarkerRef.current) {
+        googleGpsMarkerRef.current.setPosition({ lat: userLat, lng: userLng });
+      } else {
+        const google = (window as any).google;
+        googleGpsMarkerRef.current = new google.maps.Marker({
+          map: googleMapRef.current,
+          position: { lat: userLat, lng: userLng },
+          clickable: false,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 8,
+            fillColor: "#60a5fa",
+            fillOpacity: 1,
+            strokeColor: "#3b82f6",
+            strokeWeight: 3,
+          },
+        });
+      }
+      return;
+    }
+
     if (!leafletMapRef.current || userLat === null || userLng === null) return;
     if (gpsMarkerRef.current) {
       gpsMarkerRef.current.setLatLng([userLat, userLng]);
@@ -310,16 +525,59 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
         radius: 8, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1, weight: 3,
       }).addTo(leafletMapRef.current);
     }
-  }, [userLat, userLng]);
+  }, [userLat, userLng, mapProvider]);
 
-  // Render pickup/dest markers (inactive point only, to avoid overlap with center pin)
+  // Render the inactive pickup/destination markers so they do not cover the center pin.
   useEffect(() => {
+    if (step !== 2) return;
+
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      const google = (window as any).google;
+      const map = googleMapRef.current;
+      const markerIcon = (color: string) => ({
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 9,
+        fillColor: color,
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeWeight: 3,
+      });
+
+      if (pickingMode !== "pickup" && pickupLat != null && pickupLng != null) {
+        if (googlePickupMarkerRef.current) {
+          googlePickupMarkerRef.current.setPosition({ lat: pickupLat, lng: pickupLng });
+          googlePickupMarkerRef.current.setMap(map);
+        } else {
+          googlePickupMarkerRef.current = new google.maps.Marker({
+            map, position: { lat: pickupLat, lng: pickupLng }, icon: markerIcon("#1a7a6a"),
+            title: "Titik Jemput", clickable: false,
+          });
+        }
+      } else if (googlePickupMarkerRef.current) {
+        googlePickupMarkerRef.current.setMap(null);
+      }
+
+      if (pickingMode !== "dest" && destLat != null && destLng != null) {
+        if (googleDestMarkerRef.current) {
+          googleDestMarkerRef.current.setPosition({ lat: destLat, lng: destLng });
+          googleDestMarkerRef.current.setMap(map);
+        } else {
+          googleDestMarkerRef.current = new google.maps.Marker({
+            map, position: { lat: destLat, lng: destLng }, icon: markerIcon("#e53e3e"),
+            title: "Titik Tujuan", clickable: false,
+          });
+        }
+      } else if (googleDestMarkerRef.current) {
+        googleDestMarkerRef.current.setMap(null);
+      }
+      return;
+    }
+
     const map = leafletMapRef.current;
-    if (step !== 2 || !map) return;
+    if (!map) return;
     const pickupIcon = L.divIcon({ html: '<div style="width:30px;height:30px;background:#1a7a6a;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;">📍</div>', iconSize: [30, 30], iconAnchor: [15, 30], className: "" });
     const destIcon = L.divIcon({ html: '<div style="width:30px;height:30px;background:#e53e3e;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;">🏁</div>', iconSize: [30, 30], iconAnchor: [15, 30], className: "" });
 
-    // Pickup marker
     if (pickingMode !== "pickup" && pickupLat != null && pickupLng != null) {
       if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([pickupLat, pickupLng]);
       else pickupMarkerRef.current = L.marker([pickupLat, pickupLng], { icon: pickupIcon }).addTo(map);
@@ -327,116 +585,287 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       pickupMarkerRef.current.remove(); pickupMarkerRef.current = null;
     }
 
-    // Destination marker
     if (pickingMode !== "dest" && destLat != null && destLng != null) {
       if (destMarkerRef.current) destMarkerRef.current.setLatLng([destLat, destLng]);
       else destMarkerRef.current = L.marker([destLat, destLng], { icon: destIcon }).addTo(map);
     } else if (destMarkerRef.current) {
       destMarkerRef.current.remove(); destMarkerRef.current = null;
     }
-  }, [step, pickingMode, pickupLat, pickupLng, destLat, destLng]);
+  }, [step, pickingMode, pickupLat, pickupLng, destLat, destLng, mapProvider]);
 
-  // Ambil rute jalan (OSRM): set jarak + gambar garis biru mengikuti jalan
+  // Prefer Google Routes API when configured, with OSRM kept as a safe fallback.
   useEffect(() => {
     if (step !== 2) return;
     if (pickupLat == null || pickupLng == null || destLat == null || destLng == null) {
       setRouteDistKm(null);
+      setRouteProvider(null);
       setRouteLoading(false);
-      if (routePolylineRef.current && leafletMapRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; }
+      if (routePolylineRef.current && leafletMapRef.current) {
+        routePolylineRef.current.remove();
+        routePolylineRef.current = null;
+      }
+      if (googleRoutePolylineRef.current) {
+        googleRoutePolylineRef.current.setMap(null);
+        googleRoutePolylineRef.current = null;
+      }
       return;
     }
+
     let cancelled = false;
     setRouteLoading(true);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 7000);
-    (async () => {
+    const timer = setTimeout(() => ctrl.abort(), 10_000);
+
+    const drawRoute = (coordinates: Array<[number, number]>) => {
+      if (coordinates.length < 2 || cancelled) return;
+      if (googleMapsModeRef.current && googleMapRef.current) {
+        const google = (window as any).google;
+        const path = coordinates.map(([lat, lng]) => ({ lat, lng }));
+        if (googleRoutePolylineRef.current) {
+          googleRoutePolylineRef.current.setPath(path);
+        } else {
+          googleRoutePolylineRef.current = new google.maps.Polyline({
+            map: googleMapRef.current,
+            path,
+            strokeColor: "#2563eb",
+            strokeOpacity: 0.88,
+            strokeWeight: 5,
+            clickable: false,
+          });
+        }
+      } else if (leafletMapRef.current) {
+        if (routePolylineRef.current) routePolylineRef.current.setLatLngs(coordinates);
+        else routePolylineRef.current = L.polyline(coordinates, { color: "#2563eb", weight: 5, opacity: 0.85 }).addTo(leafletMapRef.current);
+      }
+    };
+
+    const run = async () => {
       try {
+        if (googleMapsModeRef.current && googleRoutesEnabledRef.current) {
+          try {
+            const googleResponse = await fetch(`${BASE}/api/maps/route`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                origin: { lat: pickupLat, lng: pickupLng },
+                destination: { lat: destLat, lng: destLng },
+                travelMode: svc === "goride" ? "TWO_WHEELER" : "DRIVE",
+              }),
+              signal: ctrl.signal,
+            });
+            if (googleResponse.ok) {
+              const route = await googleResponse.json();
+              if (!cancelled && route?.distanceMeters > 0 && route?.encodedPolyline) {
+                setRouteDistKm(route.distanceMeters / 1000);
+                setRouteProvider("google");
+                const google = (window as any).google;
+                const decoded = google.maps.geometry.encoding.decodePath(route.encodedPolyline);
+                const path = decoded.map((point: any) => ({ lat: point.lat(), lng: point.lng() }));
+                if (googleRoutePolylineRef.current) googleRoutePolylineRef.current.setPath(path);
+                else googleRoutePolylineRef.current = new google.maps.Polyline({
+                  map: googleMapRef.current,
+                  path,
+                  strokeColor: "#2563eb",
+                  strokeOpacity: 0.88,
+                  strokeWeight: 5,
+                  clickable: false,
+                });
+                return;
+              }
+            }
+          } catch {
+            // A missing or temporarily unavailable Routes API key falls back to OSRM.
+          }
+        }
+
         const url = `https://router.project-osrm.org/route/v1/driving/${pickupLng},${pickupLat};${destLng},${destLat}?overview=full&geometries=geojson`;
-        const res = await fetch(url, { signal: ctrl.signal });
-        const data = await res.json();
+        const response = await fetch(url, { signal: ctrl.signal });
+        const data = await response.json();
         const route = data?.routes?.[0];
         if (cancelled) return;
         if (route && typeof route.distance === "number" && route.distance > 0) {
           setRouteDistKm(route.distance / 1000);
-          const coords: [number, number][] = (route.geometry?.coordinates ?? []).map((c: [number, number]) => [c[1], c[0]]);
-          const map = leafletMapRef.current;
-          if (map && coords.length > 1) {
-            if (routePolylineRef.current) routePolylineRef.current.setLatLngs(coords);
-            else routePolylineRef.current = L.polyline(coords, { color: "#2563eb", weight: 5, opacity: 0.85 }).addTo(map);
-          }
+          setRouteProvider("osm");
+          const coordinates: [number, number][] = (route.geometry?.coordinates ?? [])
+            .map((point: [number, number]) => [point[1], point[0]]);
+          drawRoute(coordinates);
         } else {
           setRouteDistKm(null);
+          setRouteProvider(null);
           if (routePolylineRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; }
+          if (googleRoutePolylineRef.current) { googleRoutePolylineRef.current.setMap(null); googleRoutePolylineRef.current = null; }
         }
       } catch {
-        if (!cancelled) { setRouteDistKm(null); if (routePolylineRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; } } // fallback haversine dipakai otomatis
+        if (!cancelled) {
+          setRouteDistKm(null);
+          setRouteProvider(null);
+          if (routePolylineRef.current) { routePolylineRef.current.remove(); routePolylineRef.current = null; }
+          if (googleRoutePolylineRef.current) { googleRoutePolylineRef.current.setMap(null); googleRoutePolylineRef.current = null; }
+        }
       } finally {
         clearTimeout(timer);
         if (!cancelled) setRouteLoading(false);
       }
-    })();
-    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
-  }, [step, pickupLat, pickupLng, destLat, destLng]);
+    };
 
-  // When switching picking mode, recenter map to that point if set
+    void run();
+    return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
+  }, [step, pickupLat, pickupLng, destLat, destLng, mapProvider, svc]);
+
   const switchMode = (mode: "pickup" | "dest") => {
+    pickingModeRef.current = mode;
     setPickingMode(mode);
     setSearchQuery("");
     setSearchResults([]);
-    const map = leafletMapRef.current;
-    if (!map) return;
+    googleAutocompleteSessionRef.current = null;
+
     const lat = mode === "pickup" ? pickupLat : destLat;
     const lng = mode === "pickup" ? pickupLng : destLng;
-    if (lat != null && lng != null) map.setView([lat, lng], map.getZoom(), { animate: true });
+    if (lat == null || lng == null) return;
+
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat, lng });
+      googleMapRef.current.setZoom(16);
+    } else if (leafletMapRef.current) {
+      leafletMapRef.current.setView([lat, lng], leafletMapRef.current.getZoom(), { animate: true });
+    }
   };
 
-  // Cari alamat via Nominatim (debounced) — hasil dipakai untuk memindahkan pin
   const runAddressSearch = (q: string) => {
     setSearchQuery(q);
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    if (q.trim().length < 3) { setSearchResults([]); setIsSearching(false); return; }
+    if (q.trim().length < 3) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
     setIsSearching(true);
+
     searchDebounceRef.current = setTimeout(async () => {
+      const places = googleLibrariesRef.current?.places;
+      if (googleMapsModeRef.current && places?.AutocompleteSuggestion) {
+        try {
+          if (!googleAutocompleteSessionRef.current) {
+            googleAutocompleteSessionRef.current = new places.AutocompleteSessionToken();
+          }
+          const request: any = {
+            input: q.trim(),
+            language: "id",
+            region: "id",
+            sessionToken: googleAutocompleteSessionRef.current,
+          };
+          const originLat = pickingModeRef.current === "pickup" ? userLat ?? pickupLat : pickupLat;
+          const originLng = pickingModeRef.current === "pickup" ? userLng ?? pickupLng : pickupLng;
+          if (originLat != null && originLng != null) request.origin = { lat: originLat, lng: originLng };
+          const bounds = googleMapRef.current?.getBounds?.();
+          if (bounds) request.locationBias = bounds;
+
+          const result = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+          const predictions = (result.suggestions ?? [])
+            .filter((item: any) => item.placePrediction)
+            .slice(0, 6)
+            .map((item: any) => {
+              const prediction = item.placePrediction;
+              return {
+                display_name: prediction.text?.toString?.() ?? "Lokasi",
+                lat: "",
+                lon: "",
+                googlePlaceId: prediction.placeId,
+                googlePrediction: prediction,
+              } as SearchResult;
+            });
+          setSearchResults(predictions);
+        } catch {
+          setSearchResults([]);
+        } finally {
+          setIsSearching(false);
+        }
+        return;
+      }
+
       try {
-        const res = await fetch(
+        const response = await fetch(
           `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&countrycodes=id&limit=6&accept-language=id`,
           { headers: { "Accept-Language": "id" } }
         );
-        const data = await res.json();
+        const data = await response.json();
         setSearchResults(Array.isArray(data) ? data : []);
       } catch {
         setSearchResults([]);
       } finally {
         setIsSearching(false);
       }
-    }, 500);
+    }, 450);
   };
 
-  // Pilih hasil pencarian → set koordinat untuk mode aktif + geser peta
-  const selectSearchResult = (r: SearchResult) => {
-    const lat = parseFloat(r.lat);
-    const lng = parseFloat(r.lon);
-    if (Number.isNaN(lat) || Number.isNaN(lng)) return;
-    if (pickingMode === "pickup") {
-      setPickupLat(lat); setPickupLng(lng); setPickupAddress(r.display_name);
+  const selectSearchResult = async (result: SearchResult) => {
+    let lat = Number.parseFloat(result.lat);
+    let lng = Number.parseFloat(result.lon);
+    let address = result.display_name;
+
+    if (result.googlePrediction) {
+      try {
+        const place = result.googlePrediction.toPlace();
+        await place.fetchFields({ fields: ["location", "formattedAddress", "displayName"] });
+        const location = place.location;
+        lat = typeof location?.lat === "function" ? location.lat() : Number(location?.lat);
+        lng = typeof location?.lng === "function" ? location.lng() : Number(location?.lng);
+        address = place.formattedAddress || place.displayName || result.display_name;
+        googleAutocompleteSessionRef.current = null;
+      } catch {
+        setSearchResults([]);
+        setIsSearching(false);
+        return;
+      }
+    }
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (pickingModeRef.current === "pickup") {
+      setPickupLat(lat); setPickupLng(lng); setPickupAddress(address);
     } else {
-      setDestLat(lat); setDestLng(lng); setDestAddress(r.display_name);
+      setDestLat(lat); setDestLng(lng); setDestAddress(address);
     }
     setSearchQuery("");
     setSearchResults([]);
-    if (leafletMapRef.current) leafletMapRef.current.setView([lat, lng], 16, { animate: true });
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat, lng });
+      googleMapRef.current.setZoom(16);
+    } else if (leafletMapRef.current) {
+      leafletMapRef.current.setView([lat, lng], 16, { animate: true });
+    }
   };
 
-  // Cleanup map when leaving step 2
+  // Clean up either map engine when leaving the route step.
   useEffect(() => {
     return () => {
-      if (step === 2 && leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-        gpsMarkerRef.current = null;
-        pickupMarkerRef.current = null;
-        destMarkerRef.current = null;
-        routePolylineRef.current = null;
+      if (step === 2) {
+        if (googleMapIdleListenerRef.current) {
+          googleMapIdleListenerRef.current.remove();
+          googleMapIdleListenerRef.current = null;
+        }
+        [googleGpsMarkerRef, googlePickupMarkerRef, googleDestMarkerRef].forEach(ref => {
+          if (ref.current) { ref.current.setMap(null); ref.current = null; }
+        });
+        if (googleRoutePolylineRef.current) {
+          googleRoutePolylineRef.current.setMap(null);
+          googleRoutePolylineRef.current = null;
+        }
+        googleMapRef.current = null;
+        googleLibrariesRef.current = null;
+        googleMapsModeRef.current = false;
+        googleRoutesEnabledRef.current = false;
+        googleAutocompleteSessionRef.current = null;
+        setMapProvider("osm");
+
+        if (leafletMapRef.current) {
+          leafletMapRef.current.remove();
+          leafletMapRef.current = null;
+          gpsMarkerRef.current = null;
+          pickupMarkerRef.current = null;
+          destMarkerRef.current = null;
+          routePolylineRef.current = null;
+        }
       }
     };
   }, [step]);
@@ -509,7 +938,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
         const mitraLat = od.mitra.lat ?? 0;
         const mitraLng = od.mitra.lng ?? 0;
         const dist = calcDist(lat, lng, mitraLat, mitraLng);
-        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone);
+        const callFee = od.totalAmount ?? estFee ?? calcBiayaPanggilan(svc, tripDistKm ?? 0, fareZone, pickupLat, pickupLng);
         const etaMin = Math.ceil(calcEtaSecsLive(dist, od.mitra.speedKmh) / 60);
         setAcceptedMitra({
           id: od.mitra.id,
@@ -523,6 +952,12 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
           callFee,
           etaMin,
           photo: od.mitra.profilePhotoPath ?? null,
+          vehicleType: od.mitra.vehicleType ?? null,
+          vehicleBrand: od.mitra.vehicleBrand ?? null,
+          vehicleModel: od.mitra.vehicleModel ?? null,
+          vehicleColor: od.mitra.vehicleColor ?? null,
+          plateNumber: od.mitra.plateNumber ?? null,
+          vehiclePhotoPath: od.mitra.vehiclePhotoPath ?? null,
         });
         setOrderStatus("accepted");
       } else if (od.status === "cancelled") {
@@ -754,8 +1189,15 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
   };
 
   const snapToGps = useCallback(() => {
-    if (!leafletMapRef.current || userLat === null || userLng === null) return;
-    leafletMapRef.current.setView([userLat, userLng], 16, { animate: true });
+    if (userLat === null || userLng === null) return;
+    if (googleMapsModeRef.current && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: userLat, lng: userLng });
+      googleMapRef.current.setZoom(16);
+      return;
+    }
+    if (leafletMapRef.current) {
+      leafletMapRef.current.setView([userLat, userLng], 16, { animate: true });
+    }
   }, [userLat, userLng]);
 
   const goToStep2 = () => setStep(2);
@@ -764,8 +1206,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#f0f4f8", overflow: "hidden" }}>
 
       {/* Header */}
-      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "52px 14px 0", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+      <div style={{ background: "linear-gradient(160deg, #0d2137 0%, #1a3a5c 60%, #1a7a6a 100%)", padding: "max(14px, env(safe-area-inset-top)) 16px 12px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 13 }}>
           {step !== 3 && (
             <button
               onClick={() => {
@@ -773,11 +1215,11 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 if (step === 2) { if (meta.skipDetail) { navigate("/dashboard/pengguna"); } else { setStep(1); } return; }
                 navigate("/dashboard/pengguna");
               }}
-              style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
-            >&lt;-</button>
+              style={{ width: 46, height: 46, borderRadius: 15, background: "rgba(255,255,255,0.18)", border: "1.5px solid rgba(255,255,255,0.25)", color: "#fff", fontSize: 28, fontWeight: 700, fontFamily: "monospace", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", flexShrink: 0 }}
+            >←</button>
           )}
           <div>
-            <div style={{ color: "#fff", fontSize: 17, fontWeight: 700 }}>{meta.emoji} {meta.title}</div>
+            <div style={{ color: "#fff", fontSize: 19, fontWeight: 900 }}>{meta.emoji} {meta.title}</div>
             <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, marginTop: 2 }}>{meta.sub}</div>
           </div>
         </div>
@@ -787,8 +1229,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {/* ── STEP 1 ── */}
       {step === 1 && (
         <>
-          <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "22px 16px" }}>
+          <div className="ride-compact-scroll" style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
+            <div className="ride-compact-card" style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 20 }}>{meta.step1Title}</div>
 
               {meta.needRecipient && (
@@ -818,7 +1260,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
             </div>
           </div>
 
-          <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100 }}>
+          <div className="ride-compact-footer" style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100 }}>
             <button disabled={!canNext1} onClick={goToStep2} style={{ width: "100%", padding: "17px", borderRadius: 16, border: "none", background: canNext1 ? "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)" : "#c0d0dc", color: "#fff", fontWeight: 700, fontSize: 16, cursor: canNext1 ? "pointer" : "not-allowed" }}>
               Lanjut →
             </button>
@@ -829,8 +1271,8 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
       {/* ── STEP 2 ── */}
       {step === 2 && (
         <>
-          <div style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "20px 14px" }}>
+          <div style={{ flex: 1, overflowY: "auto", padding: meta.skipDetail ? "0 6px 158px" : "0 6px 100px" }}>
+            <div style={{ background: "#fff", borderRadius: 24, padding: "20px 14px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 16 }}>🗺️ Pilih Rute</div>
 
               {/* Mode toggle */}
@@ -859,20 +1301,25 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                     {isSearching && <div style={{ padding: "14px 16px", fontSize: 13, color: "#7a8a9a" }}>Mencari...</div>}
                     {!isSearching && searchResults.map((r, idx) => (
                       <div
-                        key={`${r.lat}-${r.lon}-${idx}`}
-                        onClick={() => selectSearchResult(r)}
+                        key={r.googlePlaceId ?? `${r.lat}-${r.lon}-${idx}`}
+                        onClick={() => { void selectSearchResult(r); }}
                         style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "11px 14px", cursor: "pointer", borderBottom: idx < searchResults.length - 1 ? "1px solid #f0f4f8" : "none" }}
                       >
                         <span style={{ fontSize: 14, flexShrink: 0, marginTop: 1 }}>📍</span>
                         <div style={{ fontSize: 13, color: "#1a2a3a", lineHeight: 1.4 }}>{r.display_name}</div>
                       </div>
                     ))}
+                    {mapProvider === "google" && searchResults.length > 0 && (
+                      <div style={{ display: "flex", justifyContent: "flex-end", padding: "5px 10px 7px", background: "#fff" }}>
+                        <img src="https://maps.gstatic.com/mapfiles/api-3/images/powered-by-google-on-white3.png" alt="Powered by Google" style={{ width: 105, height: 16, objectFit: "contain" }} />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
               {/* Map with center pin */}
-              <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", marginBottom: 16, height: 260 }}>
+              <div className={meta.skipDetail ? "ride-trip-map-compact" : undefined} style={{ position: "relative", borderRadius: 16, overflow: "hidden", marginBottom: 16, height: 260 }}>
                 <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
 
                 {/* Fixed center pin */}
@@ -912,49 +1359,96 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
               </div>
 
               {/* Estimasi biaya */}
-              {tripDistKm != null && estFee != null && (
+              {!meta.skipDetail && tripDistKm != null && estFee != null && (
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: "#f0faf7", borderRadius: 14, marginBottom: 16, border: "1.5px solid #b6e6d7" }}>
                   <div>
-                    <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Biaya · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? "· via jalan" : ""}</div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600 }}>Estimasi Ongkos · {tripDistKm.toFixed(1)} km {routeLoading ? "· menghitung rute..." : routeDistKm != null ? (routeProvider === "google" ? "· via Google Maps" : "· via jalan") : ""}</div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "#1a7a6a" }}>Rp {estFee.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 11, color: "#4a5568", marginTop: 4 }}>Biaya Layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
+                    <div style={{ fontSize: 18, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Estimasi total: Rp {(estFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                   </div>
                   <span style={{ fontSize: 24 }}>{meta.emoji}</span>
                 </div>
               )}
 
-              {/* Detail Alamat */}
-              <div style={{ marginBottom: meta.skipDetail ? 20 : 0 }}>
-                <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span></label>
-                <textarea value={detailAlamat} onChange={e => setDetailAlamat(e.target.value)} placeholder="Depan Indomaret, dekat lampu merah..." rows={2} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
-              </div>
-
-              {/* Catatan untuk mitra — hanya untuk layanan tanpa step Detail (Ride Ojek/Mobil) */}
-              {meta.skipDetail && (
-                <div>
-                  <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>Catatan <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span></label>
-                  <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Catatan tambahan untuk mitra..." rows={3} style={{ width: "100%", padding: "14px 16px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }} />
+              {svc === "goride" && routeProvider === "google" && (
+                <div style={{ fontSize: 10, lineHeight: 1.35, color: "#64748b", margin: "-7px 2px 10px" }}>
+                  Catatan: rute motor merupakan fitur beta dan dapat memiliki keterbatasan pada akses jalan tertentu.
                 </div>
               )}
+
+              {/* Detail alamat langsung terlihat; satu kolom tanpa catatan terpisah */}
+              <div style={{ marginTop: 2 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: "#4a5568", display: "block", marginBottom: 8 }}>
+                  📍 Detail Alamat <span style={{ color: "#9aa5b4", fontWeight: 400 }}>(opsional)</span>
+                </label>
+                <textarea
+                  value={detailAlamat}
+                  onChange={e => setDetailAlamat(e.target.value)}
+                  placeholder="Contoh: Depan Indomaret, dekat lampu merah..."
+                  rows={2}
+                  style={{ width: "100%", padding: "12px 14px", borderRadius: 14, border: "1.5px solid #e0e8f0", fontSize: 15, color: "#1a2a3a", background: "#f8fafc", outline: "none", resize: "none", lineHeight: 1.5 }}
+                />
+              </div>
             </div>
           </div>
 
-          <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "16px 14px", background: "linear-gradient(to top, #f0f4f8 80%, transparent)", zIndex: 100, display: "flex", gap: 12 }}>
-            <button onClick={() => { if (meta.skipDetail) { navigate("/dashboard/pengguna"); } else { setStep(1); } }} style={{ flex: 1, padding: "17px", borderRadius: 16, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>← Kembali</button>
-            <button
-              disabled={!canNext2}
-              onClick={() => {
-                if (leafletMapRef.current) {
-                  leafletMapRef.current.remove();
-                  leafletMapRef.current = null;
-                  gpsMarkerRef.current = null;
-                  pickupMarkerRef.current = null;
-                  destMarkerRef.current = null;
-                  routePolylineRef.current = null;
-                }
-                setStep(3);
-              }}
-              style={{ flex: 2, padding: "17px", borderRadius: 16, border: "none", background: canNext2 ? "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)" : "#c0d0dc", color: "#fff", fontWeight: 700, fontSize: 16, cursor: canNext2 ? "pointer" : "not-allowed" }}
-            >Lanjut →</button>
+          <div
+            style={{
+              position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100,
+              padding: meta.skipDetail ? "8px 14px calc(8px + env(safe-area-inset-bottom))" : "16px 14px",
+              background: meta.skipDetail ? "#fff" : "linear-gradient(to top, #f0f4f8 80%, transparent)",
+              borderTop: meta.skipDetail ? "1px solid #e6edf2" : "none",
+              boxShadow: meta.skipDetail ? "0 -5px 16px rgba(16,43,70,0.08)" : "none",
+            }}
+          >
+            {meta.skipDetail && (
+              <div style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10,
+                padding: "8px 12px", marginBottom: 8, borderRadius: 12,
+                background: "#f0faf7", border: "1px solid #b6e6d7",
+              }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 11, color: "#4a9a7a", fontWeight: 600, lineHeight: 1.3 }}>
+                    Estimasi Ongkos{tripDistKm != null ? ` · ${tripDistKm.toFixed(1)} km` : ""}
+                    {routeLoading ? " · menghitung rute..." : routeDistKm != null ? " · via jalan" : ""}
+                  </div>
+                  {tripDistKm != null && estFee != null ? (
+                    <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 8, rowGap: 1 }}>
+                      <strong style={{ fontSize: 18, lineHeight: 1.25, color: "#1a7a6a" }}>
+                        Rp {(estFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}
+                      </strong>
+                      <span style={{ fontSize: 10, lineHeight: 1.35, color: "#4a5568" }}>
+                        Ongkos Rp {estFee.toLocaleString("id-ID")} + layanan Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12, color: "#1a7a6a", lineHeight: 1.35 }}>
+                      Pilih titik jemput dan tujuan untuk melihat estimasi.
+                    </div>
+                  )}
+                </div>
+                <span aria-hidden="true" style={{ fontSize: 21, flexShrink: 0 }}>{meta.emoji}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 12 }}>
+              <button onClick={() => { if (meta.skipDetail) { navigate("/dashboard/pengguna"); } else { setStep(1); } }} style={{ flex: 1, padding: "17px", borderRadius: 16, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>← Kembali</button>
+              <button
+                disabled={!canNext2}
+                onClick={() => {
+                  if (leafletMapRef.current) {
+                    leafletMapRef.current.remove();
+                    leafletMapRef.current = null;
+                    gpsMarkerRef.current = null;
+                    pickupMarkerRef.current = null;
+                    destMarkerRef.current = null;
+                    routePolylineRef.current = null;
+                  }
+                  setStep(3);
+                }}
+                style={{ flex: 2, padding: "17px", borderRadius: 16, border: "none", background: canNext2 ? "linear-gradient(135deg, #1a3a5c 0%, #1a7a6a 100%)" : "#c0d0dc", color: "#fff", fontWeight: 700, fontSize: 16, cursor: canNext2 ? "pointer" : "not-allowed" }}
+              >Lanjut →</button>
+            </div>
           </div>
         </>
       )}
@@ -1036,10 +1530,24 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                       </div>
                     </div>
 
+                    {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                      <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 14, background: "#f5f8fb", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                        {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700, marginBottom: 4 }}>KENDARAAN MITRA</div>
+                          <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                          {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                          {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: "flex", marginBottom: 14, borderTop: "1px solid #f0f4f8", paddingTop: 14 }}>
                       <div style={{ flex: 1, paddingRight: 14 }}>
-                        <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Biaya</div>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#9aa5b4", marginBottom: 4 }}>Estimasi Ongkos</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#1a2a3a" }}>Rp {acceptedMitra.callFee.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Biaya layanan: Rp {BIAYA_LAYANAN_TRIP.toLocaleString("id-ID")}</div>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: "#1a7a6a", marginTop: 2 }}>Total: Rp {(acceptedMitra.callFee + BIAYA_LAYANAN_TRIP).toLocaleString("id-ID")}</div>
                       </div>
                       <div style={{ width: 1, background: "#e0e8f0", margin: "0 14px 0 0" }} />
                       <div style={{ flex: 1 }}>
@@ -1207,6 +1715,18 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
                 </div>
                 <button onClick={() => setChatOpen(o => !o)} style={{ padding: "8px 14px", borderRadius: 10, border: "1.5px solid #1a3a5c", background: "#fff", color: "#1a3a5c", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>💬 Chat</button>
               </div>
+
+              {(acceptedMitra.vehiclePhotoPath || acceptedMitra.vehicleBrand || acceptedMitra.vehicleModel || acceptedMitra.plateNumber) && (
+                <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px", marginBottom: 16, background: "#fff", borderRadius: 12, border: "1px solid #e0e8f0" }}>
+                  {acceptedMitra.vehiclePhotoPath && <img src={acceptedMitra.vehiclePhotoPath} alt="Foto kendaraan mitra" style={{ width: 88, height: 68, objectFit: "cover", borderRadius: 10, background: "#e8eef4", flexShrink: 0 }} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, color: "#7a8a9a", fontWeight: 700 }}>KENDARAAN MITRA</div>
+                    <div style={{ fontSize: 14, color: "#1a2a3a", fontWeight: 800 }}>{[acceptedMitra.vehicleBrand, acceptedMitra.vehicleModel].filter(Boolean).join(" ") || acceptedMitra.vehicleType || "Kendaraan"}</div>
+                    {acceptedMitra.vehicleColor && <div style={{ fontSize: 12, color: "#4a5568", marginTop: 2 }}>Warna: {acceptedMitra.vehicleColor}</div>}
+                    {acceptedMitra.plateNumber && <div style={{ fontSize: 13, color: "#1a3a5c", fontWeight: 800, marginTop: 3 }}>No. Polisi: {acceptedMitra.plateNumber}</div>}
+                  </div>
+                </div>
+              )}
 
               {chatOpen && (
                 <div style={{ border: "1.5px solid #e0e8f0", borderRadius: 16, overflow: "hidden", marginBottom: 16 }}>

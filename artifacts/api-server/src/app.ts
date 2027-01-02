@@ -76,6 +76,14 @@ function noCacheHtml(_req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+// Force Android TWA / browser clients to revalidate the service worker after a release.
+app.use("/sw.js", (_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Service-Worker-Allowed", "/");
+  next();
+});
+
 app.use("/admin/assets", express.static(path.join(adminDist, "assets"), { maxAge: "1y", immutable: true }));
 app.use("/admin", express.static(adminDist, { index: false }));
 app.get("/admin/{*path}", noCacheHtml, (_req, res) => {

@@ -50,11 +50,34 @@ const KEY_LABELS: Record<string, string> = {
   food_zone3_per_km: "RIDE Makan — Zona III — Per KM berikutnya (Rp)",
   food_free_km: "RIDE Makan — KM tercakup tarif minimum",
   call_fee_free_km: "KM Gratis Jasa Panggilan (tidak ada biaya per km sebelum jarak ini)",
-  biaya_layanan_admin: "Biaya Admin/Layanan Tetap (Rp)",
-  platform_fee_pct: "Platform Fee Jasa Panggilan (%)",
+  biaya_layanan_admin: "Biaya Admin/Layanan Jasa Panggilan & Rental (Rp)",
+  biaya_layanan_admin_trip: "Biaya Layanan Ride Mobil/Ojol/Makan/Kirim/Belanja (Rp)",
+  platform_fee_pct: "Platform Fee Layanan Umum (%)",
   platform_fee_pct_trip: "Platform Fee Layanan Trip (%)",
+  platform_fee_pct_rental: "Platform Fee RIDE Rental (%)",
   belanja_max_talangan: "Belanja — Batas Maksimal Talangan (Rp)",
 };
+
+const MAXIM_CITIES = [
+  { key: "samarinda", label: "Samarinda" },
+  { key: "balikpapan", label: "Balikpapan" },
+];
+const MAXIM_SERVICES = [
+  { key: "goride", label: "Maxim Bike — Ojek, Kirim, Belanja & Makan" },
+  { key: "gocar", label: "Maxim Car — Mobil" },
+];
+const MAXIM_SETTING_KEYS: string[] = [];
+for (const city of MAXIM_CITIES) {
+  for (const service of MAXIM_SERVICES) {
+    const prefix = `market_total_${city.key}_${service.key}_`;
+    const title = `${city.label} — ${service.label}`;
+    const baseKey = prefix + "base";
+    const perKmKey = prefix + "per_km";
+    KEY_LABELS[baseKey] = `${title} — target total tarif Maxim 0–4 km (Rp; biaya layanan RIDE Rp1.000 sudah termasuk)`;
+    KEY_LABELS[perKmKey] = `${title} — tambahan tarif Maxim per km setelah 4 km (Rp)`;
+    MAXIM_SETTING_KEYS.push(baseKey, perKmKey);
+  }
+}
 
 const SETTING_GROUPS = [
   {
@@ -69,7 +92,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "Ride Motor per Zona (Ojek)",
+    label: "Tarif Dasar Motor (fallback jika acuan Maxim belum diisi)",
     keys: [
       "motor_zone1_base", "motor_zone1_per_km",
       "motor_zone2_base", "motor_zone2_per_km",
@@ -78,7 +101,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "RIDE Kirim per Zona (tarif terpisah dari Ride Motor)",
+    label: "Tarif Dasar Kirim (fallback jika acuan Maxim belum diisi)",
     keys: [
       "kirim_zone1_base", "kirim_zone1_per_km",
       "kirim_zone2_base", "kirim_zone2_per_km",
@@ -87,7 +110,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "RIDE Belanja per Zona (tarif terpisah dari Ride Motor)",
+    label: "Tarif Dasar Belanja (fallback jika acuan Maxim belum diisi)",
     keys: [
       "belanja_zone1_base", "belanja_zone1_per_km",
       "belanja_zone2_base", "belanja_zone2_per_km",
@@ -96,7 +119,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: "RIDE Makan per Zona (tarif terpisah dari Ride Motor)",
+    label: "Tarif Dasar Makan (fallback jika acuan Maxim belum diisi)",
     keys: [
       "food_zone1_base", "food_zone1_per_km",
       "food_zone2_base", "food_zone2_per_km",
@@ -111,10 +134,14 @@ const SETTING_GROUPS = [
   {
     label: "Biaya & Fee Platform",
     keys: [
-      "call_fee_free_km", "biaya_layanan_admin",
-      "platform_fee_pct", "platform_fee_pct_trip",
+      "call_fee_free_km", "biaya_layanan_admin", "biaya_layanan_admin_trip",
+      "platform_fee_pct", "platform_fee_pct_trip", "platform_fee_pct_rental",
       "belanja_max_talangan",
     ],
+  },
+  {
+    label: "Acuan Tarif Maxim — Samarinda & Balikpapan",
+    keys: MAXIM_SETTING_KEYS,
   },
 ];
 
@@ -208,7 +235,7 @@ export default function Settings() {
       {/* Note */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
         <p className="font-semibold mb-1">Catatan Penting</p>
-        <p>Perubahan tarif di sini akan langsung mempengaruhi perhitungan biaya panggilan untuk order baru. Platform fee (%) berlaku untuk semua layanan. Biaya Layanan & Admin adalah biaya tetap yang dibayar pengguna.</p>
+        <p>Masukkan tarif normal Maxim yang sudah diverifikasi untuk kota dan jenis kendaraan yang sama; jangan gunakan harga promo. Nilai dasar 0–4 km adalah target total pengguna RIDE dan sudah termasuk biaya layanan RIDE Rp1.000; biaya tersebut ditampilkan terpisah dan tidak ditambahkan dua kali. Tambahan per km berlaku setelah 4 km. Bila nilai acuan Maxim masih 0, tarif otomatis tetap aktif dengan fallback batas bawah resmi Kaltim: layanan motor memakai Zona III Rp9.200 untuk 4 km pertama dan Rp2.300/km berikutnya; Ride Mobil memakai ASK Rp15.200 sampai 2 km pertama dan Rp5.000/km berikutnya. Fallback ini adalah batas bawah regulasi, bukan klaim kutipan tarif live Maxim. Komisi mitra RIDE tetap 3% dari tarif jasa mitra.</p>
       </div>
 
       {/* Admin Accounts */}
