@@ -446,7 +446,7 @@ export default function OrderTowing() {
       {step === 1 && (
         <>
           <div className="ride-compact-scroll" style={{ flex: 1, overflowY: "auto", padding: "0 6px 100px" }}>
-            <div className="ride-compact-card" style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
+            <div className="ride-compact-card ride-compact-card--fit" style={{ background: "#fff", borderRadius: 24, padding: "20px 16px", boxShadow: "0 12px 28px #102b4610", margin: "0 8px 14px" }}>
               <div style={{ fontSize: 15, fontWeight: 700, color: "#1a2a3a", marginBottom: 20 }}>🚛 Data Kendaraan</div>
 
               {/* Jenis Kendaraan — 2x2 grid */}
