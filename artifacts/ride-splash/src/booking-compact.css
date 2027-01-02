@@ -242,3 +242,13 @@
     padding: 7px 10px !important;
   }
 }
+
+
+/* Give the optional address panel a little more room above the fixed fare bar.
+   Only Ride Ojek and Ride Mobil use this compact map on narrow screens. */
+@media (max-width: 680px) {
+  .ride-trip-map-compact {
+    height: 220px !important;
+    margin-bottom: 12px !important;
+  }
+}

@@ -895,7 +895,7 @@ export default function OrderTrip({ svc }: { svc: TripSvc }) {
               </div>
 
               {/* Map with center pin */}
-              <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", marginBottom: 16, height: 260 }}>
+              <div className={meta.skipDetail ? "ride-trip-map-compact" : undefined} style={{ position: "relative", borderRadius: 16, overflow: "hidden", marginBottom: 16, height: 260 }}>
                 <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
 
                 {/* Fixed center pin */}
