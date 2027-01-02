@@ -248,7 +248,7 @@
    Only Ride Ojek and Ride Mobil use this compact map on narrow screens. */
 @media (max-width: 680px) {
   .ride-trip-map-compact {
-    height: 200px !important;
-    margin-bottom: 10px !important;
+    height: 220px !important;
+    margin-bottom: 12px !important;
   }
 }
